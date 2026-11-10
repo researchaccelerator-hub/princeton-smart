@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import com.screenlake.R
+import com.screenlake.recorder.constants.ResearchConfig
 import com.screenlake.recorder.services.ScreenshotService.Companion.lastReEnableNotificationSent
 
 class MetricWorker(
@@ -21,7 +22,10 @@ class MetricWorker(
 
             lastReEnableNotificationSent = System.currentTimeMillis()
 
-            NotificationHelper(context).showNotification(context.getString(R.string.app_name), "Please re-enable screen recording.", notificationID)
+            NotificationHelper(context).showNotification(context.getString(R.string.app_name), context.getString(
+                if (ResearchConfig.SCREENSHOTS_ENABLED) R.string.please_re_enable_screen_recording
+                else R.string.please_reopen_app_to_resume_recording
+            ), notificationID)
         }
 
         return Result.success()

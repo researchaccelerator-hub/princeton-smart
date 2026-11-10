@@ -35,6 +35,7 @@ import com.screenlake.data.database.entity.UploadHistoryEntity
 import com.screenlake.data.database.entity.UserEntity
 import com.screenlake.data.enums.PackageEventType
 import com.screenlake.recorder.authentication.CloudAuthentication
+import com.screenlake.recorder.constants.CaptureSettings
 import com.screenlake.recorder.constants.ConstantSettings
 import com.screenlake.recorder.constants.ConstantSettings.RESTRICTED_APPS
 import com.screenlake.recorder.constants.ConstantSettings.SCREENSHOT_MAPPING
@@ -162,7 +163,10 @@ class GeneralOperationsRepository @Inject constructor(
         currentSession.sessionId = ScreenshotService.sessionId
         currentSession.tenantId = UserEntity.TENANT_ID
         currentSession.panelId = UserEntity.PANEL_ID
-        currentSession.fps = SCREENSHOT_MAPPING[ScreenshotService.Companion.framesPerSecond]!!.toDouble()
+        currentSession.fps = CaptureSettings.sessionFps(
+            ResearchConfig.SCREENSHOTS_ENABLED,
+            SCREENSHOT_MAPPING[ScreenshotService.Companion.framesPerSecond]!!
+        )
         if (currentSession.sessionId.isNullOrEmpty()) {
             currentSession.sessionId = ScreenshotService.sessionId
         }

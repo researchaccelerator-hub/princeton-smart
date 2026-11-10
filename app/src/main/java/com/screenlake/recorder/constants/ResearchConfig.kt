@@ -32,6 +32,27 @@ object ResearchConfig {
     val ACTIVE_PRESET: DataCollectionPreset = DataCollectionPreset.MEDIUM
 
     // -----------------------------------------------------------------------------------------
+    // SCREENSHOT CAPTURE ON/OFF
+    // -----------------------------------------------------------------------------------------
+
+    /**
+     * Master switch for screenshot capture.
+     *
+     * true (default) - the app captures screenshots at the ACTIVE_PRESET interval and asks
+     *                  participants for screen recording permission.
+     *
+     * false          - accessibility-only study. No screenshots are taken and the screen
+     *                  recording permission prompt is never shown. App usage, accessibility
+     *                  events and sessions are still collected and uploaded. ACTIVE_PRESET
+     *                  still sets how often the app logs activity. The screenshot CSV gets one
+     *                  row per interval with state "ScreenshotsDisabled" and no image, and the
+     *                  session CSV fps value is 0.0. Participant-facing text switches to
+     *                  accessibility-only wording. Update your consent language and IRB
+     *                  protocol before building.
+     */
+    val SCREENSHOTS_ENABLED: Boolean = true
+
+    // -----------------------------------------------------------------------------------------
     // SCREENSHOT IMAGE QUALITY
     // -----------------------------------------------------------------------------------------
 

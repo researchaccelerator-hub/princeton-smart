@@ -258,6 +258,10 @@ class ScreenRecordFragment : Fragment(R.layout.fragment_screen_record), EasyPerm
     }
 
     private fun requestScreenCapture() {
+        if (!ResearchConfig.SCREENSHOTS_ENABLED) {
+            startAccessibilityOnlyService()
+            return
+        }
         val mediaProjectionManager = requireContext().getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
         // Shares MainActivity's gate so only one consent dialog can be open.
         if (!ScreenshotService.isMediaProjectionPromptInFlight.compareAndSet(false, true)) {
@@ -271,6 +275,15 @@ class ScreenRecordFragment : Fragment(R.layout.fragment_screen_record), EasyPerm
             ScreenshotService.isMediaProjectionPromptInFlight.set(false)
             throw e
         }
+    }
+
+    /** Accessibility-only studies need no screen sharing consent, so start the service directly. */
+    private fun startAccessibilityOnlyService() {
+        ContextCompat.startForegroundService(
+            requireContext(),
+            Intent(requireContext(), ScreenshotService::class.java)
+        )
+        Toast.makeText(requireContext(), R.string.accessibility_only_service_started, Toast.LENGTH_SHORT).show()
     }
 
     private fun startScreenshotService(resultCode: Int, data: Intent?) {

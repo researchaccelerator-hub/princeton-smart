@@ -31,6 +31,7 @@ import com.amplifyframework.core.Amplify
 import com.screenlake.databinding.ActivityMainBinding
 import com.screenlake.data.repository.GeneralOperationsRepository
 import com.screenlake.recorder.constants.ConstantSettings
+import com.screenlake.recorder.constants.ResearchConfig
 import com.screenlake.recorder.services.AuthRecoveryCoordinator
 import com.screenlake.recorder.services.NotificationHelper
 import com.screenlake.recorder.services.RecordingState
@@ -166,6 +167,7 @@ class MainActivity : AppCompatActivity(), ScreenRecordFragment.MediaProjectionCa
     }
 
     private fun requestMediaProjection() {
+        if (!ResearchConfig.SCREENSHOTS_ENABLED) return
         if (!ScreenshotService.isMediaProjectionPromptInFlight.compareAndSet(false, true)) {
             logProjectionPromptEvent("request=skipped;reason=already_in_flight")
             return
@@ -185,7 +187,29 @@ class MainActivity : AppCompatActivity(), ScreenRecordFragment.MediaProjectionCa
         }
     }
 
+    /**
+     * After the system killed the app, recording needs no consent when screenshots are off, so
+     * bring the service straight back when the participant opens the app.
+     */
+    private fun restartAccessibilityOnlyRecordingIfNeeded() {
+        if (!RecordingState.isExpected(this) || RecordingState.serviceAliveInProcess) return
+        // Same participant requirement as the enabled-mode recovery.
+        lifecycleScope.launch {
+            val hasParticipant = runCatching {
+                generalOperationsRepository.userExists() &&
+                    !generalOperationsRepository.getUser().emailHash.isNullOrEmpty()
+            }.getOrDefault(false)
+            if (!hasParticipant) return@launch
+            if (RecordingState.serviceAliveInProcess) return@launch
+            ContextCompat.startForegroundService(this@MainActivity, Intent(this@MainActivity, ScreenshotService::class.java))
+        }
+    }
+
     private fun requestPendingProjectionConsentIfNeeded() {
+        if (!ResearchConfig.SCREENSHOTS_ENABLED) {
+            restartAccessibilityOnlyRecordingIfNeeded()
+            return
+        }
         // On a cold start after a kill this can run before the watchdog marks consent pending.
         if (RecordingState.isExpected(this) && !RecordingState.serviceAliveInProcess) {
             ScreenshotService.markMediaProjectionRequestPending(this)

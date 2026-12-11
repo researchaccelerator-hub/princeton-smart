@@ -18,6 +18,7 @@ import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import com.screenlake.R
 import com.screenlake.data.repository.GeneralOperationsRepository
+import com.screenlake.recorder.constants.ResearchConfig
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
 import timber.log.Timber
@@ -116,8 +117,13 @@ object RecordingInterruptionNotifier {
         if (!force && now - RecordingState.lastNotifiedAt(ctx) < REPOST_INTERVAL_MS) return false
         if (!NotificationManagerCompat.from(ctx).areNotificationsEnabled()) return false
 
-        val text = "Your phone closed the study app, so screen recording has stopped. " +
-            "Tap to turn screen recording back on."
+        val text = if (ResearchConfig.SCREENSHOTS_ENABLED) {
+            "Your phone closed the study app, so screen recording has stopped. " +
+                "Tap to turn screen recording back on."
+        } else {
+            "Your phone closed the study app, so data collection has stopped. " +
+                "Tap to start it again."
+        }
         val notification = NotificationCompat.Builder(ctx, CHANNEL_ID)
             .setSmallIcon(R.drawable.logo_just_square_small)
             .setContentTitle("Study Recording Stopped")
@@ -172,7 +178,9 @@ class RecordingWatchdogWorker @AssistedInject constructor(
 
         // Recording should be running but no service exists in this process -> it was killed.
         // Opening the app (or tapping the notification) now goes straight to the consent prompt.
-        ScreenshotService.markMediaProjectionRequestPending(ctx)
+        if (ResearchConfig.SCREENSHOTS_ENABLED) {
+            ScreenshotService.markMediaProjectionRequestPending(ctx)
+        }
 
         // While upload recovery waits for the participant to sign in, its notice comes first;
         // recording cannot restart before they sign in anyway.

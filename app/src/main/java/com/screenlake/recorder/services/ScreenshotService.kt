@@ -334,6 +334,15 @@ class ScreenshotService : Service(), ScreenStateReceiver.ScreenStateCallback {
 
             if (keepValuesOnNextCreate) {
                 keepValuesOnNextCreate = false
+                // The previous instance ended on a Stop and saved its session, and nothing ran
+                // while the service was gone to reset what the screen callbacks normally reset.
+                // Start a new session so new rows do not join the saved one, and rearm the
+                // screen-off gate that only ACTION_USER_PRESENT sets (an unlock while no service
+                // existed never reached it). Upload settings and other companion values are kept.
+                sessionId = UUID.randomUUID().toString()
+                generalOperationsRepository.currentSession =
+                    SessionTempEntity(sessionStart = TimeUtility.getCurrentTimestamp().toInstant())
+                isActionScreenOff.postValue(true)
             } else {
                 postInitialValues()
             }
@@ -439,6 +448,9 @@ class ScreenshotService : Service(), ScreenStateReceiver.ScreenStateCallback {
                             // stopCapturing(), which also runs before error restarts.
                             isPaused.postValue(false)
                             pausedTimer.postValue("")
+                            // With the service gone nothing else runs OCR, and screenshots only
+                            // become exportable after it, so finish it before ending the service.
+                            drainPendingOcr()
                             // End the service and remove its notification. This must come last:
                             // onDestroy cancels coroutineScope. stopSelfResult(startId) keeps the
                             // service running if a newer start command arrived during the save.
@@ -812,6 +824,8 @@ class ScreenshotService : Service(), ScreenStateReceiver.ScreenStateCallback {
 
                 withContext(Dispatchers.Main) { isRunning.value = true }
                 RecordingState.markStarted(this@ScreenshotService)
+                // Recording is back, so a "recording stopped" reminder from the watchdog is stale.
+                cancelProjectionStoppedNotification()
 
                 loadStudyDataAndStartLoop()
             } catch (e: Exception) {
@@ -1596,7 +1610,30 @@ class ScreenshotService : Service(), ScreenStateReceiver.ScreenStateCallback {
         recognize.initTesseract(dataPath, language, TessBaseAPI.OEM_LSTM_ONLY)
     }
 
-    private fun beginOcr() {
+    /**
+     * Finishes OCR for everything captured so far, for a Stop that is about to end the service.
+     * Waits for a run already in progress (which gives up once the phone is unlocked), then runs
+     * once more without the lock and size gates. Does nothing when screenshots are disabled: those
+     * rows need no OCR and their segments are built by the Stop itself.
+     */
+    private suspend fun drainPendingOcr() {
+        if (!ResearchConfig.SCREENSHOTS_ENABLED) return
+        try {
+            synchronized(ocrLock) { ocrJob }?.join()
+            beginOcr(drain = true)
+            synchronized(ocrLock) { ocrJob }?.join()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Timber.e(e, "Error finishing OCR before stop")
+        }
+    }
+
+    /**
+     * @param drain run past the lock and size gates, as a manual request does, but only zip and
+     * upload when something was processed. Used when a Stop ends the service.
+     */
+    private fun beginOcr(drain: Boolean = false) {
         synchronized(ocrLock) {
             if (ocrJob?.isActive == true) {
                 Timber.tag(TAG).d("OCR is already running; ignoring duplicate request.")
@@ -1604,6 +1641,7 @@ class ScreenshotService : Service(), ScreenStateReceiver.ScreenStateCallback {
             }
             ocrJob = coroutineScope.launch(Dispatchers.IO) {
                 val manualRequest = manualOcr.value == true
+                val bypassGates = manualRequest || drain
                 var processedAny = false
                 try {
                     synchronized(pendingMarkerWrites) { pendingMarkerWrites.toList() }.joinAll()
@@ -1623,7 +1661,7 @@ class ScreenshotService : Service(), ScreenStateReceiver.ScreenStateCallback {
                     var screenshots = generalOperationsRepository.getScreenshotsToOcr(OCR_FETCH_BATCH_SIZE, worksetMaxId)
                     Timber.tag(TAG).d("Starting OCR: ${screenshots.size} images in the first batch.")
 
-                    if ((screenshots.size >= OCR_IMAGE_THRESHOLD && isOlderThanTwoHours(lastOcrTime)) || manualRequest) {
+                    if ((screenshots.size >= OCR_IMAGE_THRESHOLD && isOlderThanTwoHours(lastOcrTime)) || bypassGates) {
                         lastOcrTime = System.currentTimeMillis()
 
                         // A manual request already started a fresh log with its request entry.
@@ -1637,13 +1675,13 @@ class ScreenshotService : Service(), ScreenStateReceiver.ScreenStateCallback {
                         // only while the phone is locked; a manual request runs to the end.
                         var batchIndex = 0
                         while (screenshots.isNotEmpty() && isActive) {
-                            if (!manualRequest && !isScreenLocked.get()) {
+                            if (!bypassGates && !isScreenLocked.get()) {
                                 Timber.tag(TAG).d("Stopping automatic OCR because the screen was unlocked.")
                                 break
                             }
                             batchIndex++
                             WorkerProgressManager.updateProgress("Starting OCR batch $batchIndex")
-                            val batch = recognizeImages(screenshots, manualRequest)
+                            val batch = recognizeImages(screenshots, bypassGates)
                             if (batch.processed > 0) processedAny = true
                             if (batch.engineUnavailable || batch.processed == 0) break
                             screenshots = generalOperationsRepository.getScreenshotsToOcr(OCR_FETCH_BATCH_SIZE, worksetMaxId)

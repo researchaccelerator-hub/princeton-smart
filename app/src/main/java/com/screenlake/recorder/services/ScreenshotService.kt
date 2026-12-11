@@ -179,6 +179,11 @@ class ScreenshotService : Service(), ScreenStateReceiver.ScreenStateCallback {
         // as they were kept when the stopped service stayed alive. A new process starts false.
         private var keepValuesOnNextCreate = false
 
+        // Id of the session a Stop saved as USER_STOP. While set, the next capture start must begin
+        // a new session instead of adding rows to the one that was saved. Cleared when it does.
+        @Volatile
+        private var stoppedSessionId: String? = null
+
         fun postInitialValues(){
             screenshotInterval.postValue(SCREENSHOT_MAPPING[ScreenshotService.Companion.framesPerSecond])
             isPaused.postValue(false)
@@ -334,15 +339,12 @@ class ScreenshotService : Service(), ScreenStateReceiver.ScreenStateCallback {
 
             if (keepValuesOnNextCreate) {
                 keepValuesOnNextCreate = false
-                // The previous instance ended on a Stop and saved its session, and nothing ran
-                // while the service was gone to reset what the screen callbacks normally reset.
-                // Start a new session so new rows do not join the saved one, and rearm the
-                // screen-off gate that only ACTION_USER_PRESENT sets (an unlock while no service
-                // existed never reached it). Upload settings and other companion values are kept.
-                sessionId = UUID.randomUUID().toString()
-                generalOperationsRepository.currentSession =
-                    SessionTempEntity(sessionStart = TimeUtility.getCurrentTimestamp().toInstant())
+                // The previous instance ended on a Stop, and nothing ran while the service was gone
+                // to rearm the screen-off gate that only ACTION_USER_PRESENT sets (an unlock while
+                // no service existed never reached it). Upload settings and other companion
+                // values are kept.
                 isActionScreenOff.postValue(true)
+                startNewSessionIfStopped()
             } else {
                 postInitialValues()
             }
@@ -442,7 +444,14 @@ class ScreenshotService : Service(), ScreenStateReceiver.ScreenStateCallback {
                             saveSessionSegmentsInBackground()
                             generalOperationsRepository.buildCurrentSession(framesPerSecondConst, "USER_STOP")
                             generalOperationsRepository.saveSession(generalOperationsRepository.currentSession)
+                            stoppedSessionId = sessionId
+                            val captureJob = screenshotJob
                             stopCapturing()
+                            // A capture tick already running when the job is cancelled can still
+                            // insert its row. Wait for it, then segment again so that row gets an
+                            // app segment (onDestroy skips segmentation after a Stop).
+                            captureJob?.join()
+                            saveSessionSegmentsInBackground()
                             // Clear the pause only after capture is cancelled, so a paused session
                             // never takes screenshots while it is being saved. Not done in
                             // stopCapturing(), which also runs before error restarts.
@@ -734,6 +743,7 @@ class ScreenshotService : Service(), ScreenStateReceiver.ScreenStateCallback {
 
         // Reset consecutive errors counter
         consecutiveErrors.set(0)
+        startNewSessionIfStopped()
 
         coroutineScope.launch {
             try {
@@ -809,6 +819,21 @@ class ScreenshotService : Service(), ScreenStateReceiver.ScreenStateCallback {
     }
 
     /**
+     * Begins a new session if a Stop saved the current one. Stop ends the service, so the screen
+     * callbacks that normally start the next session never ran, and a Record pressed while the
+     * Stop was still finishing reaches the same service instance. Either way new rows must not
+     * join the saved session or count the stopped time in it.
+     */
+    private fun startNewSessionIfStopped() {
+        if (stoppedSessionId == null) return
+        stoppedSessionId = null
+        sessionId = UUID.randomUUID().toString()
+        generalOperationsRepository.currentSession =
+            SessionTempEntity(sessionStart = TimeUtility.getCurrentTimestamp().toInstant())
+        isActionScreenOff.postValue(true)
+    }
+
+    /**
      * Starts the session loop without screen capture. isRunning is normally set once the virtual
      * display starts; with screenshots disabled there is none, so it is set here.
      */
@@ -816,6 +841,7 @@ class ScreenshotService : Service(), ScreenStateReceiver.ScreenStateCallback {
         if (isRunning.value == true && screenshotJob?.isActive == true) return
 
         consecutiveErrors.set(0)
+        startNewSessionIfStopped()
 
         coroutineScope.launch {
             try {

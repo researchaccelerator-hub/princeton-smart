@@ -323,6 +323,11 @@ class ScreenshotService : Service(), ScreenStateReceiver.ScreenStateCallback {
     // running cannot set the recording expectation again after the Stop cleared it.
     private var startupJob: Job? = null
 
+    // Guards starting the capture loop, which assigns screenshotJob from inside its own
+    // coroutine. captureLoopStarter is that coroutine, so a second call can tell a loop is starting.
+    private val captureLoopLock = Any()
+    private var captureLoopStarter: Job? = null
+
     // Completed once a Stop has saved the session it is ending. A start that arrives before then
     // waits on it, so new capture cannot begin under the session being saved as USER_STOP.
     @Volatile
@@ -878,7 +883,11 @@ class ScreenshotService : Service(), ScreenStateReceiver.ScreenStateCallback {
      */
     private fun startAccessibilityOnlyCapture() {
         // See startCapturing(): a start that arrives while a Stop is saving must wait for it.
-        if (!isStopPending() && isRunning.value == true && screenshotJob?.isActive == true) return
+        // A start that is still loading counts as running too: screenshotJob is not set until it
+        // finishes, and a second startup would otherwise run beside it and go untracked.
+        if (!isStopPending() &&
+            (startupJob?.isActive == true || (isRunning.value == true && screenshotJob?.isActive == true))
+        ) return
 
         consecutiveErrors.set(0)
 
@@ -908,44 +917,52 @@ class ScreenshotService : Service(), ScreenStateReceiver.ScreenStateCallback {
     }
 
     private fun startProcessingWithRestarts() {
-        coroutineScope.launch {
-            while (isActive) {
-                try {
-                    screenshotJob = launch(errorHandler) {
-                        // Runs while the service runs, whether or not screen sharing is active;
-                        // takeScreenshot() logs a NoScreenSharing row when it is not.
-                        while (isRunning.value == true && isActive) {
-                            if (isPaused.value != true && !isScreenLocked.get()) {
-                                try {
-                                    withTimeout(SCREENSHOT_TIMEOUT_MS) {
-                                        lastIsAliveTime = System.currentTimeMillis()
-                                        takeScreenshot()
-                                    }
-                                    if (consecutiveErrors.get() > 0) {
-                                        consecutiveErrors.set(0)
-                                    }
-                                } catch (e: Exception) {
-                                    Timber.d("Screenshot failed or timed out: ${e.message}")
+        // screenshotJob is only assigned once the coroutine below runs, so two calls close
+        // together would each start a capture loop. Check and claim under a lock, and treat a
+        // launch that has not assigned screenshotJob yet as a loop that is starting.
+        synchronized(captureLoopLock) {
+            if (captureLoopStarter?.isActive == true || screenshotJob?.isActive == true) return
+            captureLoopStarter = launchCaptureLoop()
+        }
+    }
+
+    private fun launchCaptureLoop(): Job = coroutineScope.launch {
+        while (isActive) {
+            try {
+                screenshotJob = launch(errorHandler) {
+                    // Runs while the service runs, whether or not screen sharing is active;
+                    // takeScreenshot() logs a NoScreenSharing row when it is not.
+                    while (isRunning.value == true && isActive) {
+                        if (isPaused.value != true && !isScreenLocked.get()) {
+                            try {
+                                withTimeout(SCREENSHOT_TIMEOUT_MS) {
+                                    lastIsAliveTime = System.currentTimeMillis()
+                                    takeScreenshot()
                                 }
-                            } else if (isPaused.value == true) {
-                                Timber.d("Recording paused. Skipping screenshot.")
+                                if (consecutiveErrors.get() > 0) {
+                                    consecutiveErrors.set(0)
+                                }
+                            } catch (e: Exception) {
+                                Timber.d("Screenshot failed or timed out: ${e.message}")
                             }
-
-                            if (manualOcr.value == true && !ocrSubmitted) {
-                                ocrSubmitted = true
-                                beginOcr()
-                            }
-
-                            // Strict interval maintained independent of capture status
-                            delay(SCREENSHOT_INTERVAL_MS)
+                        } else if (isPaused.value == true) {
+                            Timber.d("Recording paused. Skipping screenshot.")
                         }
+
+                        if (manualOcr.value == true && !ocrSubmitted) {
+                            ocrSubmitted = true
+                            beginOcr()
+                        }
+
+                        // Strict interval maintained independent of capture status
+                        delay(SCREENSHOT_INTERVAL_MS)
                     }
-                    break
-                } catch (e: TimeoutCancellationException) {
-                    Timber.d("Master loop timed out, restarting...")
-                    delay(1000)
-                    continue
                 }
+                break
+            } catch (e: TimeoutCancellationException) {
+                Timber.d("Master loop timed out, restarting...")
+                delay(1000)
+                continue
             }
         }
     }

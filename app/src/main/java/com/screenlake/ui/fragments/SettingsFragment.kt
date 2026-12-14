@@ -161,7 +161,7 @@ class SettingsFragment : PreferenceFragmentCompat() {
         MainActivity.isLoggedIn.postValue(false)
 
         RecordingState.clearForSignOut(requireContext())
-        sendCommandToRecordService(ConstantSettings.ACTION_STOP_SERVICE)
+        sendCommandToRecordService(ConstantSettings.ACTION_STOP_SERVICE, signOut = true)
         setUserLoggedOut()
         if (deleteLocalData) {
             async { clearPhone() }.await()
@@ -289,9 +289,10 @@ class SettingsFragment : PreferenceFragmentCompat() {
      *
      * @param action The action string to be sent.
      */
-    private fun sendCommandToRecordService(action: String) {
+    private fun sendCommandToRecordService(action: String, signOut: Boolean = false) {
         Intent(requireContext(), ScreenshotService::class.java).apply {
             this.action = action
+            if (signOut) putExtra(ScreenshotService.EXTRA_SIGN_OUT, true)
             requireContext().startService(this)
         }
     }

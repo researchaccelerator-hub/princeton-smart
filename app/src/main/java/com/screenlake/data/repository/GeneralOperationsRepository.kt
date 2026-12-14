@@ -434,6 +434,7 @@ class GeneralOperationsRepository @Inject constructor(
 
         Intent(context, ScreenshotService::class.java).apply {
             action = ConstantSettings.ACTION_STOP_SERVICE
+            putExtra(ScreenshotService.EXTRA_SIGN_OUT, true)
             context.startService(this)
         }
     }

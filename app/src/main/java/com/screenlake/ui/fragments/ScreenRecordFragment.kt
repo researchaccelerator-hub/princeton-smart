@@ -488,10 +488,11 @@ class ScreenRecordFragment : Fragment(R.layout.fragment_screen_record), EasyPerm
         }
 
     // 1. In your Activity/Fragment (where you want to trigger the stop)
-    fun stopForegroundService() {
+    fun stopForegroundService(signOut: Boolean = false) {
         val stopIntent = Intent(context, ScreenshotService::class.java).apply {
             // Define a custom action to signal stopping
             action = "ACTION_STOP_SERVICE"
+            if (signOut) putExtra(ScreenshotService.EXTRA_SIGN_OUT, true)
 
             // Add flags for reliable delivery
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -576,7 +577,7 @@ class ScreenRecordFragment : Fragment(R.layout.fragment_screen_record), EasyPerm
         MainActivity.isLoggedIn.observe(viewLifecycleOwner, Observer {
             if (!it && MainActivity.isLoggedOut.value == true) {
                 cloudAuthentication.signOut(MainActivity.isLoggedOut)
-                stopRecording()
+                stopRecording(signOut = true)
                 findNavController().navigate(R.id.loginFragment)
             }
         })
@@ -822,11 +823,11 @@ class ScreenRecordFragment : Fragment(R.layout.fragment_screen_record), EasyPerm
         binding.screenRecordFragmentPause.tag = "pause_main"
     }
 
-    private fun stopRecording() {
+    private fun stopRecording(signOut: Boolean = false) {
         // The service clears isRunning and isPaused itself once capture stops, so the UI only
         // shows "not recording" after recording has really stopped, and a paused session never
         // captures while it is being saved.
-        stopForegroundService()
+        stopForegroundService(signOut)
         Toast.makeText(activity, getString(R.string.recording_stopped), Toast.LENGTH_LONG).show()
         lifecycleScope.launch { saveLog(RECORD_TRIGGERED, "false") }
     }

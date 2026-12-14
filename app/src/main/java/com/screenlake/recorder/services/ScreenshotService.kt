@@ -265,9 +265,9 @@ class ScreenshotService : Service(), ScreenStateReceiver.ScreenStateCallback {
     private var screenUnlockProbe: Runnable? = null
     var moveForward = true
     private var screenshotJob: Job? = null
-    // Marker rows still being written; segmentation waits for them so they get a segment
-    // (the zip queries need one) in the same pass.
-    private val pendingMarkerWrites: MutableList<Job> = Collections.synchronizedList(mutableListOf())
+    // Marker rows and screenshot rows still being written; segmentation (and the OCR run that
+    // follows) waits for them so they get a segment (the zip queries need one) in the same pass.
+    private val pendingRowWrites: MutableList<Job> = Collections.synchronizedList(mutableListOf())
     private var ocrJob: Job? = null
     private val ocrLock = Any()
     var ocrSubmitted = false
@@ -441,22 +441,24 @@ class ScreenshotService : Service(), ScreenStateReceiver.ScreenStateCallback {
                         clearMediaProjectionRequest(this@ScreenshotService)
                         cancelProjectionStoppedNotification()
                         coroutineScope.launch {
-                            saveSessionSegmentsInBackground()
-                            generalOperationsRepository.buildCurrentSession(framesPerSecondConst, "USER_STOP")
-                            generalOperationsRepository.saveSession(generalOperationsRepository.currentSession)
-                            stoppedSessionId = sessionId
+                            // Stop capture first and let every row it was writing land, so the
+                            // segmentation below runs once over the final rows. Segmenting again
+                            // later would rebuild the whole session under new segment ids and
+                            // duplicate the earlier segments. onDestroy skips segmentation after
+                            // a Stop, so this is the only pass.
                             val captureJob = screenshotJob
                             stopCapturing()
-                            // A capture tick already running when the job is cancelled can still
-                            // insert its row. Wait for it, then segment again so that row gets an
-                            // app segment (onDestroy skips segmentation after a Stop).
                             captureJob?.join()
-                            saveSessionSegmentsInBackground()
+                            synchronized(pendingRowWrites) { pendingRowWrites.toList() }.joinAll()
                             // Clear the pause only after capture is cancelled, so a paused session
                             // never takes screenshots while it is being saved. Not done in
                             // stopCapturing(), which also runs before error restarts.
                             isPaused.postValue(false)
                             pausedTimer.postValue("")
+                            saveSessionSegmentsInBackground()
+                            generalOperationsRepository.buildCurrentSession(framesPerSecondConst, "USER_STOP")
+                            generalOperationsRepository.saveSession(generalOperationsRepository.currentSession)
+                            stoppedSessionId = sessionId
                             // With the service gone nothing else runs OCR, and screenshots only
                             // become exportable after it, so finish it before ending the service.
                             drainPendingOcr()
@@ -1150,11 +1152,14 @@ class ScreenshotService : Service(), ScreenStateReceiver.ScreenStateCallback {
                     sessionId, user)
 
                 try {
-                    CoroutineScope(Dispatchers.IO).launch {
+                    // Tracked so a Stop can wait for the row before it segments and runs OCR.
+                    val insert = CoroutineScope(Dispatchers.IO).launch {
                         withTimeout(3000) {
                             screenCollectorSvc.add(screenshotData)
                         }
                     }
+                    pendingRowWrites.add(insert)
+                    insert.invokeOnCompletion { pendingRowWrites.remove(insert) }
                 } catch (e: Exception) {
                     Timber.e(e, "Error adding screenshot data to collector ${e.message}")
                 }
@@ -1357,8 +1362,8 @@ class ScreenshotService : Service(), ScreenStateReceiver.ScreenStateCallback {
                 Timber.e(e, "Error writing $state marker row")
             }
         }
-        pendingMarkerWrites.add(job)
-        job.invokeOnCompletion { pendingMarkerWrites.remove(job) }
+        pendingRowWrites.add(job)
+        job.invokeOnCompletion { pendingRowWrites.remove(job) }
     }
 
     private fun handleVirtualDisplayStopped() {
@@ -1670,7 +1675,7 @@ class ScreenshotService : Service(), ScreenStateReceiver.ScreenStateCallback {
                 val bypassGates = manualRequest || drain
                 var processedAny = false
                 try {
-                    synchronized(pendingMarkerWrites) { pendingMarkerWrites.toList() }.joinAll()
+                    synchronized(pendingRowWrites) { pendingRowWrites.toList() }.joinAll()
                     // The run works on the screenshots that exist now. Capture continues during a
                     // manual run, and without a bound the queue might never empty, so zip and
                     // upload would never start. Taken before segmenting so every row in the

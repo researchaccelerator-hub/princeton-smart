@@ -200,7 +200,9 @@ class MainActivity : AppCompatActivity(), ScreenRecordFragment.MediaProjectionCa
                     !generalOperationsRepository.getUser().emailHash.isNullOrEmpty()
             }.getOrDefault(false)
             if (!hasParticipant) return@launch
-            if (RecordingState.serviceAliveInProcess) return@launch
+            // The lookups above suspend, and a Stop or sign-out can clear the expectation while
+            // they run, so check it again before bringing recording back.
+            if (!RecordingState.isExpected(this@MainActivity) || RecordingState.serviceAliveInProcess) return@launch
             ContextCompat.startForegroundService(this@MainActivity, Intent(this@MainActivity, ScreenshotService::class.java))
         }
     }

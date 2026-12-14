@@ -757,7 +757,10 @@ class ScreenshotService : Service(), ScreenStateReceiver.ScreenStateCallback {
     }
 
     private fun startCapturing() {
+        // While a Stop is still saving, isRunning has not gone false yet, but the Stop is about to
+        // cancel capture. Do not treat this start as a duplicate and drop it; it waits below.
         if (
+            !isStopPending() &&
             isRunning.value == true &&
             virtualDisplay != null &&
             imageReader != null
@@ -843,6 +846,9 @@ class ScreenshotService : Service(), ScreenStateReceiver.ScreenStateCallback {
         }
     }
 
+    /** True from the moment a Stop is accepted until it has saved the session it is ending. */
+    private fun isStopPending(): Boolean = stopSaveGate?.isCompleted == false
+
     /**
      * Begins a new session if a Stop saved the current one. Stop ends the service, so the screen
      * callbacks that normally start the next session never ran, and a Record pressed while the
@@ -863,7 +869,8 @@ class ScreenshotService : Service(), ScreenStateReceiver.ScreenStateCallback {
      * display starts; with screenshots disabled there is none, so it is set here.
      */
     private fun startAccessibilityOnlyCapture() {
-        if (isRunning.value == true && screenshotJob?.isActive == true) return
+        // See startCapturing(): a start that arrives while a Stop is saving must wait for it.
+        if (!isStopPending() && isRunning.value == true && screenshotJob?.isActive == true) return
 
         consecutiveErrors.set(0)
 

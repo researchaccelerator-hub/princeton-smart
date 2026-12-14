@@ -62,6 +62,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -318,6 +319,10 @@ class ScreenshotService : Service(), ScreenStateReceiver.ScreenStateCallback {
     // onDestroy does not save the same session a second time.
     private var sessionSavedByUserStop = false
 
+    // The accessibility-only startup coroutine. A Stop cancels it, so a start that was still
+    // running cannot set the recording expectation again after the Stop cleared it.
+    private var startupJob: Job? = null
+
     // Completed once a Stop has saved the session it is ending. A start that arrives before then
     // waits on it, so new capture cannot begin under the session being saved as USER_STOP.
     @Volatile
@@ -446,6 +451,9 @@ class ScreenshotService : Service(), ScreenStateReceiver.ScreenStateCallback {
             if (intent != null) {
                 when (intent.action) {
                     ACTION_STOP_SERVICE -> {
+                        // A start that is still running must not mark recording as expected again
+                        // after this Stop clears it. Starts that arrive later are not affected.
+                        startupJob?.cancel()
                         // Stop the pause countdown first so it cannot end the pause mid-save.
                         countDownTimer?.cancel()
                         countDownTimer = null
@@ -874,7 +882,7 @@ class ScreenshotService : Service(), ScreenStateReceiver.ScreenStateCallback {
 
         consecutiveErrors.set(0)
 
-        coroutineScope.launch {
+        startupJob = coroutineScope.launch {
             try {
                 stopSaveGate?.await()
                 startNewSessionIfStopped()
@@ -882,11 +890,15 @@ class ScreenshotService : Service(), ScreenStateReceiver.ScreenStateCallback {
                 isScreenLocked.set(keyguardManager.isKeyguardLocked)
 
                 withContext(Dispatchers.Main) { isRunning.value = true }
+                ensureActive()
                 RecordingState.markStarted(this@ScreenshotService)
                 // Recording is back, so a "recording stopped" reminder from the watchdog is stale.
                 cancelProjectionStoppedNotification()
 
                 loadStudyDataAndStartLoop()
+            } catch (e: CancellationException) {
+                // Cancelled by a Stop; not an error.
+                throw e
             } catch (e: Exception) {
                 Timber.e(e, "Error in startAccessibilityOnlyCapture")
                 showErrorNotification("Recording Error", "Failed to start recording: ${e.message}")
@@ -1775,6 +1787,12 @@ class ScreenshotService : Service(), ScreenStateReceiver.ScreenStateCallback {
     }
 
     private suspend fun enqueueZipAndUpload() {
+        // After a sign-out the user record is gone, and the zip step needs it. The rows stay for
+        // the same account to export after signing back in.
+        if (!generalOperationsRepository.userExists()) {
+            Timber.d("ScreenshotService: no user, not enqueueing zip and upload")
+            return
+        }
         WorkerProgressManager.updateProgress("OCR finished. Starting zip.")
         try {
             ZipFileWorker.enqueueThenUpload(this@ScreenshotService)

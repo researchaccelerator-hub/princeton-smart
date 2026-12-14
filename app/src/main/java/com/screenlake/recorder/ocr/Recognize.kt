@@ -8,6 +8,7 @@ import com.screenlake.data.database.dao.UserDao
 import com.screenlake.data.database.entity.ScreenshotEntity
 import com.screenlake.data.repository.GeneralOperationsRepository
 import com.screenlake.recorder.constants.ConstantSettings
+import com.screenlake.recorder.services.ScreenshotService
 import com.screenlake.recorder.services.util.ScreenshotData
 import com.screenlake.recorder.utilities.record
 import kotlinx.coroutines.CancellationException
@@ -108,7 +109,18 @@ class Recognize @Inject constructor(
 
                         screenshot.isOcrComplete = true
 
-                        if (!userDao.getUser().uploadImages) {
+                        // A sign-out can delete the user record while OCR is still running. A
+                        // failed read here would fall into the handler below, which deletes the
+                        // screenshot, so use the participant the service holds in memory instead.
+                        val uploadImages = try {
+                            userDao.getUser().uploadImages
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            Timber.tag(TAG).w(e, "User record unavailable; using the in-memory participant")
+                            ScreenshotService.user.uploadImages
+                        }
+                        if (!uploadImages) {
                             screenshot.filePath?.let { File(it).delete() }
                         }
 

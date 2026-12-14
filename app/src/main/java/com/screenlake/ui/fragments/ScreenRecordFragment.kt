@@ -58,6 +58,7 @@ import com.screenlake.data.repository.GeneralOperationsRepository
 import com.screenlake.di.DatabaseModule
 import com.screenlake.recorder.constants.ConstantSettings.ACTION_STOP_SERVICE
 import com.screenlake.recorder.screenshot.ScreenCollector
+import com.screenlake.recorder.services.RecordingState
 import com.screenlake.recorder.services.ScreenshotService
 import com.screenlake.recorder.services.ScreenshotService.Companion.appNameVsPackageName
 import com.screenlake.recorder.services.ScreenshotService.Companion.restrictedApps
@@ -577,7 +578,9 @@ class ScreenRecordFragment : Fragment(R.layout.fragment_screen_record), EasyPerm
         MainActivity.isLoggedIn.observe(viewLifecycleOwner, Observer {
             if (!it && MainActivity.isLoggedOut.value == true) {
                 cloudAuthentication.signOut(MainActivity.isLoggedOut)
-                stopRecording(signOut = true)
+                // A stopped service no longer exists; sending it a Stop would create one just to
+                // stop it. The sign-out itself already cleared the recording state.
+                if (RecordingState.serviceAliveInProcess) stopRecording(signOut = true)
                 findNavController().navigate(R.id.loginFragment)
             }
         })

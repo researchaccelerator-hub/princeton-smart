@@ -485,10 +485,14 @@ class ScreenshotService : Service(), ScreenStateReceiver.ScreenStateCallback {
                                 // stopCapturing(), which also runs before error restarts.
                                 isPaused.postValue(false)
                                 pausedTimer.postValue("")
-                                saveSessionSegmentsInBackground()
+                                // Save the session before segmenting. With screenshots off the rows are
+                                // already OCR complete, so segmenting makes them zip eligible, and a
+                                // periodic zip run could export and delete them before the session is
+                                // saved, leaving it with no rows to trigger its own export.
                                 generalOperationsRepository.buildCurrentSession(framesPerSecondConst, "USER_STOP")
                                 generalOperationsRepository.saveSession(generalOperationsRepository.currentSession)
                                 stoppedSessionId = sessionId
+                                saveSessionSegmentsInBackground()
                             } finally {
                                 saveGate.complete(Unit)
                             }

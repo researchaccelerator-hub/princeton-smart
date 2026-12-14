@@ -323,6 +323,15 @@ class ScreenshotService : Service(), ScreenStateReceiver.ScreenStateCallback {
     // running cannot set the recording expectation again after the Stop cleared it.
     private var startupJob: Job? = null
 
+    // The running Stop, so a second Stop can wait for it instead of saving the session again.
+    private var stopJob: Job? = null
+
+    // Makes "mark recording expected" (a start) and "clear it" (a Stop) mutually exclusive, with a
+    // counter that tells a start whether a Stop has happened since it began.
+    private val expectationLock = Any()
+    @Volatile
+    private var stopGeneration = 0
+
     // Guards starting the capture loop, which assigns screenshotJob from inside its own
     // coroutine. captureLoopStarter is that coroutine, so a second call can tell a loop is starting.
     private val captureLoopLock = Any()
@@ -455,64 +464,7 @@ class ScreenshotService : Service(), ScreenStateReceiver.ScreenStateCallback {
 
             if (intent != null) {
                 when (intent.action) {
-                    ACTION_STOP_SERVICE -> {
-                        // A start that is still running must not mark recording as expected again
-                        // after this Stop clears it. Starts that arrive later are not affected.
-                        startupJob?.cancel()
-                        // Stop the pause countdown first so it cannot end the pause mid-save.
-                        countDownTimer?.cancel()
-                        countDownTimer = null
-                        RecordingState.markStoppedIntentionally(this@ScreenshotService)
-                        // A stopped study needs no screen sharing consent.
-                        clearMediaProjectionRequest(this@ScreenshotService)
-                        cancelProjectionStoppedNotification()
-                        val signOut = intent.getBooleanExtra(EXTRA_SIGN_OUT, false)
-                        val saveGate = CompletableDeferred<Unit>()
-                        stopSaveGate = saveGate
-                        coroutineScope.launch {
-                            try {
-                                // Stop capture first and let every row it was writing land, so the
-                                // segmentation below runs once over the final rows. Segmenting again
-                                // later would rebuild the whole session under new segment ids and
-                                // duplicate the earlier segments. onDestroy skips segmentation after
-                                // a Stop, so this is the only pass.
-                                val captureJob = screenshotJob
-                                stopCapturing()
-                                captureJob?.join()
-                                synchronized(pendingRowWrites) { pendingRowWrites.toList() }.joinAll()
-                                // Clear the pause only after capture is cancelled, so a paused session
-                                // never takes screenshots while it is being saved. Not done in
-                                // stopCapturing(), which also runs before error restarts.
-                                isPaused.postValue(false)
-                                pausedTimer.postValue("")
-                                // Save the session before segmenting. With screenshots off the rows are
-                                // already OCR complete, so segmenting makes them zip eligible, and a
-                                // periodic zip run could export and delete them before the session is
-                                // saved, leaving it with no rows to trigger its own export.
-                                generalOperationsRepository.buildCurrentSession(framesPerSecondConst, "USER_STOP")
-                                generalOperationsRepository.saveSession(generalOperationsRepository.currentSession)
-                                stoppedSessionId = sessionId
-                                saveSessionSegmentsInBackground()
-                            } finally {
-                                saveGate.complete(Unit)
-                            }
-                            // With the service gone nothing else runs OCR, and screenshots only
-                            // become exportable after it, so finish it before ending the service.
-                            // Not on a sign-out: the user record is being deleted, and the rows
-                            // stay for the same account to finish after signing back in.
-                            if (!signOut) drainPendingOcr()
-                            // End the service and remove its notification. This must come last:
-                            // onDestroy cancels coroutineScope. stopSelfResult(startId) keeps the
-                            // service running if a newer start command arrived during the save.
-                            withContext(Dispatchers.Main) {
-                                if (stopSelfResult(startId)) {
-                                    sessionSavedByUserStop = true
-                                    keepValuesOnNextCreate = true
-                                    stopForeground(STOP_FOREGROUND_REMOVE)
-                                }
-                            }
-                        }
-                    }
+                    ACTION_STOP_SERVICE -> handleStop(startId, intent.getBooleanExtra(EXTRA_SIGN_OUT, false))
                     ACTION_PAUSE_SERVICE -> handlePauseService()
                     ACTION_RESUME_SERVICE -> handleResumeService()
                     ACTION_MEDIA_PROJECTION_DENIED -> {
@@ -819,6 +771,9 @@ class ScreenshotService : Service(), ScreenStateReceiver.ScreenStateCallback {
 
                 loadStudyDataAndStartLoop()
 
+            } catch (e: CancellationException) {
+                // The service ended while this start was running; not a capture error.
+                throw e
             } catch (e: Exception) {
                 Timber.e(e, "Error in startCapturing")
                 showErrorNotification("Capture Error", "Failed to start capture: ${e.message}")
@@ -856,10 +811,99 @@ class ScreenshotService : Service(), ScreenStateReceiver.ScreenStateCallback {
             if (screenshotJob?.isActive != true) {
                 startProcessingWithRestarts()
             }
+        } catch (e: CancellationException) {
+            // A Stop or the service ending cancelled this start; not an error to log.
+            throw e
         } catch (e: Exception) {
             Timber.e(e, "Error loading initial data with timeout")
             CoroutineScope(Dispatchers.IO).launch { generalOperationsRepository.saveLog("START_CAPTURE", "${e.message} -> ${e.stackTrace}") }
             // Continue anyway, will use empty data
+        }
+    }
+
+    /**
+     * Handles a Stop: saves the session, finishes OCR when screenshots are on, and ends the service.
+     * A Stop that arrives while an earlier one is still finishing (for example a sign-out during
+     * the OCR) does not save the session again, which would add a second row under the same session
+     * id. It waits for the earlier Stop and then ends the service, which the earlier Stop could not
+     * do because this newer start command had been delivered.
+     */
+    private fun handleStop(startId: Int, signOut: Boolean) {
+        // A start that is still running must not mark recording as expected again after this Stop
+        // clears it. Starts that arrive later are not affected.
+        startupJob?.cancel()
+        // Stop the pause countdown first so it cannot end the pause mid-save.
+        countDownTimer?.cancel()
+        countDownTimer = null
+        // Under the same lock a start uses to mark recording expected, so the two cannot
+        // interleave: a start either marks before this Stop clears it, or sees the new generation
+        // and does not mark at all.
+        synchronized(expectationLock) {
+            stopGeneration++
+            RecordingState.markStoppedIntentionally(this)
+        }
+        // A stopped study needs no screen sharing consent.
+        clearMediaProjectionRequest(this)
+        cancelProjectionStoppedNotification()
+
+        val previousStop = stopJob
+        if (previousStop?.isActive == true) {
+            stopJob = coroutineScope.launch {
+                previousStop.join()
+                withContext(Dispatchers.Main) { finishStop(startId) }
+            }
+            return
+        }
+
+        val saveGate = CompletableDeferred<Unit>()
+        stopSaveGate = saveGate
+        stopJob = coroutineScope.launch {
+            try {
+                // Stop capture first and let every row it was writing land, so the
+                // segmentation below runs once over the final rows. Segmenting again
+                // later would rebuild the whole session under new segment ids and
+                // duplicate the earlier segments. onDestroy skips segmentation after
+                // a Stop, so this is the only pass.
+                val captureJob = screenshotJob
+                stopCapturing()
+                captureJob?.join()
+                synchronized(pendingRowWrites) { pendingRowWrites.toList() }.joinAll()
+                // Clear the pause only after capture is cancelled, so a paused session
+                // never takes screenshots while it is being saved. Not done in
+                // stopCapturing(), which also runs before error restarts.
+                isPaused.postValue(false)
+                pausedTimer.postValue("")
+                // Save the session before segmenting. With screenshots off the rows are
+                // already OCR complete, so segmenting makes them zip eligible, and a
+                // periodic zip run could export and delete them before the session is
+                // saved, leaving it with no rows to trigger its own export.
+                generalOperationsRepository.buildCurrentSession(framesPerSecondConst, "USER_STOP")
+                generalOperationsRepository.saveSession(generalOperationsRepository.currentSession)
+                stoppedSessionId = sessionId
+                saveSessionSegmentsInBackground()
+            } finally {
+                saveGate.complete(Unit)
+            }
+            // With the service gone nothing else runs OCR, and screenshots only
+            // become exportable after it, so finish it before ending the service.
+            // Not on a sign-out: the user record is being deleted, and the rows
+            // stay for the same account to finish after signing back in.
+            if (!signOut) drainPendingOcr()
+            // End the service and remove its notification. This must come last:
+            // onDestroy cancels coroutineScope.
+            withContext(Dispatchers.Main) { finishStop(startId) }
+        }
+    }
+
+    /**
+     * stopSelfResult(startId) keeps the service running if a newer start command arrived while the
+     * Stop was working, so a Record pressed in that time is not killed.
+     */
+    private fun finishStop(startId: Int) {
+        if (stopSelfResult(startId)) {
+            sessionSavedByUserStop = true
+            keepValuesOnNextCreate = true
+            stopForeground(STOP_FOREGROUND_REMOVE)
         }
     }
 
@@ -895,16 +939,32 @@ class ScreenshotService : Service(), ScreenStateReceiver.ScreenStateCallback {
 
         consecutiveErrors.set(0)
 
+        // A Stop that arrives after this point makes this start stale. Starts after that Stop
+        // read the new value, so they are not.
+        val startGeneration = stopGeneration
         startupJob = coroutineScope.launch {
             try {
                 stopSaveGate?.await()
+                if (startGeneration != stopGeneration) return@launch
                 startNewSessionIfStopped()
                 val keyguardManager = getSystemService(KEYGUARD_SERVICE) as KeyguardManager
                 isScreenLocked.set(keyguardManager.isKeyguardLocked)
 
                 withContext(Dispatchers.Main) { isRunning.value = true }
                 ensureActive()
-                RecordingState.markStarted(this@ScreenshotService)
+                val stillWanted = synchronized(expectationLock) {
+                    if (startGeneration != stopGeneration) {
+                        false
+                    } else {
+                        RecordingState.markStarted(this@ScreenshotService)
+                        true
+                    }
+                }
+                if (!stillWanted) {
+                    // A Stop landed while this start was running; leave it stopped.
+                    withContext(Dispatchers.Main) { isRunning.value = false }
+                    return@launch
+                }
                 // Recording is back, so a "recording stopped" reminder from the watchdog is stale.
                 cancelProjectionStoppedNotification()
 

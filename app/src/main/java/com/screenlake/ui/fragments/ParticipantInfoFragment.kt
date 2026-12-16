@@ -8,7 +8,9 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.fragment.app.Fragment
 import androidx.navigation.fragment.findNavController
+import com.screenlake.R
 import com.screenlake.databinding.FragmentParticipantInfoBinding
+import com.screenlake.recorder.constants.ResearchConfig
 import dagger.hilt.android.AndroidEntryPoint
 
 @AndroidEntryPoint
@@ -34,6 +36,11 @@ class ParticipantInfoFragment : Fragment() {
             )
             v.setPadding(bars.left, bars.top, bars.right, bars.bottom)
             insets
+        }
+
+        if (!ResearchConfig.SCREENSHOTS_ENABLED) {
+            binding.participantInfoCollectsBody.setText(R.string.participant_info_collects_body_accessibility_only)
+            binding.participantInfoStopBody.setText(R.string.participant_info_stop_body_accessibility_only)
         }
 
         binding.participantInfoCloseButton.setOnClickListener {

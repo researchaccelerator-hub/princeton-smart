@@ -161,7 +161,12 @@ class SettingsFragment : PreferenceFragmentCompat() {
         MainActivity.isLoggedIn.postValue(false)
 
         RecordingState.clearForSignOut(requireContext())
-        sendCommandToRecordService(ConstantSettings.ACTION_STOP_SERVICE)
+        // Only reach a service that is running. A Stop ends the service, and startService() on a
+        // stopped one would create it again just to stop it, saving an empty session and trying
+        // a foreground start without screen sharing consent. clearForSignOut covers that case.
+        if (RecordingState.serviceAliveInProcess) {
+            sendCommandToRecordService(ConstantSettings.ACTION_STOP_SERVICE, signOut = true)
+        }
         setUserLoggedOut()
         if (deleteLocalData) {
             async { clearPhone() }.await()
@@ -289,9 +294,10 @@ class SettingsFragment : PreferenceFragmentCompat() {
      *
      * @param action The action string to be sent.
      */
-    private fun sendCommandToRecordService(action: String) {
+    private fun sendCommandToRecordService(action: String, signOut: Boolean = false) {
         Intent(requireContext(), ScreenshotService::class.java).apply {
             this.action = action
+            if (signOut) putExtra(ScreenshotService.EXTRA_SIGN_OUT, true)
             requireContext().startService(this)
         }
     }

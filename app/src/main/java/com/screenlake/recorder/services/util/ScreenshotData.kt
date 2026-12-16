@@ -75,4 +75,19 @@ object ScreenshotData {
             this.state = state
         }
     }
+
+    /**
+     * The per-interval row written when screenshots are disabled. It has no image, but it is
+     * marked OCR complete (there is nothing to recognize) so the zip step's selectors, which
+     * require isOcrComplete or isAppRestricted, pick it up once an app segment is assigned.
+     */
+    fun accessibilityOnlyRow(currentAppInUse: AppInfo, sessionId: String, user: UserEntity): ScreenshotEntity =
+        saveScreenshotData(
+            "",
+            currentAppInUse,
+            sessionId,
+            user,
+            ScreenshotState.SCREENSHOTS_DISABLED,
+            false
+        ).apply { isOcrComplete = true }
 }

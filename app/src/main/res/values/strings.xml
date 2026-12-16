@@ -326,6 +326,7 @@
     <string name="confirmation_failed_badly_formatted_code">Confirmation failed, badly formatted code.</string>
     <string name="grant_access">Grant Access?</string>
     <string name="please_re_enable_screen_recording">Please re-enable screen recording.</string>
+    <string name="please_reopen_app_to_resume_recording">Please reopen the app to resume activity recording.</string>
     <string name="_00_00_00">00:00:00</string>
 
     <!-- Participant info screen -->
@@ -352,4 +353,9 @@
         Shared on purpose, not in brand.xml: keep it as it is.
     -->
     <string name="powered_by">Powered by the Accelerator</string>
+    <string name="accessibility_only_service_title">Activity Recording</string>
+    <string name="accessibility_only_notification_text">Recording app activity. Screenshots are off.</string>
+    <string name="accessibility_only_service_started">Recording started</string>
+    <string name="participant_info_collects_body_accessibility_only">Which apps are open and when, recent app switching history, screen content data, and when your phone screen turns on and off. No screenshots are taken.</string>
+    <string name="participant_info_stop_body_accessibility_only">To start recording, open the app and long-press the record button.\n\nTo stop, open the app and long-press the stop button. Uninstalling the app stops all data collection immediately.\n\nTo resume after stopping, open the app and long-press the record button again. Resuming starts a new recording session. There is no limit to how many times you can stop and restart.</string>
 </resources>

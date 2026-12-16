@@ -58,6 +58,7 @@ import com.screenlake.data.repository.GeneralOperationsRepository
 import com.screenlake.di.DatabaseModule
 import com.screenlake.recorder.constants.ConstantSettings.ACTION_STOP_SERVICE
 import com.screenlake.recorder.screenshot.ScreenCollector
+import com.screenlake.recorder.services.RecordingState
 import com.screenlake.recorder.services.ScreenshotService
 import com.screenlake.recorder.services.ScreenshotService.Companion.appNameVsPackageName
 import com.screenlake.recorder.services.ScreenshotService.Companion.restrictedApps
@@ -258,6 +259,10 @@ class ScreenRecordFragment : Fragment(R.layout.fragment_screen_record), EasyPerm
     }
 
     private fun requestScreenCapture() {
+        if (!ResearchConfig.SCREENSHOTS_ENABLED) {
+            startAccessibilityOnlyService()
+            return
+        }
         val mediaProjectionManager = requireContext().getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
         // Shares MainActivity's gate so only one consent dialog can be open.
         if (!ScreenshotService.isMediaProjectionPromptInFlight.compareAndSet(false, true)) {
@@ -271,6 +276,15 @@ class ScreenRecordFragment : Fragment(R.layout.fragment_screen_record), EasyPerm
             ScreenshotService.isMediaProjectionPromptInFlight.set(false)
             throw e
         }
+    }
+
+    /** Accessibility-only studies need no screen sharing consent, so start the service directly. */
+    private fun startAccessibilityOnlyService() {
+        ContextCompat.startForegroundService(
+            requireContext(),
+            Intent(requireContext(), ScreenshotService::class.java)
+        )
+        Toast.makeText(requireContext(), R.string.accessibility_only_service_started, Toast.LENGTH_SHORT).show()
     }
 
     private fun startScreenshotService(resultCode: Int, data: Intent?) {
@@ -475,10 +489,11 @@ class ScreenRecordFragment : Fragment(R.layout.fragment_screen_record), EasyPerm
         }
 
     // 1. In your Activity/Fragment (where you want to trigger the stop)
-    fun stopForegroundService() {
+    fun stopForegroundService(signOut: Boolean = false) {
         val stopIntent = Intent(context, ScreenshotService::class.java).apply {
             // Define a custom action to signal stopping
             action = "ACTION_STOP_SERVICE"
+            if (signOut) putExtra(ScreenshotService.EXTRA_SIGN_OUT, true)
 
             // Add flags for reliable delivery
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -563,7 +578,9 @@ class ScreenRecordFragment : Fragment(R.layout.fragment_screen_record), EasyPerm
         MainActivity.isLoggedIn.observe(viewLifecycleOwner, Observer {
             if (!it && MainActivity.isLoggedOut.value == true) {
                 cloudAuthentication.signOut(MainActivity.isLoggedOut)
-                stopRecording()
+                // A stopped service no longer exists; sending it a Stop would create one just to
+                // stop it. The sign-out itself already cleared the recording state.
+                if (RecordingState.serviceAliveInProcess) stopRecording(signOut = true)
                 findNavController().navigate(R.id.loginFragment)
             }
         })
@@ -809,11 +826,11 @@ class ScreenRecordFragment : Fragment(R.layout.fragment_screen_record), EasyPerm
         binding.screenRecordFragmentPause.tag = "pause_main"
     }
 
-    private fun stopRecording() {
+    private fun stopRecording(signOut: Boolean = false) {
         // The service clears isRunning and isPaused itself once capture stops, so the UI only
         // shows "not recording" after recording has really stopped, and a paused session never
         // captures while it is being saved.
-        stopForegroundService()
+        stopForegroundService(signOut)
         Toast.makeText(activity, getString(R.string.recording_stopped), Toast.LENGTH_LONG).show()
         lifecycleScope.launch { saveLog(RECORD_TRIGGERED, "false") }
     }

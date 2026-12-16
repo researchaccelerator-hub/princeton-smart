@@ -23,6 +23,7 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.core.view.updatePadding
 import androidx.fragment.app.viewModels
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.MutableLiveData
 import androidx.lifecycle.lifecycleScope
 import androidx.navigation.findNavController
@@ -31,6 +32,7 @@ import com.amplifyframework.core.Amplify
 import com.screenlake.databinding.ActivityMainBinding
 import com.screenlake.data.repository.GeneralOperationsRepository
 import com.screenlake.recorder.constants.ConstantSettings
+import com.screenlake.recorder.constants.ResearchConfig
 import com.screenlake.recorder.services.AuthRecoveryCoordinator
 import com.screenlake.recorder.services.NotificationHelper
 import com.screenlake.recorder.services.RecordingState
@@ -166,6 +168,7 @@ class MainActivity : AppCompatActivity(), ScreenRecordFragment.MediaProjectionCa
     }
 
     private fun requestMediaProjection() {
+        if (!ResearchConfig.SCREENSHOTS_ENABLED) return
         if (!ScreenshotService.isMediaProjectionPromptInFlight.compareAndSet(false, true)) {
             logProjectionPromptEvent("request=skipped;reason=already_in_flight")
             return
@@ -185,7 +188,35 @@ class MainActivity : AppCompatActivity(), ScreenRecordFragment.MediaProjectionCa
         }
     }
 
+    /**
+     * After the system killed the app, recording needs no consent when screenshots are off, so
+     * bring the service straight back when the participant opens the app.
+     */
+    private fun restartAccessibilityOnlyRecordingIfNeeded() {
+        if (!RecordingState.isExpected(this) || RecordingState.serviceAliveInProcess) return
+        // Same participant requirement as the enabled-mode recovery.
+        lifecycleScope.launch {
+            val hasParticipant = runCatching {
+                generalOperationsRepository.userExists() &&
+                    !generalOperationsRepository.getUser().emailHash.isNullOrEmpty()
+            }.getOrDefault(false)
+            if (!hasParticipant) return@launch
+            // The lookups above suspend, and a Stop or sign-out can clear the expectation while
+            // they run, so check it again before bringing recording back.
+            if (!RecordingState.isExpected(this@MainActivity) || RecordingState.serviceAliveInProcess) return@launch
+            // lifecycleScope keeps running after the activity stops, and on Android 12+ a
+            // foreground service cannot start from the background. Leave recording expected so
+            // the next resume retries.
+            if (!lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) return@launch
+            ContextCompat.startForegroundService(this@MainActivity, Intent(this@MainActivity, ScreenshotService::class.java))
+        }
+    }
+
     private fun requestPendingProjectionConsentIfNeeded() {
+        if (!ResearchConfig.SCREENSHOTS_ENABLED) {
+            restartAccessibilityOnlyRecordingIfNeeded()
+            return
+        }
         // On a cold start after a kill this can run before the watchdog marks consent pending.
         if (RecordingState.isExpected(this) && !RecordingState.serviceAliveInProcess) {
             ScreenshotService.markMediaProjectionRequestPending(this)

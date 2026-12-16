@@ -366,6 +366,23 @@ The active preset is recorded in the `interval` column of the session CSV output
 >
 > `app_version` in the manifest CSV is not enough to find affected data: it records the version that built the ZIP, so screenshots captured before a participant upgraded but uploaded afterwards carry the new version. To check the real rate, look at the gaps between consecutive `t_epoch_ts_ms` values in the screenshot CSV within a session, and compare capture times with when each participant received the 1.53.0 build.
 
+#### Turning screenshots off (accessibility-only studies)
+
+Set `SCREENSHOTS_ENABLED = false` in `ResearchConfig.kt` to run the app without screenshots. It is `true` by default.
+
+When off:
+
+- No screenshots are taken, and participants are never asked for screen recording permission.
+- App usage, accessibility events and sessions are still collected, zipped and uploaded as usual.
+- The recording notification says "Recording app activity. Screenshots are off." and participant-facing text drops the screenshot wording.
+- The screenshot CSV still has one row per interval (set by `ACTIVE_PRESET`), with `state` = `ScreenshotsDisabled`, an empty file name and no image. App segments are built from these rows as usual. Rows are written only while recording, with the phone unlocked and recording not paused.
+- Restricted apps still produce `Restricted` rows, as with screenshots on.
+- The `zipFileId` column in the screenshot CSV can name an image ZIP that is never produced.
+- The session CSV `interval` value is `0.0`.
+- No image ZIPs are produced.
+
+Update your consent language and IRB protocol before building a study with screenshots off.
+
 #### App Recording Controls
 
 The app ships with a built-in block list of sensitive app categories (banking, health, finance) that is always enforced. Use `ADDITIONAL_BLOCKED_APPS` to add study-specific exclusions on top of it, or `ALLOWED_APPS_OVERRIDE` to explicitly permit an app that the default list would otherwise block.

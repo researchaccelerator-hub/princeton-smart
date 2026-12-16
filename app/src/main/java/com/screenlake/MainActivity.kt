@@ -23,6 +23,7 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.core.view.updatePadding
 import androidx.fragment.app.viewModels
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.MutableLiveData
 import androidx.lifecycle.lifecycleScope
 import androidx.navigation.findNavController
@@ -203,6 +204,10 @@ class MainActivity : AppCompatActivity(), ScreenRecordFragment.MediaProjectionCa
             // The lookups above suspend, and a Stop or sign-out can clear the expectation while
             // they run, so check it again before bringing recording back.
             if (!RecordingState.isExpected(this@MainActivity) || RecordingState.serviceAliveInProcess) return@launch
+            // lifecycleScope keeps running after the activity stops, and on Android 12+ a
+            // foreground service cannot start from the background. Leave recording expected so
+            // the next resume retries.
+            if (!lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) return@launch
             ContextCompat.startForegroundService(this@MainActivity, Intent(this@MainActivity, ScreenshotService::class.java))
         }
     }

@@ -847,7 +847,11 @@ class ScreenshotService : Service(), ScreenStateReceiver.ScreenStateCallback {
         cancelProjectionStoppedNotification()
 
         val previousStop = stopJob
-        if (previousStop?.isActive == true) {
+        // Only coalesce with a Stop for the same recording. Once that Stop has saved its session
+        // (stoppedSessionId is set until a start begins a new one), a null id means a Record has
+        // since begun a new session, which this Stop must stop and save itself.
+        val newSessionSinceStop = stopSaveGate?.isCompleted == true && stoppedSessionId == null
+        if (previousStop?.isActive == true && !newSessionSinceStop) {
             stopJob = coroutineScope.launch {
                 previousStop.join()
                 withContext(Dispatchers.Main) { finishStop(startId) }

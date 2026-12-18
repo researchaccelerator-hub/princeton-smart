@@ -267,7 +267,7 @@ class ScreenshotStatsFragment : Fragment() {
         if (uploadButtonBusy && !busy) loadScreenshotStats()
         uploadButtonBusy = busy
         uploadButton.isEnabled = !busy
-        uploadButton.text = if (busy) "Uploading..." else "Upload"
+        uploadButton.setText(if (busy) R.string.record_uploading else R.string.stats_upload_button)
     }
 
     private fun updateUploadProgressLinkVisibility() {

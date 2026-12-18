@@ -16,7 +16,6 @@ import com.screenlake.MainActivity
 import com.screenlake.R
 import com.screenlake.recorder.constants.ConstantSettings
 import com.screenlake.recorder.constants.ConstantSettings.NOTIFICATION_CHANNEL_ID
-import com.screenlake.recorder.constants.ConstantSettings.NOTIFICATION_CHANNEL_NAME
 
 class NotificationHelper(private val context: Context) {
 
@@ -26,7 +25,7 @@ class NotificationHelper(private val context: Context) {
     fun createNotificationChannel(){
         val channel = NotificationChannel(
             NOTIFICATION_CHANNEL_ID,
-            NOTIFICATION_CHANNEL_NAME,
+            context.getString(R.string.notif_channel_name),
             IMPORTANCE_HIGH
         )
         notificationManager.createNotificationChannel(channel)

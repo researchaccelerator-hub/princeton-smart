@@ -405,7 +405,7 @@ class ScreenshotService : Service(), ScreenStateReceiver.ScreenStateCallback {
                     if(isPaused.value == false){
                         handleResumeService()
                     }else{
-                        pausedTimer.postValue("resuming in: " + ""+String.format("%d min, %d sec",
+                        pausedTimer.postValue(getString(com.screenlake.R.string.pause_resuming_in,
                             TimeUnit.MILLISECONDS.toMinutes(millisUntilFinished),
                             TimeUnit.MILLISECONDS.toSeconds(millisUntilFinished) -
                                     TimeUnit.MINUTES.toSeconds(TimeUnit.MILLISECONDS.toMinutes(millisUntilFinished))))
@@ -450,7 +450,7 @@ class ScreenshotService : Service(), ScreenStateReceiver.ScreenStateCallback {
             },
             "user_resume"
         )
-        pausedTimer.value = "recording"
+        pausedTimer.value = getString(com.screenlake.R.string.recording)
 
         logScreenshotState(ScreenshotState.PAUSE_END)
         resetCapturing()
@@ -533,7 +533,7 @@ class ScreenshotService : Service(), ScreenStateReceiver.ScreenStateCallback {
         } catch (e: Exception) {
             Timber.e(e, "Error in onStartCommand")
             CoroutineScope(Dispatchers.IO).launch { generalOperationsRepository.saveLog("MEDIA_PROJECTION", "${e.message} -> ${e.stackTrace}") }
-            showErrorNotification("Service Start Error", "Could not start screenshot service: ${e.message}")
+            showErrorNotification(getString(com.screenlake.R.string.notif_error_service_start_title), getString(com.screenlake.R.string.notif_error_service_start_text, e.message.orEmpty()))
         }
         return START_NOT_STICKY
     }
@@ -553,7 +553,7 @@ class ScreenshotService : Service(), ScreenStateReceiver.ScreenStateCallback {
         val screenshotsEnabled = ResearchConfig.SCREENSHOTS_ENABLED
         val notification = NotificationCompat.Builder(this, CHANNEL_ID)
             .setContentTitle(
-                if (screenshotsEnabled) "Screenshot Service"
+                if (screenshotsEnabled) getString(com.screenlake.R.string.notif_screenshot_service_title)
                 else getString(com.screenlake.R.string.accessibility_only_service_title)
             )
             .setContentText(
@@ -616,7 +616,7 @@ class ScreenshotService : Service(), ScreenStateReceiver.ScreenStateCallback {
             if (mediaProjection == null) {
                 Timber.e("Media projection is null after getMediaProjection")
                 isMediaProjectionPromptInFlight.set(false)
-                showErrorNotification("Error", "Could not create media projection")
+                showErrorNotification(getString(com.screenlake.R.string.notif_error_generic_title), getString(com.screenlake.R.string.notif_error_media_projection_null))
                 transitionProjectionState(ProjectionInterruptionState.ERROR, "get_media_projection_returned_null")
                 return
             }
@@ -650,7 +650,7 @@ class ScreenshotService : Service(), ScreenStateReceiver.ScreenStateCallback {
             isMediaProjectionPromptInFlight.set(false)
             isMediaProjectionValid.postValue(false)
             CoroutineScope(Dispatchers.IO).launch { generalOperationsRepository.saveLog("MEDIA_PROJECTION", "${e.message} -> ${e.stackTrace}") }
-            showErrorNotification("Setup Error", "Failed to setup screen capture: ${e.message}")
+            showErrorNotification(getString(com.screenlake.R.string.notif_error_setup_title), getString(com.screenlake.R.string.notif_error_setup_text, e.message.orEmpty()))
             transitionProjectionState(ProjectionInterruptionState.ERROR, "setup_media_projection_exception")
         }
     }
@@ -663,8 +663,8 @@ class ScreenshotService : Service(), ScreenStateReceiver.ScreenStateCallback {
             val notificationManager = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
 
             val notification = NotificationCompat.Builder(this, INTERRUPTION_CHANNEL_ID)
-                .setContentTitle("Study Recording Paused")
-                .setContentText("Tap to resume data collection")
+                .setContentTitle(getString(com.screenlake.R.string.notif_recording_paused_title))
+                .setContentText(getString(com.screenlake.R.string.notif_recording_stopped_text))
                 .setPriority(NotificationCompat.PRIORITY_MAX)
                 .setCategory(NotificationCompat.CATEGORY_ERROR)
                 .setDefaults(NotificationCompat.DEFAULT_ALL)
@@ -684,8 +684,8 @@ class ScreenshotService : Service(), ScreenStateReceiver.ScreenStateCallback {
 
     private fun createNotificationChannel() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val name = "Screenshot Service"
-            val description = "Takes periodic screenshots"
+            val name = getString(com.screenlake.R.string.notif_screenshot_service_title)
+            val description = getString(com.screenlake.R.string.notif_screenshot_channel_description)
             val importance = NotificationManager.IMPORTANCE_HIGH
             val channel = NotificationChannel(CHANNEL_ID, name, importance).apply {
                 this.description = description
@@ -695,10 +695,10 @@ class ScreenshotService : Service(), ScreenStateReceiver.ScreenStateCallback {
 
             val interruptionChannel = NotificationChannel(
                 INTERRUPTION_CHANNEL_ID,
-                "Screen sharing interrupted",
+                getString(com.screenlake.R.string.notif_interruption_channel_name),
                 NotificationManager.IMPORTANCE_HIGH
             ).apply {
-                this.description = "Alerts when screen sharing needs to be resumed"
+                this.description = getString(com.screenlake.R.string.notif_interruption_channel_description)
                 enableVibration(true)
             }
             notificationManager.createNotificationChannel(interruptionChannel)
@@ -776,7 +776,7 @@ class ScreenshotService : Service(), ScreenStateReceiver.ScreenStateCallback {
                 throw e
             } catch (e: Exception) {
                 Timber.e(e, "Error in startCapturing")
-                showErrorNotification("Capture Error", "Failed to start capture: ${e.message}")
+                showErrorNotification(getString(com.screenlake.R.string.notif_error_capture_title), getString(com.screenlake.R.string.notif_error_capture_text, e.message.orEmpty()))
                 stopCapturing()
             }
         }
@@ -978,7 +978,7 @@ class ScreenshotService : Service(), ScreenStateReceiver.ScreenStateCallback {
                 throw e
             } catch (e: Exception) {
                 Timber.e(e, "Error in startAccessibilityOnlyCapture")
-                showErrorNotification("Recording Error", "Failed to start recording: ${e.message}")
+                showErrorNotification(getString(com.screenlake.R.string.notif_error_recording_title), getString(com.screenlake.R.string.notif_error_recording_text, e.message.orEmpty()))
                 stopCapturing()
             }
         }
@@ -1062,16 +1062,19 @@ class ScreenshotService : Service(), ScreenStateReceiver.ScreenStateCallback {
                         }
                     } else {
                         showErrorNotification(
-                            if (ResearchConfig.SCREENSHOTS_ENABLED) "Screenshot Service Error" else "Recording Error",
-                            "Too many errors occurred. Please restart the app."
+                            getString(
+                                if (ResearchConfig.SCREENSHOTS_ENABLED) com.screenlake.R.string.notif_error_service_title
+                                else com.screenlake.R.string.notif_error_recording_title
+                            ),
+                            getString(com.screenlake.R.string.notif_error_too_many)
                         )
                     }
                 } catch (e: Exception) {
                     Timber.e(e, "Error during error recovery")
                     CoroutineScope(Dispatchers.IO).launch { generalOperationsRepository.saveLog("SCREENSHOT_ERROR", "${e.message} -> ${e.stackTrace}") }
                     showErrorNotification(
-                        "Critical Error",
-                        "Service needs to be restarted manually: ${e.message}"
+                        getString(com.screenlake.R.string.notif_error_critical_title),
+                        getString(com.screenlake.R.string.notif_error_critical_text, e.message.orEmpty())
                     )
                 }
             }

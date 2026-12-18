@@ -462,4 +462,34 @@
     <string name="settings_send_logs_failed">Couldn\'t send logs: %1$s</string>
     <string name="confirm_email_code_sent">Code sent!</string>
     <string name="confirm_email_resend_capitalized">Resend confirmation code</string>
+
+    <!-- Notifications, channels and service labels (AC-1303) -->
+    <string name="notif_channel_name">Tracking</string>
+    <string name="notif_recording_stopped_title">Study Recording Stopped</string>
+    <string name="notif_recording_stopped_text">Tap to resume data collection</string>
+    <string name="notif_recording_paused_title">Study Recording Paused</string>
+    <string name="notif_watchdog_body_screenshots">Your phone closed the study app, so screen recording has stopped. Tap to turn screen recording back on.</string>
+    <string name="notif_watchdog_body_accessibility">Your phone closed the study app, so data collection has stopped. Tap to start it again.</string>
+    <string name="notif_interruption_channel_name">Screen sharing interrupted</string>
+    <string name="notif_interruption_channel_description">Alerts when screen sharing needs to be resumed</string>
+    <string name="notif_service_stopped_title">Screenshot Service Stopped</string>
+    <string name="notif_projection_revoked_text">Media projection permission revoked. Tap to restart.</string>
+    <string name="notif_screenshot_service_title">Screenshot Service</string>
+    <string name="notif_screenshot_channel_description">Takes periodic screenshots</string>
+    <string name="notif_error_generic_title">Error</string>
+    <string name="notif_error_service_start_title">Service Start Error</string>
+    <string name="notif_error_service_start_text">Could not start screenshot service: %1$s</string>
+    <string name="notif_error_media_projection_null">Could not create media projection</string>
+    <string name="notif_error_setup_title">Setup Error</string>
+    <string name="notif_error_setup_text">Failed to setup screen capture: %1$s</string>
+    <string name="notif_error_capture_title">Capture Error</string>
+    <string name="notif_error_capture_text">Failed to start capture: %1$s</string>
+    <string name="notif_error_recording_title">Recording Error</string>
+    <string name="notif_error_recording_text">Failed to start recording: %1$s</string>
+    <string name="notif_error_service_title">Screenshot Service Error</string>
+    <string name="notif_error_too_many">Too many errors occurred. Please restart the app.</string>
+    <string name="notif_error_critical_title">Critical Error</string>
+    <string name="notif_error_critical_text">Service needs to be restarted manually: %1$s</string>
+    <string name="pause_resuming_in">resuming in: %1$d min, %2$d sec</string>
+    <string name="metric_service_label">Metric Service</string>
 </resources>

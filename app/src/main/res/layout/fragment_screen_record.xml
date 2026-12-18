@@ -40,7 +40,7 @@
                     android:fontFamily="@font/inter_semibold"
                     android:textStyle="bold"
                     android:typeface="sans"
-                    android:text="offline"/>
+                    tools:text="offline"/>
             </LinearLayout>
 
             <!-- Read-only: the code is set at sign-up and only changes when the participant
@@ -91,7 +91,7 @@
                     android:textColor="@color/screenlake_main"
                     android:fontFamily="@font/inter_semibold"
                     android:textStyle="bold"
-                    android:text="Uploading..."/>
+                    android:text="@string/record_uploading"/>
 
                 <ProgressBar
                     android:id="@+id/determinateBar"
@@ -119,7 +119,7 @@
                         android:layout_height="wrap_content"
                         android:fontFamily="@font/inter_light"
                         android:gravity="center"
-                        android:text="Uploaded"
+                        android:text="@string/record_uploaded"
                         android:textColor="@color/screenlake_light_gray"
                         android:textSize="16sp"
                         android:textStyle="bold"
@@ -132,7 +132,7 @@
                         android:fontFamily="@font/inter_semibold"
                         android:gravity="center"
                         android:paddingBottom="5dp"
-                        android:text="$0"
+                        tools:text="$0"
                         android:textColor="?attr/colorOnSurface"
                         android:textSize="16sp"
                         android:textStyle="bold"
@@ -157,7 +157,7 @@
                         android:layout_height="wrap_content"
                         android:fontFamily="@font/inter_light"
                         android:gravity="center"
-                        android:text="Not Uploaded"
+                        android:text="@string/record_not_uploaded"
                         android:textColor="@color/screenlake_light_gray"
                         android:textSize="16sp"
                         android:textStyle="bold"
@@ -170,7 +170,7 @@
                         android:fontFamily="@font/inter_semibold"
                         android:gravity="center"
                         android:paddingBottom="5dp"
-                        android:text="$0"
+                        tools:text="$0"
                         android:textColor="?attr/colorOnSurface"
                         android:textSize="16sp"
                         android:textStyle="bold"
@@ -195,7 +195,7 @@
                         android:layout_height="wrap_content"
                         android:fontFamily="@font/inter_light"
                         android:gravity="center"
-                        android:text="This week"
+                        android:text="@string/record_this_week"
                         android:textColor="@color/screenlake_light_gray"
                         android:textSize="16sp"
                         android:textStyle="bold"
@@ -208,7 +208,7 @@
                         android:fontFamily="@font/inter_semibold"
                         android:gravity="center"
                         android:paddingBottom="5dp"
-                        android:text="$0"
+                        tools:text="$0"
                         android:textColor="?attr/colorOnSurface"
                         android:textSize="16sp"
                         android:textStyle="bold"
@@ -269,7 +269,7 @@
                     android:layout_height="75dp"
                     android:layout_margin="5dp"
                     android:background="@drawable/record_main"
-                    android:contentDescription="null"
+                    android:contentDescription="@null"
                     android:tag="record_main"
                     app:layout_constraintBottom_toBottomOf="parent"
                     app:layout_constraintEnd_toEndOf="parent"
@@ -310,7 +310,7 @@
                     android:layout_height="wrap_content"
                     android:fontFamily="@font/inter_extrabold"
                     android:gravity="center"
-                    android:text="The recording button below controls visual screen-recording only. Separate ongoing recording of all text on-screen (accessibility permissions) and apps (app usage permission) continue, and can be turned off by revoking the Accessibility permission and App Usage permission in your device’s settings menu."
+                    android:text="@string/record_explainer_recording_button"
                     android:textSize="14sp" />
             </LinearLayout>
         </LinearLayout>
@@ -329,7 +329,7 @@
             android:id="@+id/button2"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="Test Upload"
+            android:text="@string/record_test_upload"
             android:visibility="gone"
             app:layout_constraintBottom_toTopOf="@+id/tvUpdates"
             app:layout_constraintEnd_toEndOf="parent"

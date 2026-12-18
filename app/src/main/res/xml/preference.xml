@@ -17,13 +17,13 @@
         <!--this list preference is for remind me option-->
         <ListPreference
             android:defaultValue="3"
-            android:dialogTitle="Frames Per Second"
+            android:dialogTitle="@string/pref_fps_title"
             android:entries="@array/frames_per_second_list"
             android:entryValues="@array/frames_per_second_list"
             android:key="fps"
             app:isPreferenceVisible="false"
-            android:summary="Set the Frames Per Second."
-            android:title="Frames Per Second" />
+            android:summary="@string/pref_fps_summary"
+            android:title="@string/pref_fps_title" />
 
 
 
@@ -40,34 +40,34 @@
             android:defaultValue="false"
             android:key="@string/limit_power_usage"
             app:isPreferenceVisible="false"
-            android:summary="Only Upload when Plugged In."
-            android:title="Limit Power Usage" />
+            android:summary="@string/pref_limit_power_summary"
+            android:title="@string/pref_limit_power_title" />
 
         <EditTextPreference
             android:key="@string/payment_handle_type"
-            android:title="Click to change payment type"
+            android:title="@string/pref_payment_type_title"
             android:persistent="true"
-            android:dialogTitle="Enter Payment Type"
+            android:dialogTitle="@string/pref_payment_type_dialog_title"
             app:isPreferenceVisible="false"/>
 
         <EditTextPreference
             android:key="@string/payment_handle"
-            android:title="Click to edit payment "
+            android:title="@string/pref_payment_edit_title"
             android:persistent="true"
             app:isPreferenceVisible="false"
-            android:dialogTitle="Enter Username" />
+            android:dialogTitle="@string/pref_username_dialog_title" />
 
         <Preference
-            android:title="Apps being Recorded"
+            android:title="@string/pref_apps_recorded_title"
             android:key="apps_being_recorded"
             app:isPreferenceVisible="true"
-            android:summary="Restrict and UnRestrict Apps."
+            android:summary="@string/pref_apps_recorded_summary"
             />
 
         <Preference
-            android:title="About This App"
+            android:title="@string/participant_info_title"
             android:key="about_this_study"
-            android:summary="What this app collects and how to stop."
+            android:summary="@string/pref_about_summary"
             app:isPreferenceVisible="true" />
 
         <Preference
@@ -76,9 +76,9 @@
             />
 
         <Preference
-            android:title="Send Logs"
+            android:title="@string/pref_send_logs_title"
             android:key="send_logs"
-            android:summary="Send recent app logs to help diagnose an issue."
+            android:summary="@string/pref_send_logs_summary"
             app:isPreferenceVisible="false" />
 
         <!-- Required in every build; see powered_by in strings.xml. -->

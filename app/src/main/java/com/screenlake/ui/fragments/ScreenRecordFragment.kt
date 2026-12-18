@@ -75,6 +75,7 @@ import pub.devrel.easypermissions.EasyPermissions
 import timber.log.Timber
 import java.lang.ref.WeakReference
 import javax.inject.Inject
+import java.util.Locale
 
 @AndroidEntryPoint
 class ScreenRecordFragment : Fragment(R.layout.fragment_screen_record), EasyPermissions.PermissionCallbacks {
@@ -131,7 +132,7 @@ class ScreenRecordFragment : Fragment(R.layout.fragment_screen_record), EasyPerm
             ScreenshotService.isMediaProjectionPromptInFlight.set(false)
             // MainActivity.onResume runs next; don't let it reopen the dialog just denied.
             ScreenshotService.suppressMediaProjectionPromptUntilUnlock.set(true)
-            Toast.makeText(requireContext(), "Screen capture permission denied", Toast.LENGTH_SHORT).show()
+            Toast.makeText(requireContext(), R.string.record_permission_denied, Toast.LENGTH_SHORT).show()
             lifecycleScope.launch {
                 saveLog("SCREEN_CAPTURE_DENIED", "User cancelled or denied the media projection prompt")
             }
@@ -307,7 +308,7 @@ class ScreenRecordFragment : Fragment(R.layout.fragment_screen_record), EasyPerm
             requireContext().startService(serviceIntent)
         }
 
-        Toast.makeText(requireContext(), "Screenshot service started", Toast.LENGTH_SHORT).show()
+        Toast.makeText(requireContext(), R.string.record_service_started, Toast.LENGTH_SHORT).show()
 
         // Notify activity if it was opened just for restart
         if (restartProjection && activity != null) {
@@ -456,19 +457,15 @@ class ScreenRecordFragment : Fragment(R.layout.fragment_screen_record), EasyPerm
     }
 
     private fun showPauseDialog() {
-        val mapOfEntrees = mapOf(
-            "1 Minute" to 60000L,
-            "2 Minutes" to 120000L,
-            "4 Minutes" to 240000L,
-            "8 Minutes" to 480000L,
-            "10 Minutes" to 600000L
-        )
-        val listItems = mapOfEntrees.keys.toTypedArray()
+        val pauseMinuteOptions = listOf(1, 2, 4, 8, 10)
+        val listItems = pauseMinuteOptions
+            .map { resources.getQuantityString(R.plurals.pause_minutes, it, it) }
+            .toTypedArray()
         val builder = AlertDialog.Builder(requireContext())
-            .setTitle("Pause for")
+            .setTitle(R.string.pause_dialog_title)
             .setIcon(R.drawable.ic_pause_48px)
             .setSingleChoiceItems(listItems, -1) { _, i ->
-                ScreenshotService.pauseTiming.postValue(mapOfEntrees[listItems[i]])
+                ScreenshotService.pauseTiming.postValue(pauseMinuteOptions[i] * 60000L)
             }
             .setCancelable(false)
             .setPositiveButton(getString(R.string.done)) { _, _ -> pauseRecording() }
@@ -542,19 +539,19 @@ class ScreenRecordFragment : Fragment(R.layout.fragment_screen_record), EasyPerm
         })
 
         ScreenshotService.uploadTotal.observe(viewLifecycleOwner, Observer {
-            binding.textBoxOne.text = it.toString()
+            binding.textBoxOne.text = String.format(Locale.getDefault(), "%d", it)
         })
 
         ScreenshotService.uploadedThisWeek.observe(viewLifecycleOwner, Observer {
-            binding.textBoxThree.text = it.toString()
+            binding.textBoxThree.text = String.format(Locale.getDefault(), "%d", it)
         })
 
         ScreenshotService.notUploaded.observe(viewLifecycleOwner, Observer {
-            binding.textBoxTwo.text = it.toString()
+            binding.textBoxTwo.text = String.format(Locale.getDefault(), "%d", it)
         })
 
         ScreenshotService.uploadCountMsg.observe(viewLifecycleOwner, Observer {
-            binding.tvUpdates.text = it.toString()
+            binding.tvUpdates.text = String.format(Locale.getDefault(), "%d", it)
         })
 
         ScreenshotService.isPaused.observe(viewLifecycleOwner, Observer {
@@ -611,7 +608,7 @@ class ScreenRecordFragment : Fragment(R.layout.fragment_screen_record), EasyPerm
             },
             textUpdateAction = {
                 binding.buttonExplainerText.text =
-                    if (binding.screenRecordFragmentPause.tag == "play_main") "" else "hold to record"
+                    if (binding.screenRecordFragmentPause.tag == "play_main") "" else getString(R.string.record_hold_to_record)
             }
         )
     }
@@ -626,13 +623,13 @@ class ScreenRecordFragment : Fragment(R.layout.fragment_screen_record), EasyPerm
             setIsTouchedFlag = { isTouchedPause = it },
             runnableAction = {
                 if (!ScreenshotService.isRunning.isInitialized || ScreenshotService.isRunning.value == false) {
-                    Toast.makeText(activity, "Must be recording to pause", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(activity, R.string.record_must_be_recording_to_pause, Toast.LENGTH_SHORT).show()
                     return@setupTouchListener
                 }
 
                 if (binding.screenRecordFragmentPause.tag == "pause_main") {
                     if (!ScreenshotService.isRunning.value!!) {
-                        Toast.makeText(activity, "Not Recording.", Toast.LENGTH_LONG).show()
+                        Toast.makeText(activity, R.string.record_not_recording_toast, Toast.LENGTH_LONG).show()
                         return@setupTouchListener
                     }
                     triggerVibrateRecordOptions()
@@ -645,7 +642,7 @@ class ScreenRecordFragment : Fragment(R.layout.fragment_screen_record), EasyPerm
             },
             textUpdateAction = {
                 binding.buttonExplainerText.text =
-                    if (binding.screenRecordFragmentPause.tag == "play_main") "hold to cancel" else "hold to pause"
+                    if (binding.screenRecordFragmentPause.tag == "play_main") getString(R.string.record_hold_to_cancel) else getString(R.string.record_hold_to_pause)
             }
         )
     }
@@ -871,9 +868,9 @@ class ScreenRecordFragment : Fragment(R.layout.fragment_screen_record), EasyPerm
 
         // Build the dialog
         val builder = AlertDialog.Builder(context)
-            .setTitle("Missing ID")
+            .setTitle(R.string.missing_id_title)
             .setMessage(getString(R.string.missing_invite_code_message, ResearchConfig.INVITE_CODE_LENGTH))
-            .setPositiveButton("Continue") { dialog, _ ->
+            .setPositiveButton(R.string.common_continue) { dialog, _ ->
                 val inviteCode = codeEditText.text.toString()
                 if (inviteCode.isNotEmpty()) {
 
@@ -890,15 +887,15 @@ class ScreenRecordFragment : Fragment(R.layout.fragment_screen_record), EasyPerm
                             if (view != null) showConfirmationCode()
                         }
 
-                        Toast.makeText(context, "Invite code: $inviteCode", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(context, getString(R.string.record_invite_code_toast, inviteCode), Toast.LENGTH_SHORT).show()
                         dialog.dismiss()
                     }
                 } else {
-                    Toast.makeText(context, "Please enter a valid invite code", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, R.string.record_enter_valid_invite_code_toast, Toast.LENGTH_SHORT).show()
                     // Keep the dialog open
                 }
             }
-            .setNegativeButton("Cancel") { dialog, _ ->
+            .setNegativeButton(R.string.common_cancel) { dialog, _ ->
                 dialog.dismiss()
             }
             .setView(dialogView)

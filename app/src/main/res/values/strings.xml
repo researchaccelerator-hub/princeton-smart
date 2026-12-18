@@ -423,4 +423,43 @@
     <string name="pref_about_summary">What this app collects and how to stop.</string>
     <string name="pref_send_logs_title">Send Logs</string>
     <string name="pref_send_logs_summary">Send recent app logs to help diagnose an issue.</string>
+
+    <!-- Participant-facing strings moved out of Kotlin (AC-1303) -->
+    <string name="record_permission_denied">Screen capture permission denied</string>
+    <string name="record_service_started">Screenshot service started</string>
+    <string name="pause_dialog_title">Pause for</string>
+    <plurals name="pause_minutes">
+        <item quantity="one">%d Minute</item>
+        <item quantity="other">%d Minutes</item>
+    </plurals>
+    <string name="record_hold_to_record">hold to record</string>
+    <string name="record_hold_to_cancel">hold to cancel</string>
+    <string name="record_hold_to_pause">hold to pause</string>
+    <string name="record_must_be_recording_to_pause">Must be recording to pause</string>
+    <string name="record_not_recording_toast">Not Recording.</string>
+    <string name="missing_id_title">Missing ID</string>
+    <string name="record_invite_code_toast">Invite code: %1$s</string>
+    <string name="record_enter_valid_invite_code_toast">Please enter a valid invite code</string>
+    <string name="common_continue">Continue</string>
+    <string name="common_cancel">Cancel</string>
+    <string name="common_ok_uppercase">OK</string>
+    <string name="upload_progress_title">Upload Progress</string>
+    <string name="stats_total_screenshots">Total Screenshots: %1$d</string>
+    <string name="stats_app_restricted">App Restricted: %1$d</string>
+    <string name="stats_not_restricted">Not Restricted: %1$d</string>
+    <string name="stats_files_internal">Files in Internal Storage: %1$s</string>
+    <string name="stats_file_counts">Image count: %1$d, Zip count: %2$d</string>
+    <string name="stats_ocr_completed">OCR Completed: %1$d</string>
+    <string name="stats_no_app_segment">No App Segment: %1$d</string>
+    <string name="stats_last_ocr">Last OCR run time: %1$s &amp; manual ocr = %2$s</string>
+    <string name="stats_last_upload_time">Last upload time: %1$s</string>
+    <string name="stats_last_upload_success">Last upload success: %1$s</string>
+    <plurals name="stats_screenshot_count">
+        <item quantity="one">%d screenshot</item>
+        <item quantity="other">%d screenshots</item>
+    </plurals>
+    <string name="settings_send_logs_subject">%1$s logs</string>
+    <string name="settings_send_logs_failed">Couldn\'t send logs: %1$s</string>
+    <string name="confirm_email_code_sent">Code sent!</string>
+    <string name="confirm_email_resend_capitalized">Resend confirmation code</string>
 </resources>

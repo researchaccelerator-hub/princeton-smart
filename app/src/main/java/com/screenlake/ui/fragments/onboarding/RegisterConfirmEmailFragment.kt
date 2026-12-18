@@ -69,11 +69,11 @@ class RegisterConfirmEmailFragment : Fragment() {
             lifecycleScope.launch {
                 handleUserNotConfirmed(amplifyRepository.email)
 
-                binding.resendConfirmation.text = "Code sent!"
+                binding.resendConfirmation.text = getString(R.string.confirm_email_code_sent)
 
                 delay(3000)
 
-                binding.resendConfirmation.text = "Resend confirmation code"
+                binding.resendConfirmation.text = getString(R.string.confirm_email_resend_capitalized)
             }
         }
 

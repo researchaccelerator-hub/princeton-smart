@@ -178,9 +178,9 @@ class ScreenshotStatsFragment : Fragment() {
 
         // Build the AlertDialog
         AlertDialog.Builder(requireContext())
-            .setTitle("Upload Progress")
+            .setTitle(R.string.upload_progress_title)
             .setView(dialogView)
-            .setPositiveButton("OK", null)
+            .setPositiveButton(R.string.common_ok_uppercase, null)
             .show()
     }
 
@@ -206,15 +206,15 @@ class ScreenshotStatsFragment : Fragment() {
             }
 
             // Update UI
-            tvTotalCount.text = "Total Screenshots: $totalCount"
-            tvRestrictedCount.text = "App Restricted: $restrictedCount"
-            tvUnrestrictedCount.text = "Not Restricted: $unrestrictedCount"
-            tvFileCount.text = "Files in Internal Storage: $fileCount"
-            tvOcrCompleteCount.text = "OCR Completed: $ocrCompleteCount"
-            tvNullAppSegmentCount.text = "No App Segment: $nullAppSegmentCount"
-            lastOcrTimeView.text = "Last OCR run time: $lastOcrTime & manual ocr = ${ScreenshotService.manualOcr.value}"
-            lastUploadTime.text = "Last upload time: ${TimeUtility.getFormattedHhMmSs(ScreenshotService.lastUploadTime.value ?: 0)}"
-            lastUploadSuccess.text = "Last upload success: ${ScreenshotService.lastUploadSuccessful.value}"
+            tvTotalCount.text = getString(R.string.stats_total_screenshots, totalCount)
+            tvRestrictedCount.text = getString(R.string.stats_app_restricted, restrictedCount)
+            tvUnrestrictedCount.text = getString(R.string.stats_not_restricted, unrestrictedCount)
+            tvFileCount.text = getString(R.string.stats_files_internal, fileCount)
+            tvOcrCompleteCount.text = getString(R.string.stats_ocr_completed, ocrCompleteCount)
+            tvNullAppSegmentCount.text = getString(R.string.stats_no_app_segment, nullAppSegmentCount)
+            lastOcrTimeView.text = getString(R.string.stats_last_ocr, lastOcrTime, ScreenshotService.manualOcr.value.toString())
+            lastUploadTime.text = getString(R.string.stats_last_upload_time, TimeUtility.getFormattedHhMmSs(ScreenshotService.lastUploadTime.value ?: 0))
+            lastUploadSuccess.text = getString(R.string.stats_last_upload_success, ScreenshotService.lastUploadSuccessful.value.toString())
             adapter.submitList(appStats)
         }
     }
@@ -259,7 +259,7 @@ class ScreenshotStatsFragment : Fragment() {
         recurseFiles(directory)
 
         // Return the desired string format
-        return "Image count: $imageCount, Zip count: $zipCount"
+        return getString(R.string.stats_file_counts, imageCount, zipCount)
     }
 
     private fun updateUploadButton() {

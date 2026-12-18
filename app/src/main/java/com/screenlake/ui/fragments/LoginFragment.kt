@@ -264,7 +264,7 @@ class LoginFragment : Fragment() {
         AlertDialog.Builder(context)
             .setIcon(R.drawable.ic_baseline_error_outline_24)
             .setMessage(message)
-            .setPositiveButton("Ok", null)
+            .setPositiveButton(R.string.ok, null)
             .show()
     }
 

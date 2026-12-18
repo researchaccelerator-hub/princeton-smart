@@ -131,7 +131,8 @@
             <TextView
                 android:id="@+id/termsAndPrivacy"
                 android:layout_width="match_parent"
-                android:layout_height="75dp"
+                android:layout_height="wrap_content"
+                android:minHeight="75dp"
                 android:fontFamily="@font/inter_light"
                 tools:text="Accept the "
                 android:textColor="@color/screenlake_light_gray"
@@ -159,7 +160,6 @@
                 android:layout_width="wrap_content"
                 android:layout_height="fill_parent"
                 android:fontFamily="@font/inter_light"
-                android:maxLines="2"
                 android:text="@string/register_sole_owner"
                 android:textColor="@color/screenlake_light_gray"
                 android:textSize="16sp"

@@ -6,6 +6,8 @@ New to the project? Start with [QUICKSTART.md](QUICKSTART.md) — a plain-langua
 
 Setting SMART up under your own institution's name and icon? See [docs/institution-branding.md](docs/institution-branding.md).
 
+Testing a build on devices before participants get it? See [docs/device-testing-protocol.md](docs/device-testing-protocol.md).
+
 ---
 
 ## Explanatory Research Guide for Faculty, PIs, ICs, and Researchers

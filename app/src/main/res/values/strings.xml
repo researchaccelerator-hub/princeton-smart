@@ -5,8 +5,8 @@
 <!--    <string name="second_fragment_label">Second Fragment</string>-->
 <!--    <string name="next">Next</string>-->
 <!--    <string name="previous">Previous</string>-->
-    <string name="battery_optimization_disabled">battery_optimization_disabled</string>
-    <string name="lorem_ipsum">
+    <string name="battery_optimization_disabled" translatable="false">battery_optimization_disabled</string>
+    <string name="lorem_ipsum" translatable="false">
         Lorem ipsum dolor sit amet, consectetur adipiscing elit. Nam in scelerisque sem. Mauris
         volutpat, dolor id interdum ullamcorper, risus dolor egestas lectus, sit amet mattis purus
         dui nec risus. Maecenas non sodales nisi, vel dictum dolor. Class aptent taciti sociosqu ad
@@ -47,39 +47,39 @@
     <string name="settings">settings</string>
     <!-- TODO: Remove or change this placeholder text -->
     <string name="online">Connected to the internet</string>
-    <string name="pause_recording">Pause Recording</string>
+    <string name="pause_recording" translatable="false">Pause Recording</string>
     <string name="cancel">cancel</string>
-    <string name="confirm">confirm</string>
+    <string name="confirm" translatable="false">confirm</string>
     <!-- TODO: Remove or change this placeholder text -->
     <string name="accessibility_service_description" />
-    <string name="text_view">android.widget.TextView</string>
+    <string name="text_view" translatable="false">android.widget.TextView</string>
 
-    <string name="remind_to_take_a_break">Remind me to take a break</string>
-    <string name="key_upload_quality">key_upload_quality</string>
-    <string name="remind_me">Remind me to take a break</string>
-    <string name="remind_me_for_bed_time">remind_me_for_bed_time</string>
-    <string name="remind_for_bed_time">Remind me for bed time</string>
-    <string name="limit_data_usage">prefs_limit_data_usage</string>
-    <string name="fps">fps</string>
-    <string name="limit_power_usage">prefs_limit_power_usage</string>
-    <string name="payment_handle">payments_handle</string>
-    <string name="is_signed_out">is_signed_out</string>
-    <string name="payment_handle_type">payments_handle_type</string>
+    <string name="remind_to_take_a_break" translatable="false">Remind me to take a break</string>
+    <string name="key_upload_quality" translatable="false">key_upload_quality</string>
+    <string name="remind_me" translatable="false">Remind me to take a break</string>
+    <string name="remind_me_for_bed_time" translatable="false">remind_me_for_bed_time</string>
+    <string name="remind_for_bed_time" translatable="false">Remind me for bed time</string>
+    <string name="limit_data_usage" translatable="false">prefs_limit_data_usage</string>
+    <string name="fps" translatable="false">fps</string>
+    <string name="limit_power_usage" translatable="false">prefs_limit_power_usage</string>
+    <string name="payment_handle" translatable="false">payments_handle</string>
+    <string name="is_signed_out" translatable="false">is_signed_out</string>
+    <string name="payment_handle_type" translatable="false">payments_handle_type</string>
     <string name="stream_video">Only upload photos over wifi</string>
     <string name="limit_mobile_usage">Limit Photo Upload</string>
-    <string name="double_tap_to_seek">Double-tap to seek</string>
-    <string name="pref_seek_val">pref_seek_val</string>
-    <string name="seconds">seconds</string>
-    <string name="uploads">Uploads</string>
-    <string name="pref_uploads">pref_uploads</string>
-    <string name="specify_network_prefs">Specify network preferences for uploads</string>
-    <string name="prefs_restricted_mode">prefs_restricted_mode</string>
-    <string name="restricted_mode">Restricted Mode can help to hide videos with potentially mature content. No filter is 100%% accurate, but it should help you to avoid most of this type of content.</string>
-    <string name="restricted_mode_description">Restricted Mode</string>
-    <string name="prefs_enable_stats">prefs_enable_stats</string>
-    <string name="enable_stats">Enable stats for nerds</string>
+    <string name="double_tap_to_seek" translatable="false">Double-tap to seek</string>
+    <string name="pref_seek_val" translatable="false">pref_seek_val</string>
+    <string name="seconds" translatable="false">seconds</string>
+    <string name="uploads" translatable="false">Uploads</string>
+    <string name="pref_uploads" translatable="false">pref_uploads</string>
+    <string name="specify_network_prefs" translatable="false">Specify network preferences for uploads</string>
+    <string name="prefs_restricted_mode" translatable="false">prefs_restricted_mode</string>
+    <string name="restricted_mode" translatable="false">Restricted Mode can help to hide videos with potentially mature content. No filter is 100%% accurate, but it should help you to avoid most of this type of content.</string>
+    <string name="restricted_mode_description" translatable="false">Restricted Mode</string>
+    <string name="prefs_enable_stats" translatable="false">prefs_enable_stats</string>
+    <string name="enable_stats" translatable="false">Enable stats for nerds</string>
 
-    <string-array name="pref_upload_quality_entries">
+    <string-array name="pref_upload_quality_entries" translatable="false">
         <item>360p</item>
         <item>480p</item>
         <item>720p</item>
@@ -87,7 +87,7 @@
         <item>Original</item>
     </string-array>
 
-    <string-array name="pref_seek_values">
+    <string-array name="pref_seek_values" translatable="false">
         <item>5</item>
         <item>10</item>
         <item>15</item>
@@ -95,7 +95,7 @@
         <item>30</item>
     </string-array>
 
-    <string-array name="frames_per_second_list">
+    <string-array name="frames_per_second_list" translatable="false">
         <item>0.2</item>
         // 5000L
         <item>0.3</item>
@@ -122,37 +122,37 @@
         // 33L
     </string-array>
 
-    <string-array name="pref_uploads">
+    <string-array name="pref_uploads" translatable="false">
         <item>Only when on Wi-Fi</item>
         <item>On any network</item>
     </string-array>
     <!-- Preference Titles -->
-    <string name="messages_header">Messages</string>
-    <string name="sync_header">Sync</string>
+    <string name="messages_header" translatable="false">Messages</string>
+    <string name="sync_header" translatable="false">Sync</string>
 
     <!-- Messages Preferences -->
-    <string name="signature_title">Your signature</string>
-    <string name="reply_title">Default reply action</string>
+    <string name="signature_title" translatable="false">Your signature</string>
+    <string name="reply_title" translatable="false">Default reply action</string>
 
     <!-- Sync Preferences -->
-    <string name="sync_title">Sync email periodically</string>
-    <string name="attachment_title">Download incoming attachments</string>
-    <string name="attachment_summary_on">Automatically download attachments for incoming emails
+    <string name="sync_title" translatable="false">Sync email periodically</string>
+    <string name="attachment_title" translatable="false">Download incoming attachments</string>
+    <string name="attachment_summary_on" translatable="false">Automatically download attachments for incoming emails
     </string>
-    <string name="attachment_summary_off">Only download attachments when manually requested</string>
-    <string name="restricted_apps">App Controls</string>
+    <string name="attachment_summary_off" translatable="false">Only download attachments when manually requested</string>
+    <string name="restricted_apps" translatable="false">App Controls</string>
     <!-- Strings related to login -->
-    <string name="prompt_email">Email</string>
+    <string name="prompt_email" translatable="false">Email</string>
     <string name="prompt_password">Password</string>
-    <string name="action_sign_in">Sign in or register</string>
-    <string name="action_sign_in_short">Sign in</string>
-    <string name="welcome">"Welcome!"</string>
-    <string name="invalid_username">Not a valid username</string>
-    <string name="invalid_password">Password must be >5 characters</string>
-    <string name="login_failed">"Login failed"</string>
+    <string name="action_sign_in" translatable="false">Sign in or register</string>
+    <string name="action_sign_in_short" translatable="false">Sign in</string>
+    <string name="welcome" translatable="false">"Welcome!"</string>
+    <string name="invalid_username" translatable="false">Not a valid username</string>
+    <string name="invalid_password" translatable="false">Password must be >5 characters</string>
+    <string name="login_failed" translatable="false">"Login failed"</string>
     <!-- TODO: Remove or change this placeholder text -->
-    <string name="hello_blank_fragment">Hello blank fragment</string>
-    <string name="large_text">
+    <string name="hello_blank_fragment" translatable="false">Hello blank fragment</string>
+    <string name="large_text" translatable="false">
         "Material is the metaphor.\n\n"
 
         "A material metaphor is the unifying theory of a rationalized space and a system of motion."
@@ -242,27 +242,27 @@
         "when a user tries to pick up one of cards.\n\n"
     </string>
     <string name="what_is_screenlake">Screen recordings can be analyzed by computers and nerds for business intelligence and scientific analysis.</string>
-    <string name="payment_model">We pay you directly because we are your customer. The way data should be.</string>
+    <string name="payment_model" translatable="false">We pay you directly because we are your customer. The way data should be.</string>
     <string name="recording">recording</string>
     <string name="not_recording">not recording</string>
-    <string name="title_activity_splash">SplashActivity</string>
+    <string name="title_activity_splash" translatable="false">SplashActivity</string>
     <!-- Strings used for fragments for navigation -->
-    <string name="first_fragment_label">First Fragment</string>
-    <string name="second_fragment_label">Second Fragment</string>
+    <string name="first_fragment_label" translatable="false">First Fragment</string>
+    <string name="second_fragment_label" translatable="false">Second Fragment</string>
     <string name="next">Next</string>
     <string name="hold_to_record">Hold to record</string>
-    <string name="previous">Previous</string>
+    <string name="previous" translatable="false">Previous</string>
     <!--    <string name="post_api">This app is for demonstration. Spend a minute switching using any other app(s), and then check your device&apos;s &quot;files folder&quot; to see all the screenshots and log data collected from this device so far. You can work with SRK to facilitate this sort of data collection from participants. All data is sent directly to your institution&apos;s cloud server.</string>-->
-    <string name="hello_first_fragment">Hello first fragment</string>
-    <string name="hello_second_fragment">Hello second fragment. Arg: %1$s</string>
-    <string name="payment">We send money each week via PayPal toy our email address, and we\'ll keep it up as long as we have research to do. (We\'ll notify you if it\'s time to stop recording). Simple as that</string>
+    <string name="hello_first_fragment" translatable="false">Hello first fragment</string>
+    <string name="hello_second_fragment" translatable="false">Hello second fragment. Arg: %1$s</string>
+    <string name="payment" translatable="false">We send money each week via PayPal toy our email address, and we\'ll keep it up as long as we have research to do. (We\'ll notify you if it\'s time to stop recording). Simple as that</string>
 
     <string name="notification_permission_granted">Notification permission granted</string>
     <string name="notification_permission_denied">Notification permission denied</string>
     <string name="notification_permission_not_available">"Notification permission is not available on your device."d</string>
     <string name="offline">Not connected to the internet</string>
     <string name="if_your_account_is_not_confirmed_log_in_normally_with_your_email_and_password_and_your_confirmation_code_will_be_re_sent">. If your account is not confirmed, log in normally with your email and password and your confirmation code will be re-sent.</string>
-    <string name="exists">exists</string>
+    <string name="exists" translatable="false">exists</string>
     <string name="must_not_be_empty">Must not be empty.</string>
     <string name="passwords_must_match">Passwords must match</string>
     <string name="loading">Loading...</string>
@@ -327,7 +327,7 @@
     <string name="grant_access">Grant Access?</string>
     <string name="please_re_enable_screen_recording">Please re-enable screen recording.</string>
     <string name="please_reopen_app_to_resume_recording">Please reopen the app to resume activity recording.</string>
-    <string name="_00_00_00">00:00:00</string>
+    <string name="_00_00_00" translatable="false">00:00:00</string>
 
     <!-- Participant info screen -->
     <string name="participant_info_title">About This App</string>

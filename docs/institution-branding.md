@@ -53,6 +53,8 @@ These are the only files your fork should change for branding:
 - Your policies: `agreement_text` (the Terms of Service and Privacy Policy links on the registration screen) and `privacy_url` (the privacy page the app opens).
 - Texts that name the app, such as "What is SRK" or "Logout of SRK". Replace the name in each.
 
+**Translations.** If your study runs in another language, the texts in `brand.xml` are translated like the rest of the app, in a language folder such as `values-es`. See [Changing Languages](../README.md#changing-languages) in the README; the consent and study texts above need the same IRB care in each language.
+
 Brand colors are optional: they are in `app/src/main/res/values/colors.xml`. Changing them is fine, but expect to resolve a conflict there now and then when you merge a SMART release.
 
 ## Step 3. Keep the Accelerator credit

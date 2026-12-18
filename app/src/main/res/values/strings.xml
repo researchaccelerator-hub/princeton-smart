@@ -509,4 +509,23 @@
     <!-- Countdown shown while recording is paused; %1$d minutes and %2$d seconds remain -->
     <string name="pause_resuming_in">resuming in: %1$d min, %2$d sec</string>
     <string name="metric_service_label">Metric Service</string>
+
+    <!-- Sign-up error messages (AC-1303) -->
+    <string name="cognito_error_username_exists">This username is already taken. Please choose a different username or try logging in if this is your account.</string>
+    <string name="cognito_error_no_internet">Please connect to the internet and try again</string>
+    <string name="cognito_error_invalid_password">Your password doesn\'t meet the requirements. Please use a stronger password with a mix of uppercase and lowercase letters, numbers, and special characters.</string>
+    <string name="cognito_error_invalid_parameter">One of the fields you provided isn\'t formatted correctly. Please check your information and try again.</string>
+    <string name="cognito_error_code_mismatch">The verification code you entered doesn\'t match the one we sent. Please check your code or request a new one.</string>
+    <string name="cognito_error_code_expired">The verification code has expired. Please request a new code and try again.</string>
+    <string name="cognito_error_too_many_requests">You\'ve made too many requests in a short time. Please wait a moment before trying again.</string>
+    <string name="cognito_error_not_authorized">You don\'t have permission to perform this action. This might be due to incorrect credentials or account status issues.</string>
+    <string name="cognito_error_user_not_found">We couldn\'t find your user account. Please check your username or email address.</string>
+    <string name="cognito_error_service_unexpected">There was an unexpected error with our authentication service. Please try again later.</string>
+    <string name="cognito_error_alias_exists">This email or phone number is already associated with another account. Please use a different one or recover your existing account.</string>
+    <string name="cognito_error_limit_exceeded">You\'ve reached the maximum number of allowed attempts. Please try again later or contact support.</string>
+    <string name="cognito_error_not_confirmed">Your account hasn\'t been verified yet. Please check your email or phone for a verification code.</string>
+    <string name="cognito_error_code_delivery">We couldn\'t send you a verification code. Please check that your email or phone number is correct.</string>
+    <!-- %1$s is a technical message from the sign-in service and is not translated -->
+    <string name="cognito_error_generic">An error occurred: %1$s</string>
+    <string name="cognito_error_unknown">Unknown error</string>
 </resources>

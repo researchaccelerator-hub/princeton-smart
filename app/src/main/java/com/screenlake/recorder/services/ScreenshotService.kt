@@ -1274,7 +1274,7 @@ class ScreenshotService : Service(), ScreenStateReceiver.ScreenStateCallback {
                 bitmap = ScreenshotBitmap.fromPlane(plane.buffer, plane.pixelStride, plane.rowStride, width, height)
 
                 // Create file
-                val dateFormat = SimpleDateFormat("yyyy-MM-dd_HH-mm-ss", Locale.getDefault())
+                val dateFormat = SimpleDateFormat("yyyy-MM-dd_HH-mm-ss", Locale.US)
                 val timestamp = dateFormat.format(Date())
 
                 val filename = "${applicationContext.filesDir.path}/img_${UUID.randomUUID()}Screenshot_$timestamp.jpg"

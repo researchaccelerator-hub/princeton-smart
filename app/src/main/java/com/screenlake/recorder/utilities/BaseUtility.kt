@@ -131,8 +131,8 @@ object BaseUtility {
     fun getDeviceName(): String? {
         val manufacturer = Build.MANUFACTURER
         val model = Build.MODEL
-        return if (model.lowercase(Locale.getDefault())
-                .startsWith(manufacturer.lowercase(Locale.getDefault()))
+        return if (model.lowercase(Locale.ROOT)
+                .startsWith(manufacturer.lowercase(Locale.ROOT))
         ) {
             capitalize(model)
         } else {

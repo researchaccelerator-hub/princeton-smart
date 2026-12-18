@@ -193,7 +193,7 @@ class ScreenshotStatsFragment : Fragment() {
             val ocrCompleteCount = screenshotDao.getOcrCompleteCount()
             val nullAppSegmentCount = screenshotDao.getNullAppSegmentCount()
             val appStats = screenshotDao.getScreenshotCountsByApp()
-            val lastOcrTime = if (ScreenshotService.lastOcrTime == 0L) "0" else TimeUtility.getFormattedHhMmSs(ScreenshotService.lastOcrTime)
+            val lastOcrTime = if (ScreenshotService.lastOcrTime == 0L) "0" else TimeUtility.getFormattedHhMmSsForDisplay(ScreenshotService.lastOcrTime)
 
 
             val result = appStats.map {
@@ -213,7 +213,7 @@ class ScreenshotStatsFragment : Fragment() {
             tvOcrCompleteCount.text = getString(R.string.stats_ocr_completed, ocrCompleteCount)
             tvNullAppSegmentCount.text = getString(R.string.stats_no_app_segment, nullAppSegmentCount)
             lastOcrTimeView.text = getString(R.string.stats_last_ocr, lastOcrTime, ScreenshotService.manualOcr.value.toString())
-            lastUploadTime.text = getString(R.string.stats_last_upload_time, TimeUtility.getFormattedHhMmSs(ScreenshotService.lastUploadTime.value ?: 0))
+            lastUploadTime.text = getString(R.string.stats_last_upload_time, TimeUtility.getFormattedHhMmSsForDisplay(ScreenshotService.lastUploadTime.value ?: 0))
             lastUploadSuccess.text = getString(R.string.stats_last_upload_success, ScreenshotService.lastUploadSuccessful.value.toString())
             adapter.submitList(appStats)
         }

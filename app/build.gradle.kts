@@ -183,8 +183,8 @@ android {
             "StringFormatMatches",
             "RtlHardcoded"
         )
-        // Re-enable in Task 12, once values-zh-rTW exists.
-        disable += "MissingTranslation"
+        // A language folder must cover every translatable string (see README, Changing Languages).
+        error += "MissingTranslation"
     }
 
     compileOptions {

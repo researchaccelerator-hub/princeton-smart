@@ -372,6 +372,7 @@
     <string name="usage_access_title">Lets get usage access enabled</string>
     <string name="usage_access_body">We will use this to upload data in the background.</string>
     <string name="usage_access_label">Usage Access</string>
+    <!-- Close (X) button on the registration screens; a symbol, not a word -->
     <string name="common_close_glyph" translatable="false">x</string>
     <string name="common_enter_confirmation_code">Enter confirmation code</string>
     <string name="common_confirmation_code_hint">Confirmation code</string>
@@ -381,23 +382,30 @@
     <string name="reset_email_instructions">Enter the email associated with your account.</string>
     <string name="common_email_address_hint">Email Address</string>
     <string name="login_welcome">Welcome</string>
+    <!-- Link under the login button that goes back to the previous screen -->
     <string name="login_back">back</string>
     <string name="login_forgot_password">forgot password?</string>
+    <!-- Link text after "forgot password?"; starts the password reset flow -->
     <string name="login_reset">reset</string>
     <string name="login_or_register_register">Register</string>
     <string name="common_sign_up">Sign up</string>
     <string name="register_name_email_title">Lets get your name and email address...</string>
     <string name="register_panel_code_hint">Panel Confirmation Code</string>
     <string name="register_sole_owner">I am the sole owner and user of this smartphone.</string>
+    <!-- Button on onboarding screens; shown in lowercase in English -->
     <string name="common_next_lowercase">next</string>
     <string name="confirm_email_resend">resend confirmation code</string>
     <string name="register_loading_message">Creating your account now...</string>
     <string name="info_why_screen_data">Why do we want screen data?</string>
     <string name="info_data_sharing_control">What control do I have over data sharing?</string>
     <string name="record_uploading">Uploading...</string>
+    <!-- Label above a count of items already uploaded -->
     <string name="record_uploaded">Uploaded</string>
+    <!-- Label above a count of items waiting to upload -->
     <string name="record_not_uploaded">Not Uploaded</string>
+    <!-- Label above a count of items uploaded in the last 7 days -->
     <string name="record_this_week">This week</string>
+    <!-- Explains that the record button controls screenshots only; accessibility and usage-access recording continue -->
     <string name="record_explainer_recording_button">The recording button below controls visual screen-recording only. Separate ongoing recording of all text on-screen (accessibility permissions) and apps (app usage permission) continue, and can be turned off by revoking the Accessibility permission and App Usage permission in your device’s settings menu.</string>
     <string name="record_test_upload">Test Upload</string>
     <string name="stats_summary">Summary</string>
@@ -428,12 +436,15 @@
     <string name="record_permission_denied">Screen capture permission denied</string>
     <string name="record_service_started">Screenshot service started</string>
     <string name="pause_dialog_title">Pause for</string>
+    <!-- Pause durations in the "Pause for" dialog; %d is 1, 2, 4, 8 or 10 -->
     <plurals name="pause_minutes">
         <item quantity="one">%d Minute</item>
         <item quantity="other">%d Minutes</item>
     </plurals>
+    <!-- Hint under the record button; the participant must press and hold it -->
     <string name="record_hold_to_record">hold to record</string>
     <string name="record_hold_to_cancel">hold to cancel</string>
+    <!-- Hint under the pause button; the participant must press and hold it -->
     <string name="record_hold_to_pause">hold to pause</string>
     <string name="record_must_be_recording_to_pause">Must be recording to pause</string>
     <string name="record_not_recording_toast">Not Recording.</string>
@@ -444,6 +455,7 @@
     <string name="common_cancel">Cancel</string>
     <string name="common_ok_uppercase">OK</string>
     <string name="upload_progress_title">Upload Progress</string>
+    <!-- Developer-style statistics screen; %1$d is a count -->
     <string name="stats_total_screenshots">Total Screenshots: %1$d</string>
     <string name="stats_app_restricted">App Restricted: %1$d</string>
     <string name="stats_not_restricted">Not Restricted: %1$d</string>
@@ -464,12 +476,15 @@
     <string name="confirm_email_resend_capitalized">Resend confirmation code</string>
 
     <!-- Notifications, channels and service labels (AC-1303) -->
+    <!-- Name of a notification category shown in the phone system settings -->
     <string name="notif_channel_name">Tracking</string>
     <string name="notif_recording_stopped_title">Study Recording Stopped</string>
+    <!-- Second line of a notification; tapping it opens the app -->
     <string name="notif_recording_stopped_text">Tap to resume data collection</string>
     <string name="notif_recording_paused_title">Study Recording Paused</string>
     <string name="notif_watchdog_body_screenshots">Your phone closed the study app, so screen recording has stopped. Tap to turn screen recording back on.</string>
     <string name="notif_watchdog_body_accessibility">Your phone closed the study app, so data collection has stopped. Tap to start it again.</string>
+    <!-- Name of a notification category shown in the phone system settings -->
     <string name="notif_interruption_channel_name">Screen sharing interrupted</string>
     <string name="notif_interruption_channel_description">Alerts when screen sharing needs to be resumed</string>
     <string name="notif_service_stopped_title">Screenshot Service Stopped</string>
@@ -478,6 +493,7 @@
     <string name="notif_screenshot_channel_description">Takes periodic screenshots</string>
     <string name="notif_error_generic_title">Error</string>
     <string name="notif_error_service_start_title">Service Start Error</string>
+    <!-- Notification text; %1$s is a technical error message and is not translated -->
     <string name="notif_error_service_start_text">Could not start screenshot service: %1$s</string>
     <string name="notif_error_media_projection_null">Could not create media projection</string>
     <string name="notif_error_setup_title">Setup Error</string>
@@ -490,6 +506,7 @@
     <string name="notif_error_too_many">Too many errors occurred. Please restart the app.</string>
     <string name="notif_error_critical_title">Critical Error</string>
     <string name="notif_error_critical_text">Service needs to be restarted manually: %1$s</string>
+    <!-- Countdown shown while recording is paused; %1$d minutes and %2$d seconds remain -->
     <string name="pause_resuming_in">resuming in: %1$d min, %2$d sec</string>
     <string name="metric_service_label">Metric Service</string>
 </resources>

@@ -73,12 +73,7 @@ class RegisterConfirmPassword : Fragment() {
 
         loginErrorMsg.observe(viewLifecycleOwner, Observer {
             if(!it.isEmpty()){
-                if(it.contains(getString(R.string.exists))){
-                    alertView(it + getString(R.string.if_your_account_is_not_confirmed_log_in_normally_with_your_email_and_password_and_your_confirmation_code_will_be_re_sent))
-                }else{
-                    alertView(it)
-                }
-
+                alertView(it)
             }
         })
 

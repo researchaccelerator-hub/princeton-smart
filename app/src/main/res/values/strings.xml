@@ -259,9 +259,8 @@
 
     <string name="notification_permission_granted">Notification permission granted</string>
     <string name="notification_permission_denied">Notification permission denied</string>
-    <string name="notification_permission_not_available">"Notification permission is not available on your device."d</string>
+    <string name="notification_permission_not_available">"Notification permission is not available on your device."</string>
     <string name="offline">Not connected to the internet</string>
-    <string name="if_your_account_is_not_confirmed_log_in_normally_with_your_email_and_password_and_your_confirmation_code_will_be_re_sent">. If your account is not confirmed, log in normally with your email and password and your confirmation code will be re-sent.</string>
     <string name="exists" translatable="false">exists</string>
     <string name="must_not_be_empty">Must not be empty.</string>
     <string name="passwords_must_match">Passwords must match</string>
@@ -528,4 +527,6 @@
     <!-- %1$s is a technical message from the sign-in service and is not translated -->
     <string name="cognito_error_generic">An error occurred: %1$s</string>
     <string name="cognito_error_unknown">Unknown error</string>
+    <!-- Added after the sign-up error when the account already exists -->
+    <string name="signup_account_exists_hint">If your account is not confirmed, log in normally with your email and password and your confirmation code will be re-sent.</string>
 </resources>

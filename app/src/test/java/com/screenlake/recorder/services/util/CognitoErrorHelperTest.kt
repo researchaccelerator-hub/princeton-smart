@@ -3,6 +3,7 @@ package com.screenlake.recorder.services.util
 import android.app.Application
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
+import com.amplifyframework.auth.AuthException
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -64,6 +65,56 @@ class CognitoErrorHelperTest {
         assertEquals(
             "An error occurred: Unknown error",
             CognitoErrorHelper.getReadableMessage(context, RuntimeException())
+        )
+    }
+
+    // Amplify reports the problem in the exception class, and its message text is different
+    // (for example "User already exists"), so matching must use the class name too.
+
+    @Test
+    fun amplifyUsernameExistsIsMatchedByClass() {
+        assertEquals(
+            "This username is already taken. Please choose a different username or try logging in if this is your account.",
+            CognitoErrorHelper.getReadableMessage(context, AuthException.UsernameExistsException(Exception("User already exists")))
+        )
+    }
+
+    @Test
+    fun amplifyUserNotFoundIsMatchedByClass() {
+        assertEquals(
+            "We couldn't find your user account. Please check your username or email address.",
+            CognitoErrorHelper.getReadableMessage(context, AuthException.UserNotFoundException(Exception("User does not exist.")))
+        )
+    }
+
+    @Test
+    fun amplifyCodeMismatchIsMatchedByClass() {
+        assertEquals(
+            "The verification code you entered doesn't match the one we sent. Please check your code or request a new one.",
+            CognitoErrorHelper.getReadableMessage(context, AuthException.CodeMismatchException(Exception("Invalid verification code provided, please try again.")))
+        )
+    }
+
+    @Test
+    fun httpRequestFailureInTheCauseMeansNoInternet() {
+        val error = Exception("Sign in failed", Exception("Unable to execute HTTP request: timeout"))
+        assertEquals("Please connect to the internet and try again", CognitoErrorHelper.getReadableMessage(context, error))
+    }
+
+    @Test
+    fun signUpMessageForAnExistingAccountExplainsHowToGetTheCodeAgain() {
+        assertEquals(
+            "This username is already taken. Please choose a different username or try logging in if this is your account. " +
+                "If your account is not confirmed, log in normally with your email and password and your confirmation code will be re-sent.",
+            CognitoErrorHelper.getSignUpMessage(context, AuthException.UsernameExistsException(Exception("User already exists")))
+        )
+    }
+
+    @Test
+    fun signUpMessageForOtherErrorsHasNoExtraHint() {
+        assertEquals(
+            "Please connect to the internet and try again",
+            CognitoErrorHelper.getSignUpMessage(context, Exception("x", Exception("HTTP request: connection closed")))
         )
     }
 }

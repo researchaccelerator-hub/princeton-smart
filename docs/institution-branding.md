@@ -106,6 +106,8 @@ Keep SMART's `versionCode` and `versionName` in `app/build.gradle.kts`. They tel
 - [ ] Settings shows the credit as its last line.
 - [ ] Registering a test participant uploads data to your S3 bucket.
 
+Before participants install it, run the [device testing protocol](device-testing-protocol.md) on your test devices. Its core takes about an hour plus one night.
+
 ## Getting SMART updates
 
 SMART releases are tagged `vX.Y.Z` (for example `v1.53.0`). To take one:
@@ -119,7 +121,7 @@ git merge v1.53.0
 
 If you changed only the files in this guide, conflicts can only appear in them, usually when SMART adds or rewords a brand string. Keep your text, and add any new string from SMART with your own wording. Then rebuild, test and sign as usual.
 
-Read each release's notes for changes to study settings, the data schema (`DATA_SCHEMA_VERSION`) or the upload layout, since they can affect your analysis scripts.
+Read each release's notes for changes to study settings, the data schema (`DATA_SCHEMA_VERSION`) or the upload layout, since they can affect your analysis scripts. Run the [device testing protocol](device-testing-protocol.md) on each update before it reaches participants; its section 5 says which scenarios a change needs.
 
 ## Moving from an existing copy of SMART
 

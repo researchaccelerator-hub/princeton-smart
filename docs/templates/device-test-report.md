@@ -61,4 +61,4 @@ Issues: <issue links>
 Tester: <name>   Dates: <start> to <end>
 ```
 
-The run is **PASS** when every scenario you ran passed (Observe scenarios count when recorded), **FAIL** when any failed, and **NO VERDICT** when a required scenario could not be read.
+The run is **PASS** only when every required scenario for the level was run and passed on every device: all of Core, plus every Focused group the build's changes call for (protocol section 5), and P1 when `DATA_SCHEMA_VERSION` changed. Observe scenarios count when recorded, and N/A counts only where the protocol allows it. It is **FAIL** when any scenario failed, and **NO VERDICT** when any required scenario was not run or its evidence could not be read. An incomplete run is never a PASS.

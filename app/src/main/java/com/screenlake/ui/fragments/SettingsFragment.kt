@@ -234,13 +234,13 @@ class SettingsFragment : PreferenceFragmentCompat() {
                 if (ResearchConfig.SEND_LOGS_DESTINATION_EMAIL.isNotBlank()) {
                     putExtra(Intent.EXTRA_EMAIL, arrayOf(ResearchConfig.SEND_LOGS_DESTINATION_EMAIL))
                 }
-                putExtra(Intent.EXTRA_SUBJECT, "${getString(R.string.log_export_label)} logs")
+                putExtra(Intent.EXTRA_SUBJECT, getString(R.string.settings_send_logs_subject, getString(R.string.log_export_label)))
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
-            startActivity(Intent.createChooser(intent, "Send Logs"))
+            startActivity(Intent.createChooser(intent, getString(R.string.pref_send_logs_title)))
         } catch (e: Exception) {
             Timber.tag("SettingsFragment").e(e, "Failed to send logs")
-            Toast.makeText(requireContext(), "Couldn't send logs: ${e.message}", Toast.LENGTH_LONG).show()
+            Toast.makeText(requireContext(), getString(R.string.settings_send_logs_failed, e.message.orEmpty()), Toast.LENGTH_LONG).show()
         }
     }
 

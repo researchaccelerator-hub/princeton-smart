@@ -208,7 +208,7 @@ class ScreenCollector @Inject constructor(
      * @param increment The increment value.
      */
     private suspend fun updateDailyCounter(increment: Int) {
-        val currentDate: String = SimpleDateFormat("dd-MM-yyyy", Locale.getDefault()).format(Date())
+        val currentDate: String = SimpleDateFormat("dd-MM-yyyy", Locale.US).format(Date())
         val todayHash = currentDate.toBase64()
 
         if (todayHash != null) {

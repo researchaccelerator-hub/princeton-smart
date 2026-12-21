@@ -116,8 +116,8 @@ class CloudAuthentication @Inject constructor(
              },
             { error ->
                 RegisterConfirmPassword.isRegisteredIn.postValue(false)
-                RegisterConfirmPassword.loginErrorMsg.postValue(error.message)
-                val errorMessage = CognitoErrorHelper.getReadableMessage(error)
+                val errorMessage = CognitoErrorHelper.getSignUpMessage(context, error)
+                RegisterConfirmPassword.loginErrorMsg.postValue(errorMessage)
                 runOnUiThread {
                     Toast.makeText(context, errorMessage, Toast.LENGTH_LONG).show()
                 }

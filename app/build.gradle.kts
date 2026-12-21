@@ -130,6 +130,9 @@ android {
             applicationIdSuffix = ".debug"
             isMinifyEnabled = false
             isDebuggable = true
+            // Adds en-XA (accented, longer text) and ar-XB (RTL) pseudo-locales to find
+            // hardcoded strings and layout clipping. Debug builds only.
+            isPseudoLocalesEnabled = true
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
@@ -171,6 +174,17 @@ android {
 
     lint {
         error += "PageAlignedJni"
+        // Localization guardrails (AC-1303)
+        error += listOf(
+            "HardcodedText",
+            "SetTextI18n",
+            "StringFormatInvalid",
+            "StringFormatCount",
+            "StringFormatMatches",
+            "RtlHardcoded"
+        )
+        // A language folder must cover every translatable string (see README, Changing Languages).
+        error += "MissingTranslation"
     }
 
     compileOptions {

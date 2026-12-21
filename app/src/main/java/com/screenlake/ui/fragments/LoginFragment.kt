@@ -24,6 +24,7 @@ import com.amplifyframework.auth.result.step.AuthNextSignInStep
 import com.amplifyframework.auth.result.step.AuthSignInStep
 import com.amplifyframework.kotlin.core.Amplify
 import com.google.firebase.crashlytics.FirebaseCrashlytics
+import com.screenlake.recorder.services.util.CognitoErrorHelper
 import com.screenlake.MainActivity
 import com.screenlake.R
 import com.screenlake.data.database.dao.LogEventDao
@@ -221,7 +222,7 @@ class LoginFragment : Fragment() {
                     )
                 }
                 FirebaseCrashlytics.getInstance().recordException(e)
-                Toast.makeText(activity, e.message, Toast.LENGTH_LONG).show()
+                Toast.makeText(activity, CognitoErrorHelper.getReadableMessage(requireContext(), e), Toast.LENGTH_LONG).show()
             }
         } else {
             if (email.isEmpty()) {
@@ -264,7 +265,7 @@ class LoginFragment : Fragment() {
         AlertDialog.Builder(context)
             .setIcon(R.drawable.ic_baseline_error_outline_24)
             .setMessage(message)
-            .setPositiveButton("Ok", null)
+            .setPositiveButton(R.string.ok, null)
             .show()
     }
 

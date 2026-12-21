@@ -110,24 +110,21 @@ object RecordingInterruptionNotifier {
     fun show(c: Context, force: Boolean): Boolean {
         val ctx = c.applicationContext
         val nm = ctx.getSystemService(NotificationManager::class.java)
-        ensureChannel(nm)
+        ensureChannel(nm, ctx)
 
         if (nm.activeNotifications.any { it.id == NOTIFICATION_ID }) return false // already visible
         val now = System.currentTimeMillis()
         if (!force && now - RecordingState.lastNotifiedAt(ctx) < REPOST_INTERVAL_MS) return false
         if (!NotificationManagerCompat.from(ctx).areNotificationsEnabled()) return false
 
-        val text = if (ResearchConfig.SCREENSHOTS_ENABLED) {
-            "Your phone closed the study app, so screen recording has stopped. " +
-                "Tap to turn screen recording back on."
-        } else {
-            "Your phone closed the study app, so data collection has stopped. " +
-                "Tap to start it again."
-        }
+        val text = ctx.getString(
+            if (ResearchConfig.SCREENSHOTS_ENABLED) com.screenlake.R.string.notif_watchdog_body_screenshots
+            else com.screenlake.R.string.notif_watchdog_body_accessibility
+        )
         val notification = NotificationCompat.Builder(ctx, CHANNEL_ID)
             .setSmallIcon(R.drawable.logo_just_square_small)
-            .setContentTitle("Study Recording Stopped")
-            .setContentText("Tap to resume data collection")
+            .setContentTitle(ctx.getString(com.screenlake.R.string.notif_recording_stopped_title))
+            .setContentText(ctx.getString(com.screenlake.R.string.notif_recording_stopped_text))
             .setStyle(NotificationCompat.BigTextStyle().bigText(text))
             .setPriority(NotificationCompat.PRIORITY_MAX)
             .setCategory(NotificationCompat.CATEGORY_ERROR)
@@ -146,14 +143,18 @@ object RecordingInterruptionNotifier {
         }
     }
 
-    private fun ensureChannel(nm: NotificationManager) {
+    private fun ensureChannel(nm: NotificationManager, appContext: Context) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
         if (nm.getNotificationChannel(CHANNEL_ID) != null) return
         // Identical to the channel ScreenshotService.onCreate() creates.
         nm.createNotificationChannel(
-            NotificationChannel(CHANNEL_ID, "Screen sharing interrupted", NotificationManager.IMPORTANCE_HIGH)
+            NotificationChannel(
+                CHANNEL_ID,
+                appContext.getString(com.screenlake.R.string.notif_interruption_channel_name),
+                NotificationManager.IMPORTANCE_HIGH
+            )
                 .apply {
-                    description = "Alerts when screen sharing needs to be resumed"
+                    description = appContext.getString(com.screenlake.R.string.notif_interruption_channel_description)
                     enableVibration(true)
                 }
         )

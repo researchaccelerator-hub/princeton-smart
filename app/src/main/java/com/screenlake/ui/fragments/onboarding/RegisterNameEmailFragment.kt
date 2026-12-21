@@ -146,7 +146,7 @@ class RegisterNameEmailFragment : Fragment() {
     }
 
     private fun enteredEmail(): String =
-        binding.registerNameEmailFragmentEmail.text.toString().trim().lowercase(Locale.getDefault())
+        binding.registerNameEmailFragmentEmail.text.toString().trim().lowercase(Locale.ROOT)
 
     /**
      * Runs the optional user-exists check (ResearchConfig.USER_EXISTS_URL) for [checkedEmail],

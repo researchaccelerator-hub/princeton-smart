@@ -37,7 +37,7 @@
                 android:gravity="start"
                 android:paddingTop="10dp"
                 android:paddingBottom="10dp"
-                android:text="Welcome"
+                android:text="@string/login_welcome"
                 android:textColor="?attr/colorOnSurface"
                 android:textSize="26sp"
                 android:textStyle="bold"
@@ -54,7 +54,7 @@
                 app:boxCornerRadiusTopEnd="8dp"
                 app:boxCornerRadiusBottomStart="8dp"
                 app:boxCornerRadiusBottomEnd="8dp"
-                android:hint="Email Address">
+                android:hint="@string/common_email_address_hint">
 
                 <com.google.android.material.textfield.TextInputEditText
                     android:layout_width="match_parent"
@@ -74,7 +74,7 @@
                 app:boxCornerRadiusTopEnd="8dp"
                 app:boxCornerRadiusBottomStart="8dp"
                 app:boxCornerRadiusBottomEnd="8dp"
-                android:hint="Password">
+                android:hint="@string/prompt_password">
 
                 <com.google.android.material.textfield.TextInputEditText
                     android:layout_width="match_parent"
@@ -91,7 +91,7 @@
                 android:layout_marginBottom="5dp"
                 android:background="@drawable/standart_rounding"
                 android:fontFamily="@font/inter_semibold"
-                android:text="Login"
+                android:text="@string/login"
                 android:textAppearance="@style/TextAppearance.AppCompat.Medium"
                 android:textColor="@color/white" />
 
@@ -109,7 +109,7 @@
                     android:layout_marginTop="10dp"
                     android:layout_marginBottom="5dp"
                     android:fontFamily="@font/inter_semibold"
-                    android:text="back"
+                    android:text="@string/login_back"
                     android:textColor="@color/screenlake_main"
                     android:textSize="20sp"
                     android:onClick="@{() -> fragment.onBackClicked()}" />
@@ -126,14 +126,14 @@
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="forgot password?" />
+                    android:text="@string/login_forgot_password" />
 
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginStart="5dp"
                     android:fontFamily="@font/inter_bold"
-                    android:text="reset"
+                    android:text="@string/login_reset"
                     android:textColor="@color/screenlake_main" />
             </LinearLayout>
 

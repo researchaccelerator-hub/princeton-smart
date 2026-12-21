@@ -517,40 +517,52 @@ Replace `app/src/main/res/drawable/logo_just_square_small.png` (a square PNG, 51
      ```
 
 ### Changing Languages
-The app's user interface can be automatically translated into different languages based on the default language settings of the device it's installed on. You just have to provide the translations of each string.
 
-1. **Create String Resources for Different Languages:**
-   - For each language, create a new `strings.xml` file in a separate folder within `res/`. These folders are named using language and region codes, like `res/values-fr/` for French or `res/values-es/` for Spanish.
-   - Example folder structure:
-     ```
-     res/
-     ├── values/
-     │   └── strings.xml
-     ├── values-fr/
-     │   └── strings.xml
-     ├── values-es/
-     │   └── strings.xml
-     ```
+All participant-facing text in SMART is stored in Android string resources, so you can present the app in your participants' language without editing any layout or Kotlin code. The text lives in two files in `app/src/main/res/values/`: `strings.xml` (the app) and `brand.xml` (the app name, institution, consent and study texts; see [docs/institution-branding.md](docs/institution-branding.md)). On Android 9 to 12 the app follows the phone's language setting. On Android 13 and later participants can also choose the app's language in system Settings > Apps > (the app) > Language. When a language has no translation for a string, the app shows the English text.
 
-2. **Add Translations:**
-   - In each `strings.xml` file, provide the translation for each string. Ensure that the `name` attribute remains the same across all translations.
-     ```xml
-     <!-- English (default) -->
-     <string name="welcome_message">Welcome to My Awesome App!</string>
+#### Add a language
 
-     <!-- French -->
-     <string name="welcome_message">Bienvenue dans mon application géniale!</string>
+1. Create a folder for the language next to `values/`, named with the language code and an optional region: `values-es` (Spanish), `values-pt-rBR` (Brazilian Portuguese), `values-zh-rTW` (Traditional Chinese, Taiwan).
+2. Put your translations in it, in one `strings.xml` or mirroring both `strings.xml` and `brand.xml`. Every `<string>`, `<plurals>` and `<string-array>` from **both** default files needs an entry, with the same `name`. Skip entries marked `translatable="false"`; they are identifiers, not text. If you keep a brand text such as `app_name` unchanged, copy the English value.
+   ```xml
+   <!-- res/values-es/strings.xml -->
+   <string name="login_welcome">Bienvenido</string>
+   <string name="stats_total_screenshots">Capturas de pantalla totales: %1$d</string>
+   <plurals name="stats_screenshot_count">
+       <item quantity="one">%d captura de pantalla</item>
+       <item quantity="other">%d capturas de pantalla</item>
+   </plurals>
+   ```
+3. Keep format placeholders such as `%1$d` and `%2$s` exactly as written. You may move them within the sentence, which is why they are numbered. In `<plurals>`, provide the forms your language uses (Chinese and Japanese need only `other`; French and Spanish also need `many`). Android lint lists any missing form. Escape apostrophes and quotes inside text as `\'` and `\"`, and keep `\n` for line breaks.
+4. Add the language to `app/src/main/res/xml/locales_config.xml` using its BCP 47 tag, for example `<locale android:name="es" />`; for `values-pt-rBR` use `pt-BR`, and for `values-zh-rTW` use `zh-TW`. This makes it appear in the Android 13 language picker.
+5. If you have a translated privacy page or terms, put its address in `privacy_url` and update the links in `agreement_text` in your language's `brand.xml` entries.
+6. Run the check, which fails if any string is missing, extra, or has different placeholders:
+   ```bash
+   ./gradlew :app:testDebugUnitTest --tests "com.screenlake.i18n.StringsParityTest"
+   ```
+7. Build and install the app, set the phone's language, and walk through registration, the permission screens, the main screen, Settings, the "About This App" screen and the notifications. Check that no text is cut off.
 
-     <!-- Spanish -->
-     <string name="welcome_message">¡Bienvenido a mi aplicación increíble!</string>
-     ```
+#### Keep your consent form and the app consistent
 
-3. **Testing Language Change:**
-   - To test your app in different languages, you can change the language setting on your Android device:
-      - Go to **Settings** > **System** > **Languages & input** > **Languages**.
-      - Add a new language or drag a preferred language to the top of the list.
-   - The app should automatically load the appropriate `strings.xml` file based on the device's language setting.
+The "About This App" screen, the accessibility disclaimer and the welcome text describe the data SMART collects. Compare your translated text with your consent form so both describe data collection the same way. If your consent form is in the participant's language, translate the in-app text too instead of leaving it in English. Your IRB may need to review the translated in-app text.
 
+#### What is not translated
+
+- Text drawn by Android itself (the Accessibility settings page, the usage access page and the screen-capture prompt) already follows the phone's language.
+- OCR, the text extraction from screenshots, reads English only.
+- The upload progress log on the Stats screen is a technical diagnostic log and stays in English.
+- For sign-in errors the app does not recognize, only the sentence around the error ("An error occurred: ...") is translated; the detail is the sign-in service's own English message.
+- Researcher settings in `ResearchConfig.kt` are not shown to participants.
+- Data sent to your cloud storage (dates, times, day names and file names) always uses one fixed format, whatever the phone's language, so your analysis does not change by participant.
+
+#### Testing without a translation
+
+Debug builds include two pseudo-languages that make hardcoded text and cramped layouts easy to spot: `en-XA` (accented, longer text; anything still in plain English is missing from the resources) and `ar-XB` (mirrored, right-to-left). On Android 13 or later, with a debug build installed (its package ends in `.debug`):
+
+```bash
+adb shell cmd locale set-app-locales <your.app.id>.debug --locales en-XA
+adb shell cmd locale set-app-locales <your.app.id>.debug --locales ""   # back to the phone's language
+```
 
 ### Add a Sentiment Dictionary
 

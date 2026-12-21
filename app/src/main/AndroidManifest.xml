@@ -43,6 +43,7 @@
         android:allowBackup="true"
         android:icon="@drawable/logo_just_square_small"
         android:label="@string/app_name"
+        android:localeConfig="@xml/locales_config"
         android:roundIcon="@drawable/logo_just_square_small"
         android:supportsRtl="true"
         android:theme="@style/Theme.Screenlake">
@@ -77,7 +78,7 @@
         <service
             android:name="com.screenlake.recorder.services.MetricService"
             android:exported="false"
-            android:label="Metric Service"
+            android:label="@string/metric_service_label"
             android:permission="android.permission.BIND_JOB_SERVICE" />
 
 <!--        <service-->

@@ -92,8 +92,8 @@ class ScreenStateReceiver(private val callback: ScreenStateCallback) : Broadcast
             val notificationManager = context.getSystemService(NOTIFICATION_SERVICE) as NotificationManager
 
             val notification = NotificationCompat.Builder(context, ScreenshotService.CHANNEL_ID)
-                .setContentTitle("Screenshot Service Stopped")
-                .setContentText("Media projection permission revoked. Tap to restart.")
+                .setContentTitle(context.getString(com.screenlake.R.string.notif_service_stopped_title))
+                .setContentText(context.getString(com.screenlake.R.string.notif_projection_revoked_text))
                 .setPriority(NotificationCompat.PRIORITY_DEFAULT)
                 .setSmallIcon(R.drawable.ic_menu_camera)
                 .setContentIntent(NotificationHelper(context).getMainActivityPendingIntent())

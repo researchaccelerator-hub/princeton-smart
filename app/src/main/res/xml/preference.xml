@@ -72,7 +72,7 @@
 
         <Preference
             android:title="@string/logout_of_app"
-            android:key="@string/logout"
+            android:key="Logout"
             />
 
         <Preference

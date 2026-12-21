@@ -351,7 +351,7 @@
         Credit shown in every build, including institutions' forks (login screen and Settings).
         Shared on purpose, not in brand.xml: keep it as it is.
     -->
-    <string name="powered_by">Powered by the Accelerator</string>
+    <string name="powered_by" translatable="false">Powered by the Accelerator</string>
     <string name="accessibility_only_service_title">Activity Recording</string>
     <string name="accessibility_only_notification_text">Recording app activity. Screenshots are off.</string>
     <string name="accessibility_only_service_started">Recording started</string>

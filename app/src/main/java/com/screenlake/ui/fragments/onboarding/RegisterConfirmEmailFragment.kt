@@ -10,6 +10,7 @@ import androidx.lifecycle.lifecycleScope
 import androidx.navigation.fragment.findNavController
 import com.amplifyframework.auth.AuthException
 import com.amplifyframework.core.Amplify
+import com.screenlake.recorder.services.util.CognitoErrorHelper
 import com.screenlake.MainActivity
 import com.screenlake.R
 import com.screenlake.data.repository.AmplifyRepository
@@ -69,11 +70,11 @@ class RegisterConfirmEmailFragment : Fragment() {
             lifecycleScope.launch {
                 handleUserNotConfirmed(amplifyRepository.email)
 
-                binding.resendConfirmation.text = "Code sent!"
+                binding.resendConfirmation.text = getString(R.string.confirm_email_code_sent)
 
                 delay(3000)
 
-                binding.resendConfirmation.text = "Resend confirmation code"
+                binding.resendConfirmation.text = getString(R.string.confirm_email_resend_capitalized)
             }
         }
 
@@ -108,6 +109,7 @@ class RegisterConfirmEmailFragment : Fragment() {
     }
 
     fun confirmSignUp(confirmationCode: String) {
+        val appContext = requireContext().applicationContext
         Amplify.Auth.confirmSignUp(amplifyRepository.email, confirmationCode,
             {
                 Timber.d("Confirmed sign up: $it")
@@ -115,7 +117,7 @@ class RegisterConfirmEmailFragment : Fragment() {
             },
             {
                 Timber.e("Failed to confirm sign up: $it" )
-                errorMsg.postValue(it.message)
+                errorMsg.postValue(CognitoErrorHelper.getReadableMessage(appContext, it))
                 isConfirmed.postValue(false)
             }
         )

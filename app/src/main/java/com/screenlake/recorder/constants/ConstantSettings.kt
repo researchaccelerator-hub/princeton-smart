@@ -54,7 +54,6 @@ object ConstantSettings {
     val SCREENSHOT_IMAGE_QUALITY: Int get() = ResearchConfig.SCREENSHOT_JPEG_QUALITY
 
     const val NOTIFICATION_CHANNEL_ID = "recording_channel"
-    const val NOTIFICATION_CHANNEL_NAME = "Tracking"
 
     // Test values.
     private const val DEBUG_BATCH_SIZE = 5

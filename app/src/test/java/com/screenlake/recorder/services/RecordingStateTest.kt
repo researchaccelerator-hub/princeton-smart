@@ -45,6 +45,19 @@ class RecordingStateTest {
     }
 
     @Test
+    fun `a service ended by Stop is not treated as an interruption`() {
+        RecordingState.markStarted(context)
+        RecordingState.serviceAliveInProcess = true
+        RecordingState.markStoppedIntentionally(context)
+
+        // WorkManager is not initialized here, so this throws if it schedules a watchdog check.
+        RecordingState.onServiceDestroyed(context)
+
+        assertFalse(RecordingState.serviceAliveInProcess)
+        assertFalse(RecordingState.isExpected(context))
+    }
+
+    @Test
     fun `sign-out clears expected recording and pending consent without a live service`() {
         RecordingState.markStarted(context)
         ScreenshotService.markMediaProjectionRequestPending(context)

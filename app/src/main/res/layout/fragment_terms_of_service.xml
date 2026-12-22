@@ -17,7 +17,7 @@
             android:fontFamily="@font/inter_semibold"
             android:gravity="end"
             android:layout_margin="20dp"
-            android:text="x"
+            android:text="@string/common_close_glyph"
             android:textColor="@color/screenlake_light_gray"
             android:textSize="20sp"
             android:textStyle="bold"

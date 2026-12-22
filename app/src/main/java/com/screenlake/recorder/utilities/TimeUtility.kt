@@ -9,29 +9,37 @@ object TimeUtility {
     /**
      * Formats a given UTC timestamp into a string with the pattern "HH:mm:ss".
      *
-     * This method converts the UTC timestamp into a human-readable time format
-     * using the device's default locale settings.
+     * This is used for data and file output, so it always uses US formatting (ASCII digits)
+     * regardless of the phone's language. For text shown to the participant use
+     * [getFormattedHhMmSsForDisplay].
      *
      * @param utcTimestamp The UTC timestamp to format (milliseconds since epoch).
      * @return A string representing the formatted time in "HH:mm:ss" format.
      */
     fun getFormattedHhMmSs(utcTimestamp: Long): String {
-        val formatter = SimpleDateFormat("HH:mm:ss", Locale.getDefault())
+        val formatter = SimpleDateFormat("HH:mm:ss", Locale.US)
         val date = Date(utcTimestamp)
         return formatter.format(date)
     }
 
     /**
+     * Formats a timestamp as "HH:mm:ss" for showing to the participant, using the phone's
+     * language for digits. Use [getFormattedHhMmSs] for anything written to data or files.
+     */
+    fun getFormattedHhMmSsForDisplay(utcTimestamp: Long): String =
+        SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(Date(utcTimestamp))
+
+    /**
      * Formats a given UTC timestamp into a string representing the day of the week.
      *
-     * This method converts the UTC timestamp into the day of the week (e.g., "Mon", "Tue")
-     * based on the device's default locale settings.
+     * This method converts the UTC timestamp into the day of the week (e.g., "Mon", "Tue").
+     * It is written to uploaded data, so it is always English regardless of the phone's language.
      *
      * @param utcTimestamp The UTC timestamp to format (milliseconds since epoch).
      * @return A string representing the day of the week in short form (e.g., "Mon").
      */
     fun getFormattedDay(utcTimestamp: Long): String {
-        val formatter = SimpleDateFormat("E", Locale.getDefault())
+        val formatter = SimpleDateFormat("E", Locale.US)
         val date = Date(utcTimestamp)
         return formatter.format(date)
     }
@@ -39,14 +47,14 @@ object TimeUtility {
     /**
      * Formats a given UTC timestamp into a date string with the pattern "MM/dd/yyyy".
      *
-     * This method converts the UTC timestamp into a human-readable date format
-     * using the device's default locale settings.
+     * This is written to uploaded data, so it always uses US formatting and the Gregorian
+     * calendar regardless of the phone's language.
      *
      * @param utcTimestamp The UTC timestamp to format (milliseconds since epoch).
      * @return A string representing the formatted date in "MM/dd/yyyy" format.
      */
     fun getFormattedDate(utcTimestamp: Long): String {
-        val formatter = SimpleDateFormat("MM/dd/yyyy", Locale.getDefault())
+        val formatter = SimpleDateFormat("MM/dd/yyyy", Locale.US)
         val date = Date(utcTimestamp)
         return formatter.format(date)
     }
@@ -62,7 +70,7 @@ object TimeUtility {
      * @return The epoch timestamp in seconds, or 0L if the input is invalid.
      */
     fun convertToEpochTime(utcString: String?): Long {
-        val dateFormat = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'")
+        val dateFormat = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.US)
         dateFormat.timeZone = TimeZone.getTimeZone("UTC")
 
         if (utcString.isNullOrEmpty()) {
@@ -87,7 +95,7 @@ object TimeUtility {
      */
     fun getCurrentTimeForSQL(): String {
         // Create a SimpleDateFormat object with the desired date and time format
-        val dateFormat = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault())
+        val dateFormat = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US)
 
         // Get the current date and time
         val currentTime = Date()
@@ -108,7 +116,7 @@ object TimeUtility {
      * @return True if the string is a valid UTC date-time format, false otherwise.
      */
     fun validateUTCString(utcString: String): Boolean {
-        val dateFormat = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'")
+        val dateFormat = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.US)
         dateFormat.timeZone = TimeZone.getTimeZone("UTC")
 
         return try {
@@ -131,7 +139,7 @@ object TimeUtility {
     @SuppressLint("SimpleDateFormat")
     fun getFormattedScreenCaptureTime(): String {
         val currentTime = Calendar.getInstance()
-        val format = SimpleDateFormat("yyyy_MM_dd_kk_mm_ss_SSS")
+        val format = SimpleDateFormat("yyyy_MM_dd_kk_mm_ss_SSS", Locale.US)
 
         return format.format(currentTime.time)
     }

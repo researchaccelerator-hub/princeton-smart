@@ -11,7 +11,7 @@
         android:layout_height="wrap_content"
         android:layout_marginTop="8dp"
         android:autofillHints=""
-        android:hint="Enter invite code"
+        android:hint="@string/missing_id_invite_code_hint"
         android:inputType="text"
         android:maxLines="1" />
 

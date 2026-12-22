@@ -18,6 +18,7 @@ import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import com.screenlake.R
 import com.screenlake.data.repository.GeneralOperationsRepository
+import com.screenlake.recorder.constants.ResearchConfig
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
 import timber.log.Timber
@@ -109,19 +110,21 @@ object RecordingInterruptionNotifier {
     fun show(c: Context, force: Boolean): Boolean {
         val ctx = c.applicationContext
         val nm = ctx.getSystemService(NotificationManager::class.java)
-        ensureChannel(nm)
+        ensureChannel(nm, ctx)
 
         if (nm.activeNotifications.any { it.id == NOTIFICATION_ID }) return false // already visible
         val now = System.currentTimeMillis()
         if (!force && now - RecordingState.lastNotifiedAt(ctx) < REPOST_INTERVAL_MS) return false
         if (!NotificationManagerCompat.from(ctx).areNotificationsEnabled()) return false
 
-        val text = "Your phone closed the study app, so screen recording has stopped. " +
-            "Tap to turn screen recording back on."
+        val text = ctx.getString(
+            if (ResearchConfig.SCREENSHOTS_ENABLED) com.screenlake.R.string.notif_watchdog_body_screenshots
+            else com.screenlake.R.string.notif_watchdog_body_accessibility
+        )
         val notification = NotificationCompat.Builder(ctx, CHANNEL_ID)
             .setSmallIcon(R.drawable.logo_just_square_small)
-            .setContentTitle("Study Recording Stopped")
-            .setContentText("Tap to resume data collection")
+            .setContentTitle(ctx.getString(com.screenlake.R.string.notif_recording_stopped_title))
+            .setContentText(ctx.getString(com.screenlake.R.string.notif_recording_stopped_text))
             .setStyle(NotificationCompat.BigTextStyle().bigText(text))
             .setPriority(NotificationCompat.PRIORITY_MAX)
             .setCategory(NotificationCompat.CATEGORY_ERROR)
@@ -140,14 +143,18 @@ object RecordingInterruptionNotifier {
         }
     }
 
-    private fun ensureChannel(nm: NotificationManager) {
+    private fun ensureChannel(nm: NotificationManager, appContext: Context) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
         if (nm.getNotificationChannel(CHANNEL_ID) != null) return
         // Identical to the channel ScreenshotService.onCreate() creates.
         nm.createNotificationChannel(
-            NotificationChannel(CHANNEL_ID, "Screen sharing interrupted", NotificationManager.IMPORTANCE_HIGH)
+            NotificationChannel(
+                CHANNEL_ID,
+                appContext.getString(com.screenlake.R.string.notif_interruption_channel_name),
+                NotificationManager.IMPORTANCE_HIGH
+            )
                 .apply {
-                    description = "Alerts when screen sharing needs to be resumed"
+                    description = appContext.getString(com.screenlake.R.string.notif_interruption_channel_description)
                     enableVibration(true)
                 }
         )
@@ -172,7 +179,9 @@ class RecordingWatchdogWorker @AssistedInject constructor(
 
         // Recording should be running but no service exists in this process -> it was killed.
         // Opening the app (or tapping the notification) now goes straight to the consent prompt.
-        ScreenshotService.markMediaProjectionRequestPending(ctx)
+        if (ResearchConfig.SCREENSHOTS_ENABLED) {
+            ScreenshotService.markMediaProjectionRequestPending(ctx)
+        }
 
         // While upload recovery waits for the participant to sign in, its notice comes first;
         // recording cannot restart before they sign in anyway.

@@ -161,7 +161,12 @@ class SettingsFragment : PreferenceFragmentCompat() {
         MainActivity.isLoggedIn.postValue(false)
 
         RecordingState.clearForSignOut(requireContext())
-        sendCommandToRecordService(ConstantSettings.ACTION_STOP_SERVICE)
+        // Only reach a service that is running. A Stop ends the service, and startService() on a
+        // stopped one would create it again just to stop it, saving an empty session and trying
+        // a foreground start without screen sharing consent. clearForSignOut covers that case.
+        if (RecordingState.serviceAliveInProcess) {
+            sendCommandToRecordService(ConstantSettings.ACTION_STOP_SERVICE, signOut = true)
+        }
         setUserLoggedOut()
         if (deleteLocalData) {
             async { clearPhone() }.await()
@@ -229,13 +234,13 @@ class SettingsFragment : PreferenceFragmentCompat() {
                 if (ResearchConfig.SEND_LOGS_DESTINATION_EMAIL.isNotBlank()) {
                     putExtra(Intent.EXTRA_EMAIL, arrayOf(ResearchConfig.SEND_LOGS_DESTINATION_EMAIL))
                 }
-                putExtra(Intent.EXTRA_SUBJECT, "${getString(R.string.log_export_label)} logs")
+                putExtra(Intent.EXTRA_SUBJECT, getString(R.string.settings_send_logs_subject, getString(R.string.log_export_label)))
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
-            startActivity(Intent.createChooser(intent, "Send Logs"))
+            startActivity(Intent.createChooser(intent, getString(R.string.pref_send_logs_title)))
         } catch (e: Exception) {
             Timber.tag("SettingsFragment").e(e, "Failed to send logs")
-            Toast.makeText(requireContext(), "Couldn't send logs: ${e.message}", Toast.LENGTH_LONG).show()
+            Toast.makeText(requireContext(), getString(R.string.settings_send_logs_failed, e.message.orEmpty()), Toast.LENGTH_LONG).show()
         }
     }
 
@@ -289,9 +294,10 @@ class SettingsFragment : PreferenceFragmentCompat() {
      *
      * @param action The action string to be sent.
      */
-    private fun sendCommandToRecordService(action: String) {
+    private fun sendCommandToRecordService(action: String, signOut: Boolean = false) {
         Intent(requireContext(), ScreenshotService::class.java).apply {
             this.action = action
+            if (signOut) putExtra(ScreenshotService.EXTRA_SIGN_OUT, true)
             requireContext().startService(this)
         }
     }

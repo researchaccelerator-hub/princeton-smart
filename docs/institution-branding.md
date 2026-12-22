@@ -53,6 +53,8 @@ These are the only files your fork should change for branding:
 - Your policies: `agreement_text` (the Terms of Service and Privacy Policy links on the registration screen) and `privacy_url` (the privacy page the app opens).
 - Texts that name the app, such as "What is SRK" or "Logout of SRK". Replace the name in each.
 
+**Translations.** If your study runs in another language, the texts in `brand.xml` are translated like the rest of the app, in a language folder such as `values-es`. See [Changing Languages](../README.md#changing-languages) in the README; the consent and study texts above need the same IRB care in each language.
+
 Brand colors are optional: they are in `app/src/main/res/values/colors.xml`. Changing them is fine, but expect to resolve a conflict there now and then when you merge a SMART release.
 
 ## Step 3. Keep the Accelerator credit
@@ -106,6 +108,8 @@ Keep SMART's `versionCode` and `versionName` in `app/build.gradle.kts`. They tel
 - [ ] Settings shows the credit as its last line.
 - [ ] Registering a test participant uploads data to your S3 bucket.
 
+Before participants install it, run the [device testing protocol](device-testing-protocol.md) on your test devices. Its core takes about an hour plus one night.
+
 ## Getting SMART updates
 
 SMART releases are tagged `vX.Y.Z` (for example `v1.53.0`). To take one:
@@ -119,7 +123,7 @@ git merge v1.53.0
 
 If you changed only the files in this guide, conflicts can only appear in them, usually when SMART adds or rewords a brand string. Keep your text, and add any new string from SMART with your own wording. Then rebuild, test and sign as usual.
 
-Read each release's notes for changes to study settings, the data schema (`DATA_SCHEMA_VERSION`) or the upload layout, since they can affect your analysis scripts.
+Read each release's notes for changes to study settings, the data schema (`DATA_SCHEMA_VERSION`) or the upload layout, since they can affect your analysis scripts. Run the [device testing protocol](device-testing-protocol.md) on each update before it reaches participants; its section 5 says which scenarios a change needs.
 
 ## Moving from an existing copy of SMART
 

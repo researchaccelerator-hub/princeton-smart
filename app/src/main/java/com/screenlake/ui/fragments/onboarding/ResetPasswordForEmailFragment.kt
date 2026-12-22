@@ -14,6 +14,7 @@ import androidx.lifecycle.MutableLiveData
 import androidx.lifecycle.Observer
 import androidx.navigation.fragment.findNavController
 import com.amplifyframework.core.Amplify
+import com.screenlake.recorder.services.util.CognitoErrorHelper
 import com.screenlake.R
 import com.screenlake.databinding.FragmentEnterEmailPasswordResetBinding
 import com.screenlake.recorder.utilities.HardwareChecks
@@ -88,6 +89,7 @@ class ResetPasswordForEmailFragment : Fragment() {
     }
 
     private fun resetPasswordRequest(username: String){
+        val appContext = requireContext().applicationContext
         Amplify.Auth.resetPassword(username,
             {
                 isResetRequestSent.postValue(true)
@@ -95,7 +97,7 @@ class ResetPasswordForEmailFragment : Fragment() {
             },
             {
                 isResetRequestSent.postValue(false)
-                resetErrorMsg.postValue(it.message)
+                resetErrorMsg.postValue(CognitoErrorHelper.getReadableMessage(appContext, it))
                 Timber.tag("ResetPassword").d( "Password reset failed $it")
             }
         )

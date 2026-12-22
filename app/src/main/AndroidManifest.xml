@@ -9,6 +9,7 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.VIBRATE" />
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
@@ -42,6 +43,7 @@
         android:allowBackup="true"
         android:icon="@drawable/logo_just_square_small"
         android:label="@string/app_name"
+        android:localeConfig="@xml/locales_config"
         android:roundIcon="@drawable/logo_just_square_small"
         android:supportsRtl="true"
         android:theme="@style/Theme.Screenlake">
@@ -60,9 +62,11 @@
             android:name="com.screenlake.recorder.services.ScreenshotService"
             android:enabled="true"
             android:exported="false"
-            android:foregroundServiceType="mediaProjection"
+            android:foregroundServiceType="mediaProjection|specialUse"
             android:label="@string/screenshot_service_label" >
-
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Records app activity from the accessibility service for a research study when screenshots are disabled" />
         </service>
 
         <!-- Uploads run as a WorkManager foreground job (UploadWorker.runInForeground). -->
@@ -74,7 +78,7 @@
         <service
             android:name="com.screenlake.recorder.services.MetricService"
             android:exported="false"
-            android:label="Metric Service"
+            android:label="@string/metric_service_label"
             android:permission="android.permission.BIND_JOB_SERVICE" />
 
 <!--        <service-->

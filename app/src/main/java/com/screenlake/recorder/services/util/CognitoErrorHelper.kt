@@ -1,73 +1,70 @@
 package com.screenlake.recorder.services.util
 
+import android.content.Context
+import com.screenlake.R
+
 /**
- * Provides human-readable error messages for AWS Cognito Auth exceptions
+ * Provides human-readable, translatable error messages for AWS Cognito Auth exceptions, so the
+ * participant sees support text in their own language instead of the sign-in service's English.
  */
 object CognitoErrorHelper {
 
     /**
-     * Converts AWS Cognito exceptions to user-friendly messages
+     * Converts AWS Cognito exceptions to user-friendly messages from string resources.
+     *
+     * Amplify puts the problem in the exception class (for example
+     * `AuthException$UsernameExistsException`) and uses different wording in the message, so both
+     * the class name and the message are checked.
      */
-    fun getReadableMessage(exception: Exception): String {
-        return when {
-            // Username already exists
-            exception.message?.contains("UsernameExistsException") == true -> 
-                "This username is already taken. Please choose a different username or try logging in if this is your account."
+    fun getReadableMessage(context: Context, exception: Exception): String {
+        val message = exception.message
+        val identity = "${exception.javaClass.name} ${message.orEmpty()}"
+        fun has(name: String) = identity.contains(name)
 
-            exception.cause?.message?.contains("HTTP request: connection closed") == true ->
-                "Please connect to the internet and try again"
-            
-            // Invalid password format
-            exception.message?.contains("InvalidPasswordException") == true ->
-                "Your password doesn't meet the requirements. Please use a stronger password with a mix of uppercase and lowercase letters, numbers, and special characters."
-            
-            // Invalid parameter
-            exception.message?.contains("InvalidParameterException") == true ->
-                "One of the fields you provided isn't formatted correctly. Please check your information and try again."
-            
-            // Verification code doesn't match
-            exception.message?.contains("CodeMismatchException") == true ->
-                "The verification code you entered doesn't match the one we sent. Please check your code or request a new one."
-            
-            // Verification code expired
-            exception.message?.contains("ExpiredCodeException") == true ->
-                "The verification code has expired. Please request a new code and try again."
-            
-            // Too many requests
-            exception.message?.contains("TooManyRequestsException") == true ->
-                "You've made too many requests in a short time. Please wait a moment before trying again."
-            
-            // Not authorized
-            exception.message?.contains("NotAuthorizedException") == true ->
-                "You don't have permission to perform this action. This might be due to incorrect credentials or account status issues."
-            
-            // User not found
-            exception.message?.contains("ResourceNotFoundException") == true ->
-                "We couldn't find your user account. Please check your username or email address."
-            
-            // Lambda error
-            exception.message?.contains("UnexpectedLambdaException") == true ||
-            exception.message?.contains("UserLambdaValidationException") == true ->
-                "There was an unexpected error with our authentication service. Please try again later."
-            
-            // Email/phone already in use
-            exception.message?.contains("AliasExistsException") == true ->
-                "This email or phone number is already associated with another account. Please use a different one or recover your existing account."
-            
-            // Limit exceeded
-            exception.message?.contains("LimitExceededException") == true ->
-                "You've reached the maximum number of allowed attempts. Please try again later or contact support."
-            
-            // Account not verified
-            exception.message?.contains("UserNotConfirmedException") == true ->
-                "Your account hasn't been verified yet. Please check your email or phone for a verification code."
-            
-            // Code delivery failed
-            exception.message?.contains("CodeDeliveryFailureException") == true ->
-                "We couldn't send you a verification code. Please check that your email or phone number is correct."
-            
-            // Generic fallback message
-            else -> "An error occurred: ${exception.message ?: "Unknown error"}"
+        val id = when {
+            has("UsernameExistsException") -> R.string.cognito_error_username_exists
+            causeMentions(exception, "HTTP request") -> R.string.cognito_error_no_internet
+            has("InvalidPasswordException") -> R.string.cognito_error_invalid_password
+            has("InvalidParameterException") -> R.string.cognito_error_invalid_parameter
+            has("CodeMismatchException") -> R.string.cognito_error_code_mismatch
+            has("ExpiredCodeException") -> R.string.cognito_error_code_expired
+            has("TooManyRequestsException") -> R.string.cognito_error_too_many_requests
+            has("NotAuthorizedException") -> R.string.cognito_error_not_authorized
+            has("ResourceNotFoundException") || has("UserNotFoundException") -> R.string.cognito_error_user_not_found
+            has("UnexpectedLambdaException") || has("UserLambdaValidationException") -> R.string.cognito_error_service_unexpected
+            has("AliasExistsException") -> R.string.cognito_error_alias_exists
+            has("LimitExceededException") || has("FailedAttemptsLimitExceededException") -> R.string.cognito_error_limit_exceeded
+            has("UserNotConfirmedException") -> R.string.cognito_error_not_confirmed
+            has("CodeDeliveryFailureException") -> R.string.cognito_error_code_delivery
+            else -> null
         }
+        if (id != null) return context.getString(id)
+        // The detail is the SDK's own (English) text; only the surrounding sentence is translated.
+        return context.getString(
+            R.string.cognito_error_generic,
+            message ?: context.getString(R.string.cognito_error_unknown)
+        )
+    }
+
+    /**
+     * Like [getReadableMessage], and when the account already exists also explains how to get
+     * the confirmation code again (the account may have been created but never confirmed).
+     */
+    fun getSignUpMessage(context: Context, exception: Exception): String {
+        val message = getReadableMessage(context, exception)
+        return if ("${exception.javaClass.name} ${exception.message.orEmpty()}".contains("UsernameExistsException")) {
+            message + " " + context.getString(R.string.signup_account_exists_hint)
+        } else {
+            message
+        }
+    }
+
+    private fun causeMentions(exception: Exception, text: String): Boolean {
+        var cause: Throwable? = exception.cause
+        while (cause != null) {
+            if (cause.message?.contains(text) == true) return true
+            cause = cause.cause
+        }
+        return false
     }
 }

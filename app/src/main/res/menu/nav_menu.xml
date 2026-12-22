@@ -4,15 +4,15 @@
         android:id="@+id/home"
         android:icon="@drawable/ic_baseline_home_24"
         android:checked="true"
-        android:title="Home"  />
+        android:title="@string/nav_home"  />
 
     <item
         android:id="@+id/stats"
         android:icon="@android:drawable/ic_menu_zoom"
-        android:title="Stats" />
+        android:title="@string/nav_stats" />
 
     <item
         android:id="@+id/settings"
         android:icon="@drawable/ic_baseline_settings_24"
-        android:title="Settings" />
+        android:title="@string/action_settings" />
 </menu>

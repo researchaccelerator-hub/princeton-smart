@@ -15,6 +15,7 @@ import androidx.lifecycle.lifecycleScope
 import androidx.navigation.fragment.findNavController
 import com.amplifyframework.auth.AuthException
 import com.amplifyframework.core.Amplify
+import com.screenlake.recorder.services.util.CognitoErrorHelper
 import com.screenlake.R
 import com.screenlake.data.database.dao.LogEventDao
 import com.screenlake.databinding.FragmentConfirmPasswordResetBinding
@@ -137,6 +138,7 @@ class RegisterConfirmPasswordResetFragment : Fragment() {
     }
 
     private fun resetPassword(newPassword: String, confirmationCode: String) {
+        val appContext = requireContext().applicationContext
         Amplify.Auth.confirmResetPassword(
             newPassword,
             confirmationCode,
@@ -146,7 +148,7 @@ class RegisterConfirmPasswordResetFragment : Fragment() {
             }
         ) { error: AuthException ->
             isResetRequestSent.postValue(false)
-            resetErrorMsg.postValue(error.message)
+            resetErrorMsg.postValue(CognitoErrorHelper.getReadableMessage(appContext, error))
             CoroutineScope(Dispatchers.Default).launch { saveLog("Exception", ScreenshotData.ocrCleanUp(error.stackTraceToString())) }
             Timber.tag("ResetPassword").d(error.toString())
         }

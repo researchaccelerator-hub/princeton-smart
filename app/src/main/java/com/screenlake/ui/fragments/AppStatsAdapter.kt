@@ -46,7 +46,7 @@ class AppStatsAdapter : RecyclerView.Adapter<AppStatsAdapter.ViewHolder>() {
         
         fun bind(stat: AppStat) {
             tvAppName.text = stat.appPackage
-            tvCount.text = "${stat.count} screenshots"
+            tvCount.text = itemView.resources.getQuantityString(R.plurals.stats_screenshot_count, stat.count.toInt(), stat.count)
         }
     }
 }

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Languages shown in Android 13+ Settings > Apps > (this app) > Language.
+    Add one <locale> per language you ship, using the BCP 47 tag
+    (values-es -> "es", values-pt-rBR -> "pt-BR", values-zh-rTW -> "zh-TW").
+    Only list a language once its strings exist, or participants can pick it and still see English.
+-->
+<locale-config xmlns:android="http://schemas.android.com/apk/res/android">
+    <locale android:name="en" />
+</locale-config>

@@ -8,8 +8,8 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
 import android.content.Intent
-import android.content.IntentFilter
 import android.content.pm.ServiceInfo
+import android.content.IntentFilter
 import android.graphics.Bitmap
 import android.graphics.PixelFormat
 import android.hardware.display.DisplayManager
@@ -36,6 +36,7 @@ import com.screenlake.data.database.entity.SessionTempEntity
 import com.screenlake.data.database.entity.UserEntity
 import com.screenlake.data.model.AppInfo
 import com.screenlake.data.repository.GeneralOperationsRepository
+import com.screenlake.recorder.constants.CaptureSettings
 import com.screenlake.recorder.constants.ResearchConfig
 import com.screenlake.recorder.constants.ConstantSettings.ACTION_PAUSE_SERVICE
 import com.screenlake.recorder.constants.ConstantSettings.ACTION_STOP_SERVICE
@@ -53,6 +54,7 @@ import com.screenlake.recorder.viewmodels.WorkerProgressManager
 import dagger.hilt.android.AndroidEntryPoint
 import jakarta.inject.Inject
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -60,6 +62,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -154,6 +157,13 @@ class ScreenshotService : Service(), ScreenStateReceiver.ScreenStateCallback {
         const val ACTION_RESTART_PROJECTION = "com.example.screenshotapp.RESTART_PROJECTION"
         const val ACTION_REQUEST_MEDIA_PROJECTION = "ACTION_REQUEST_MEDIA_PROJECTION"
         const val ACTION_RESUME_SERVICE = "ACTION_RESUME_SERVICE"
+
+        /**
+         * Extra on ACTION_STOP_SERVICE set when the Stop is part of a sign-out. The user record is
+         * deleted right after, so the Stop must not run OCR (it reads that record, and deletes a
+         * screenshot when the read fails) or queue an upload under a missing identity.
+         */
+        const val EXTRA_SIGN_OUT = "EXTRA_SIGN_OUT"
         const val ACTION_MEDIA_PROJECTION_DENIED = "ACTION_MEDIA_PROJECTION_DENIED"
         private const val PREFS_NAME = "screenshot_service_state"
         private const val PREF_PENDING_MEDIA_PROJECTION_REQUEST = "pending_media_projection_request"
@@ -172,6 +182,16 @@ class ScreenshotService : Service(), ScreenStateReceiver.ScreenStateCallback {
         private const val BATCH_SIZE = 10  // Number of images to process per batch
         private const val OCR_IMAGE_THRESHOLD = 5  // Minimum number of images to trigger OCR
         private const val OCR_FETCH_BATCH_SIZE = 100
+
+        // Set when a Stop ends the service. The next instance in this process then keeps the
+        // companion values (for example settings changed in the app) instead of resetting them,
+        // as they were kept when the stopped service stayed alive. A new process starts false.
+        private var keepValuesOnNextCreate = false
+
+        // Id of the session a Stop saved as USER_STOP. While set, the next capture start must begin
+        // a new session instead of adding rows to the one that was saved. Cleared when it does.
+        @Volatile
+        private var stoppedSessionId: String? = null
 
         fun postInitialValues(){
             screenshotInterval.postValue(SCREENSHOT_MAPPING[ScreenshotService.Companion.framesPerSecond])
@@ -254,9 +274,9 @@ class ScreenshotService : Service(), ScreenStateReceiver.ScreenStateCallback {
     private var screenUnlockProbe: Runnable? = null
     var moveForward = true
     private var screenshotJob: Job? = null
-    // Marker rows still being written; segmentation waits for them so they get a segment
-    // (the zip queries need one) in the same pass.
-    private val pendingMarkerWrites: MutableList<Job> = Collections.synchronizedList(mutableListOf())
+    // Marker rows and screenshot rows still being written; segmentation (and the OCR run that
+    // follows) waits for them so they get a segment (the zip queries need one) in the same pass.
+    private val pendingRowWrites: MutableList<Job> = Collections.synchronizedList(mutableListOf())
     private var ocrJob: Job? = null
     private val ocrLock = Any()
     var ocrSubmitted = false
@@ -295,6 +315,33 @@ class ScreenshotService : Service(), ScreenStateReceiver.ScreenStateCallback {
     // Reset when a fresh consent token is successfully consumed in setupMediaProjection().
     private var restartNotificationShown = false
 
+    // True once a Stop has saved this instance's session and is ending the service, so
+    // onDestroy does not save the same session a second time.
+    private var sessionSavedByUserStop = false
+
+    // The accessibility-only startup coroutine. A Stop cancels it, so a start that was still
+    // running cannot set the recording expectation again after the Stop cleared it.
+    private var startupJob: Job? = null
+
+    // The running Stop, so a second Stop can wait for it instead of saving the session again.
+    private var stopJob: Job? = null
+
+    // Makes "mark recording expected" (a start) and "clear it" (a Stop) mutually exclusive, with a
+    // counter that tells a start whether a Stop has happened since it began.
+    private val expectationLock = Any()
+    @Volatile
+    private var stopGeneration = 0
+
+    // Guards starting the capture loop, which assigns screenshotJob from inside its own
+    // coroutine. captureLoopStarter is that coroutine, so a second call can tell a loop is starting.
+    private val captureLoopLock = Any()
+    private var captureLoopStarter: Job? = null
+
+    // Completed once a Stop has saved the session it is ending. A start that arrives before then
+    // waits on it, so new capture cannot begin under the session being saved as USER_STOP.
+    @Volatile
+    private var stopSaveGate: CompletableDeferred<Unit>? = null
+
     override fun onBind(intent: Intent?): IBinder? {
         return null
     }
@@ -322,7 +369,17 @@ class ScreenshotService : Service(), ScreenStateReceiver.ScreenStateCallback {
                 density = 240
             }
 
-            postInitialValues()
+            if (keepValuesOnNextCreate) {
+                keepValuesOnNextCreate = false
+                // The previous instance ended on a Stop, and nothing ran while the service was gone
+                // to rearm the screen-off gate that only ACTION_USER_PRESENT sets (an unlock while
+                // no service existed never reached it). Upload settings and other companion
+                // values are kept.
+                isActionScreenOff.postValue(true)
+                startNewSessionIfStopped()
+            } else {
+                postInitialValues()
+            }
 
             // Register screen state receiver
             screenStateReceiver = ScreenStateReceiver(this)
@@ -348,7 +405,7 @@ class ScreenshotService : Service(), ScreenStateReceiver.ScreenStateCallback {
                     if(isPaused.value == false){
                         handleResumeService()
                     }else{
-                        pausedTimer.postValue("resuming in: " + ""+String.format("%d min, %d sec",
+                        pausedTimer.postValue(getString(com.screenlake.R.string.pause_resuming_in,
                             TimeUnit.MILLISECONDS.toMinutes(millisUntilFinished),
                             TimeUnit.MILLISECONDS.toSeconds(millisUntilFinished) -
                                     TimeUnit.MINUTES.toSeconds(TimeUnit.MILLISECONDS.toMinutes(millisUntilFinished))))
@@ -393,7 +450,7 @@ class ScreenshotService : Service(), ScreenStateReceiver.ScreenStateCallback {
             },
             "user_resume"
         )
-        pausedTimer.value = "recording"
+        pausedTimer.value = getString(com.screenlake.R.string.recording)
 
         logScreenshotState(ScreenshotState.PAUSE_END)
         resetCapturing()
@@ -407,26 +464,7 @@ class ScreenshotService : Service(), ScreenStateReceiver.ScreenStateCallback {
 
             if (intent != null) {
                 when (intent.action) {
-                    ACTION_STOP_SERVICE -> {
-                        // Stop the pause countdown first so it cannot end the pause mid-save.
-                        countDownTimer?.cancel()
-                        countDownTimer = null
-                        RecordingState.markStoppedIntentionally(this@ScreenshotService)
-                        // A stopped study needs no screen sharing consent.
-                        clearMediaProjectionRequest(this@ScreenshotService)
-                        cancelProjectionStoppedNotification()
-                        coroutineScope.launch {
-                            saveSessionSegmentsInBackground()
-                            generalOperationsRepository.buildCurrentSession(framesPerSecondConst, "USER_STOP")
-                            generalOperationsRepository.saveSession(generalOperationsRepository.currentSession)
-                            stopCapturing()
-                            // Clear the pause only after capture is cancelled, so a paused session
-                            // never takes screenshots while it is being saved. Not done in
-                            // stopCapturing(), which also runs before error restarts.
-                            isPaused.postValue(false)
-                            pausedTimer.postValue("")
-                        }
-                    }
+                    ACTION_STOP_SERVICE -> handleStop(startId, intent.getBooleanExtra(EXTRA_SIGN_OUT, false))
                     ACTION_PAUSE_SERVICE -> handlePauseService()
                     ACTION_RESUME_SERVICE -> handleResumeService()
                     ACTION_MEDIA_PROJECTION_DENIED -> {
@@ -441,6 +479,10 @@ class ScreenshotService : Service(), ScreenStateReceiver.ScreenStateCallback {
                     }
 
                     ACTION_RESTART_PROJECTION -> {
+                        if (!ResearchConfig.SCREENSHOTS_ENABLED) {
+                            startAccessibilityOnlyCapture()
+                            return START_NOT_STICKY
+                        }
                         Timber.d("Restarting media projection")
                         val newResultCode = intent.getIntExtra(EXTRA_RESULT_CODE, Activity.RESULT_CANCELED)
                         val newData = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -462,6 +504,10 @@ class ScreenshotService : Service(), ScreenStateReceiver.ScreenStateCallback {
                         startCapturing()
                     }
                     else -> {
+                        if (!ResearchConfig.SCREENSHOTS_ENABLED) {
+                            startAccessibilityOnlyCapture()
+                            return START_NOT_STICKY
+                        }
                         val newResultCode = intent.getIntExtra(EXTRA_RESULT_CODE, Activity.RESULT_CANCELED)
                         val newData = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                             intent.getParcelableExtra(EXTRA_DATA, Intent::class.java)
@@ -487,7 +533,7 @@ class ScreenshotService : Service(), ScreenStateReceiver.ScreenStateCallback {
         } catch (e: Exception) {
             Timber.e(e, "Error in onStartCommand")
             CoroutineScope(Dispatchers.IO).launch { generalOperationsRepository.saveLog("MEDIA_PROJECTION", "${e.message} -> ${e.stackTrace}") }
-            showErrorNotification("Service Start Error", "Could not start screenshot service: ${e.message}")
+            showErrorNotification(getString(com.screenlake.R.string.notif_error_service_start_title), getString(com.screenlake.R.string.notif_error_service_start_text, e.message.orEmpty()))
         }
         return START_NOT_STICKY
     }
@@ -504,16 +550,24 @@ class ScreenshotService : Service(), ScreenStateReceiver.ScreenStateCallback {
             PendingIntent.FLAG_IMMUTABLE
         )
 
+        val screenshotsEnabled = ResearchConfig.SCREENSHOTS_ENABLED
         val notification = NotificationCompat.Builder(this, CHANNEL_ID)
-            .setContentTitle("Screenshot Service")
-            .setContentText(screenshotIntervalText())
+            .setContentTitle(
+                if (screenshotsEnabled) getString(com.screenlake.R.string.notif_screenshot_service_title)
+                else getString(com.screenlake.R.string.accessibility_only_service_title)
+            )
+            .setContentText(
+                if (screenshotsEnabled) screenshotIntervalText()
+                else getString(com.screenlake.R.string.accessibility_only_notification_text)
+            )
             .setSmallIcon(com.screenlake.R.drawable.logo_just_square_small)
             .setContentIntent(pendingIntent)
             .build()
 
         try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION)
+            val type = CaptureSettings.foregroundServiceType(Build.VERSION.SDK_INT, screenshotsEnabled)
+            if (type != null) {
+                startForeground(NOTIFICATION_ID, notification, type)
             } else {
                 startForeground(NOTIFICATION_ID, notification)
             }
@@ -522,7 +576,14 @@ class ScreenshotService : Service(), ScreenStateReceiver.ScreenStateCallback {
             CoroutineScope(Dispatchers.IO).launch { generalOperationsRepository.saveLog("MEDIA_PROJECTION", "${e.message} -> ${e.stackTrace}") }
             // Fallback to starting foreground without type
             try {
-                startForeground(NOTIFICATION_ID, notification)
+                if (!screenshotsEnabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                    // The retry uses the same specialUse type, so this only covers transient
+                    // failures on API 34+; an untyped start would use the manifest types, which
+                    // include mediaProjection and need screen sharing consent.
+                    startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
+                } else {
+                    startForeground(NOTIFICATION_ID, notification)
+                }
             } catch (e2: Exception) {
                 Timber.e(e2, "Critical error starting foreground service")
                 CoroutineScope(Dispatchers.IO).launch { generalOperationsRepository.saveLog("MEDIA_PROJECTION", "${e.message} -> ${e.stackTrace}") }
@@ -555,7 +616,7 @@ class ScreenshotService : Service(), ScreenStateReceiver.ScreenStateCallback {
             if (mediaProjection == null) {
                 Timber.e("Media projection is null after getMediaProjection")
                 isMediaProjectionPromptInFlight.set(false)
-                showErrorNotification("Error", "Could not create media projection")
+                showErrorNotification(getString(com.screenlake.R.string.notif_error_generic_title), getString(com.screenlake.R.string.notif_error_media_projection_null))
                 transitionProjectionState(ProjectionInterruptionState.ERROR, "get_media_projection_returned_null")
                 return
             }
@@ -589,7 +650,7 @@ class ScreenshotService : Service(), ScreenStateReceiver.ScreenStateCallback {
             isMediaProjectionPromptInFlight.set(false)
             isMediaProjectionValid.postValue(false)
             CoroutineScope(Dispatchers.IO).launch { generalOperationsRepository.saveLog("MEDIA_PROJECTION", "${e.message} -> ${e.stackTrace}") }
-            showErrorNotification("Setup Error", "Failed to setup screen capture: ${e.message}")
+            showErrorNotification(getString(com.screenlake.R.string.notif_error_setup_title), getString(com.screenlake.R.string.notif_error_setup_text, e.message.orEmpty()))
             transitionProjectionState(ProjectionInterruptionState.ERROR, "setup_media_projection_exception")
         }
     }
@@ -602,8 +663,8 @@ class ScreenshotService : Service(), ScreenStateReceiver.ScreenStateCallback {
             val notificationManager = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
 
             val notification = NotificationCompat.Builder(this, INTERRUPTION_CHANNEL_ID)
-                .setContentTitle("Study Recording Paused")
-                .setContentText("Tap to resume data collection")
+                .setContentTitle(getString(com.screenlake.R.string.notif_recording_paused_title))
+                .setContentText(getString(com.screenlake.R.string.notif_recording_stopped_text))
                 .setPriority(NotificationCompat.PRIORITY_MAX)
                 .setCategory(NotificationCompat.CATEGORY_ERROR)
                 .setDefaults(NotificationCompat.DEFAULT_ALL)
@@ -623,8 +684,8 @@ class ScreenshotService : Service(), ScreenStateReceiver.ScreenStateCallback {
 
     private fun createNotificationChannel() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val name = "Screenshot Service"
-            val description = "Takes periodic screenshots"
+            val name = getString(com.screenlake.R.string.notif_screenshot_service_title)
+            val description = getString(com.screenlake.R.string.notif_screenshot_channel_description)
             val importance = NotificationManager.IMPORTANCE_HIGH
             val channel = NotificationChannel(CHANNEL_ID, name, importance).apply {
                 this.description = description
@@ -634,10 +695,10 @@ class ScreenshotService : Service(), ScreenStateReceiver.ScreenStateCallback {
 
             val interruptionChannel = NotificationChannel(
                 INTERRUPTION_CHANNEL_ID,
-                "Screen sharing interrupted",
+                getString(com.screenlake.R.string.notif_interruption_channel_name),
                 NotificationManager.IMPORTANCE_HIGH
             ).apply {
-                this.description = "Alerts when screen sharing needs to be resumed"
+                this.description = getString(com.screenlake.R.string.notif_interruption_channel_description)
                 enableVibration(true)
             }
             notificationManager.createNotificationChannel(interruptionChannel)
@@ -665,7 +726,10 @@ class ScreenshotService : Service(), ScreenStateReceiver.ScreenStateCallback {
     }
 
     private fun startCapturing() {
+        // While a Stop is still saving, isRunning has not gone false yet, but the Stop is about to
+        // cancel capture. Do not treat this start as a duplicate and drop it; it waits below.
         if (
+            !isStopPending() &&
             isRunning.value == true &&
             virtualDisplay != null &&
             imageReader != null
@@ -678,6 +742,8 @@ class ScreenshotService : Service(), ScreenStateReceiver.ScreenStateCallback {
 
         coroutineScope.launch {
             try {
+                stopSaveGate?.await()
+                startNewSessionIfStopped()
                 // Check if screen is currently locked
                 val keyguardManager = getSystemService(KEYGUARD_SERVICE) as KeyguardManager
                 isScreenLocked.set(keyguardManager.isKeyguardLocked)
@@ -703,89 +769,268 @@ class ScreenshotService : Service(), ScreenStateReceiver.ScreenStateCallback {
 
                 if (!virtualDisplayReady) return@launch
 
-                // Load app data with timeout and error handling
-                try {
-                    val allApps = withContext(Dispatchers.Default) {
-                        try {
-                            generalOperationsRepository.getALlApps()
-                        } catch (e: Exception) {
-                            Timber.e(e, "Error fetching apps")
-                            emptyList()
-                        }
-                    }
+                loadStudyDataAndStartLoop()
 
-                    val restricted = allApps.filter { it.isUserRestricted }.map { it.appName }.toHashSet()
-                    restrictedApps.postValue(restricted)
-
-                    appNameVsPackageName = allApps.associate { it.packageName to it.appName }
-
-                    user = withContext(Dispatchers.Default) {
-                        try {
-                            generalOperationsRepository.getUser()
-                        } catch (e: Exception) {
-                            Timber.e(e, "Error fetching user")
-                            UserEntity() // Fallback to empty user
-                        }
-                    }
-
-                    if (screenshotJob?.isActive != true) {
-                        startProcessingWithRestarts()
-                    }
-                } catch (e: Exception) {
-                    Timber.e(e, "Error loading initial data with timeout")
-                    CoroutineScope(Dispatchers.IO).launch { generalOperationsRepository.saveLog("START_CAPTURE", "${e.message} -> ${e.stackTrace}") }
-                    // Continue anyway, will use empty data
-                }
-
-                // Start screenshot loop with error handling
-
+            } catch (e: CancellationException) {
+                // The service ended while this start was running; not a capture error.
+                throw e
             } catch (e: Exception) {
                 Timber.e(e, "Error in startCapturing")
-                showErrorNotification("Capture Error", "Failed to start capture: ${e.message}")
+                showErrorNotification(getString(com.screenlake.R.string.notif_error_capture_title), getString(com.screenlake.R.string.notif_error_capture_text, e.message.orEmpty()))
+                stopCapturing()
+            }
+        }
+    }
+
+    /** Loads the app list and participant, then starts the periodic screenshot loop. */
+    private suspend fun loadStudyDataAndStartLoop() {
+        try {
+            val allApps = withContext(Dispatchers.Default) {
+                try {
+                    generalOperationsRepository.getALlApps()
+                } catch (e: Exception) {
+                    Timber.e(e, "Error fetching apps")
+                    emptyList()
+                }
+            }
+
+            val restricted = allApps.filter { it.isUserRestricted }.map { it.appName }.toHashSet()
+            restrictedApps.postValue(restricted)
+
+            appNameVsPackageName = allApps.associate { it.packageName to it.appName }
+
+            user = withContext(Dispatchers.Default) {
+                try {
+                    generalOperationsRepository.getUser()
+                } catch (e: Exception) {
+                    Timber.e(e, "Error fetching user")
+                    UserEntity() // Fallback to empty user
+                }
+            }
+
+            if (screenshotJob?.isActive != true) {
+                startProcessingWithRestarts()
+            }
+        } catch (e: CancellationException) {
+            // A Stop or the service ending cancelled this start; not an error to log.
+            throw e
+        } catch (e: Exception) {
+            Timber.e(e, "Error loading initial data with timeout")
+            CoroutineScope(Dispatchers.IO).launch { generalOperationsRepository.saveLog("START_CAPTURE", "${e.message} -> ${e.stackTrace}") }
+            // Continue anyway, will use empty data
+        }
+    }
+
+    /**
+     * Handles a Stop: saves the session, finishes OCR when screenshots are on, and ends the service.
+     * A Stop that arrives while an earlier one is still finishing (for example a sign-out during
+     * the OCR) does not save the session again, which would add a second row under the same session
+     * id. It waits for the earlier Stop and then ends the service, which the earlier Stop could not
+     * do because this newer start command had been delivered.
+     */
+    private fun handleStop(startId: Int, signOut: Boolean) {
+        // A start that is still running must not mark recording as expected again after this Stop
+        // clears it. Starts that arrive later are not affected.
+        startupJob?.cancel()
+        // Stop the pause countdown first so it cannot end the pause mid-save.
+        countDownTimer?.cancel()
+        countDownTimer = null
+        // Under the same lock a start uses to mark recording expected, so the two cannot
+        // interleave: a start either marks before this Stop clears it, or sees the new generation
+        // and does not mark at all.
+        synchronized(expectationLock) {
+            stopGeneration++
+            RecordingState.markStoppedIntentionally(this)
+        }
+        // A stopped study needs no screen sharing consent.
+        clearMediaProjectionRequest(this)
+        cancelProjectionStoppedNotification()
+
+        val previousStop = stopJob
+        // Only coalesce with a Stop for the same recording. Once that Stop has saved its session
+        // (stoppedSessionId is set until a start begins a new one), a null id means a Record has
+        // since begun a new session, which this Stop must stop and save itself.
+        val newSessionSinceStop = stopSaveGate?.isCompleted == true && stoppedSessionId == null
+        if (previousStop?.isActive == true && !newSessionSinceStop) {
+            stopJob = coroutineScope.launch {
+                previousStop.join()
+                withContext(Dispatchers.Main) { finishStop(startId) }
+            }
+            return
+        }
+
+        val saveGate = CompletableDeferred<Unit>()
+        stopSaveGate = saveGate
+        stopJob = coroutineScope.launch {
+            try {
+                // Stop capture first and let every row it was writing land, so the
+                // segmentation below runs once over the final rows. Segmenting again
+                // later would rebuild the whole session under new segment ids and
+                // duplicate the earlier segments. onDestroy skips segmentation after
+                // a Stop, so this is the only pass.
+                val captureJob = screenshotJob
+                stopCapturing()
+                captureJob?.join()
+                synchronized(pendingRowWrites) { pendingRowWrites.toList() }.joinAll()
+                // Clear the pause only after capture is cancelled, so a paused session
+                // never takes screenshots while it is being saved. Not done in
+                // stopCapturing(), which also runs before error restarts.
+                isPaused.postValue(false)
+                pausedTimer.postValue("")
+                // Save the session before segmenting. With screenshots off the rows are
+                // already OCR complete, so segmenting makes them zip eligible, and a
+                // periodic zip run could export and delete them before the session is
+                // saved, leaving it with no rows to trigger its own export.
+                generalOperationsRepository.buildCurrentSession(framesPerSecondConst, "USER_STOP")
+                generalOperationsRepository.saveSession(generalOperationsRepository.currentSession)
+                stoppedSessionId = sessionId
+                saveSessionSegmentsInBackground()
+            } finally {
+                saveGate.complete(Unit)
+            }
+            // With the service gone nothing else runs OCR, and screenshots only
+            // become exportable after it, so finish it before ending the service.
+            // Not on a sign-out: the user record is being deleted, and the rows
+            // stay for the same account to finish after signing back in.
+            if (!signOut) drainPendingOcr()
+            // End the service and remove its notification. This must come last:
+            // onDestroy cancels coroutineScope.
+            withContext(Dispatchers.Main) { finishStop(startId) }
+        }
+    }
+
+    /**
+     * stopSelfResult(startId) keeps the service running if a newer start command arrived while the
+     * Stop was working, so a Record pressed in that time is not killed.
+     */
+    private fun finishStop(startId: Int) {
+        if (stopSelfResult(startId)) {
+            sessionSavedByUserStop = true
+            keepValuesOnNextCreate = true
+            stopForeground(STOP_FOREGROUND_REMOVE)
+        }
+    }
+
+    /** True from the moment a Stop is accepted until it has saved the session it is ending. */
+    private fun isStopPending(): Boolean = stopSaveGate?.isCompleted == false
+
+    /**
+     * Begins a new session if a Stop saved the current one. Stop ends the service, so the screen
+     * callbacks that normally start the next session never ran, and a Record pressed while the
+     * Stop was still finishing reaches the same service instance. Either way new rows must not
+     * join the saved session or count the stopped time in it.
+     */
+    private fun startNewSessionIfStopped() {
+        if (stoppedSessionId == null) return
+        stoppedSessionId = null
+        sessionId = UUID.randomUUID().toString()
+        generalOperationsRepository.currentSession =
+            SessionTempEntity(sessionStart = TimeUtility.getCurrentTimestamp().toInstant())
+        isActionScreenOff.postValue(true)
+    }
+
+    /**
+     * Starts the session loop without screen capture. isRunning is normally set once the virtual
+     * display starts; with screenshots disabled there is none, so it is set here.
+     */
+    private fun startAccessibilityOnlyCapture() {
+        // See startCapturing(): a start that arrives while a Stop is saving must wait for it.
+        // A start that is still loading counts as running too: screenshotJob is not set until it
+        // finishes, and a second startup would otherwise run beside it and go untracked.
+        if (!isStopPending() &&
+            (startupJob?.isActive == true || (isRunning.value == true && screenshotJob?.isActive == true))
+        ) return
+
+        consecutiveErrors.set(0)
+
+        // A Stop that arrives after this point makes this start stale. Starts after that Stop
+        // read the new value, so they are not.
+        val startGeneration = stopGeneration
+        startupJob = coroutineScope.launch {
+            try {
+                stopSaveGate?.await()
+                if (startGeneration != stopGeneration) return@launch
+                startNewSessionIfStopped()
+                val keyguardManager = getSystemService(KEYGUARD_SERVICE) as KeyguardManager
+                isScreenLocked.set(keyguardManager.isKeyguardLocked)
+
+                withContext(Dispatchers.Main) { isRunning.value = true }
+                ensureActive()
+                val stillWanted = synchronized(expectationLock) {
+                    if (startGeneration != stopGeneration) {
+                        false
+                    } else {
+                        RecordingState.markStarted(this@ScreenshotService)
+                        true
+                    }
+                }
+                if (!stillWanted) {
+                    // A Stop landed while this start was running; leave it stopped.
+                    withContext(Dispatchers.Main) { isRunning.value = false }
+                    return@launch
+                }
+                // Recording is back, so a "recording stopped" reminder from the watchdog is stale.
+                cancelProjectionStoppedNotification()
+
+                loadStudyDataAndStartLoop()
+            } catch (e: CancellationException) {
+                // Cancelled by a Stop; not an error.
+                throw e
+            } catch (e: Exception) {
+                Timber.e(e, "Error in startAccessibilityOnlyCapture")
+                showErrorNotification(getString(com.screenlake.R.string.notif_error_recording_title), getString(com.screenlake.R.string.notif_error_recording_text, e.message.orEmpty()))
                 stopCapturing()
             }
         }
     }
 
     private fun startProcessingWithRestarts() {
-        coroutineScope.launch {
-            while (isActive) {
-                try {
-                    screenshotJob = launch(errorHandler) {
-                        // Runs while the service runs, whether or not screen sharing is active;
-                        // takeScreenshot() logs a NoScreenSharing row when it is not.
-                        while (isRunning.value == true && isActive) {
-                            if (isPaused.value != true && !isScreenLocked.get()) {
-                                try {
-                                    withTimeout(SCREENSHOT_TIMEOUT_MS) {
-                                        lastIsAliveTime = System.currentTimeMillis()
-                                        takeScreenshot()
-                                    }
-                                    if (consecutiveErrors.get() > 0) {
-                                        consecutiveErrors.set(0)
-                                    }
-                                } catch (e: Exception) {
-                                    Timber.d("Screenshot failed or timed out: ${e.message}")
+        // screenshotJob is only assigned once the coroutine below runs, so two calls close
+        // together would each start a capture loop. Check and claim under a lock, and treat a
+        // launch that has not assigned screenshotJob yet as a loop that is starting.
+        synchronized(captureLoopLock) {
+            if (captureLoopStarter?.isActive == true || screenshotJob?.isActive == true) return
+            captureLoopStarter = launchCaptureLoop()
+        }
+    }
+
+    private fun launchCaptureLoop(): Job = coroutineScope.launch {
+        while (isActive) {
+            try {
+                screenshotJob = launch(errorHandler) {
+                    // Runs while the service runs, whether or not screen sharing is active;
+                    // takeScreenshot() logs a NoScreenSharing row when it is not.
+                    while (isRunning.value == true && isActive) {
+                        if (isPaused.value != true && !isScreenLocked.get()) {
+                            try {
+                                withTimeout(SCREENSHOT_TIMEOUT_MS) {
+                                    lastIsAliveTime = System.currentTimeMillis()
+                                    takeScreenshot()
                                 }
-                            } else if (isPaused.value == true) {
-                                Timber.d("Recording paused. Skipping screenshot.")
+                                if (consecutiveErrors.get() > 0) {
+                                    consecutiveErrors.set(0)
+                                }
+                            } catch (e: Exception) {
+                                Timber.d("Screenshot failed or timed out: ${e.message}")
                             }
-
-                            if (manualOcr.value == true && !ocrSubmitted) {
-                                ocrSubmitted = true
-                                beginOcr()
-                            }
-
-                            // Strict interval maintained independent of capture status
-                            delay(SCREENSHOT_INTERVAL_MS)
+                        } else if (isPaused.value == true) {
+                            Timber.d("Recording paused. Skipping screenshot.")
                         }
+
+                        if (manualOcr.value == true && !ocrSubmitted) {
+                            ocrSubmitted = true
+                            beginOcr()
+                        }
+
+                        // Strict interval maintained independent of capture status
+                        delay(SCREENSHOT_INTERVAL_MS)
                     }
-                    break
-                } catch (e: TimeoutCancellationException) {
-                    Timber.d("Master loop timed out, restarting...")
-                    delay(1000)
-                    continue
                 }
+                break
+            } catch (e: TimeoutCancellationException) {
+                Timber.d("Master loop timed out, restarting...")
+                delay(1000)
+                continue
             }
         }
     }
@@ -817,16 +1062,19 @@ class ScreenshotService : Service(), ScreenStateReceiver.ScreenStateCallback {
                         }
                     } else {
                         showErrorNotification(
-                            "Screenshot Service Error",
-                            "Too many errors occurred. Please restart the app."
+                            getString(
+                                if (ResearchConfig.SCREENSHOTS_ENABLED) com.screenlake.R.string.notif_error_service_title
+                                else com.screenlake.R.string.notif_error_recording_title
+                            ),
+                            getString(com.screenlake.R.string.notif_error_too_many)
                         )
                     }
                 } catch (e: Exception) {
                     Timber.e(e, "Error during error recovery")
                     CoroutineScope(Dispatchers.IO).launch { generalOperationsRepository.saveLog("SCREENSHOT_ERROR", "${e.message} -> ${e.stackTrace}") }
                     showErrorNotification(
-                        "Critical Error",
-                        "Service needs to be restarted manually: ${e.message}"
+                        getString(com.screenlake.R.string.notif_error_critical_title),
+                        getString(com.screenlake.R.string.notif_error_critical_text, e.message.orEmpty())
                     )
                 }
             }
@@ -923,6 +1171,18 @@ class ScreenshotService : Service(), ScreenStateReceiver.ScreenStateCallback {
                 return
             }
 
+            if (!ResearchConfig.SCREENSHOTS_ENABLED) {
+                // No image, but the row keeps sessions, app segments and accessibility data flowing
+                // through the same zip and upload path as a normal capture.
+                val row = ScreenshotData.accessibilityOnlyRow(currentAppInUse, sessionId, user)
+                try {
+                    screenCollectorSvc.add(row)
+                } catch (e: Exception) {
+                    Timber.e(e, "Error adding activity row to collector")
+                }
+                return
+            }
+
             var image = captureScreenshotWithRetry(2, 500)
 
             if (
@@ -1014,7 +1274,7 @@ class ScreenshotService : Service(), ScreenStateReceiver.ScreenStateCallback {
                 bitmap = ScreenshotBitmap.fromPlane(plane.buffer, plane.pixelStride, plane.rowStride, width, height)
 
                 // Create file
-                val dateFormat = SimpleDateFormat("yyyy-MM-dd_HH-mm-ss", Locale.getDefault())
+                val dateFormat = SimpleDateFormat("yyyy-MM-dd_HH-mm-ss", Locale.US)
                 val timestamp = dateFormat.format(Date())
 
                 val filename = "${applicationContext.filesDir.path}/img_${UUID.randomUUID()}Screenshot_$timestamp.jpg"
@@ -1023,11 +1283,14 @@ class ScreenshotService : Service(), ScreenStateReceiver.ScreenStateCallback {
                     sessionId, user)
 
                 try {
-                    CoroutineScope(Dispatchers.IO).launch {
+                    // Tracked so a Stop can wait for the row before it segments and runs OCR.
+                    val insert = CoroutineScope(Dispatchers.IO).launch {
                         withTimeout(3000) {
                             screenCollectorSvc.add(screenshotData)
                         }
                     }
+                    pendingRowWrites.add(insert)
+                    insert.invokeOnCompletion { pendingRowWrites.remove(insert) }
                 } catch (e: Exception) {
                     Timber.e(e, "Error adding screenshot data to collector ${e.message}")
                 }
@@ -1183,10 +1446,14 @@ class ScreenshotService : Service(), ScreenStateReceiver.ScreenStateCallback {
         }
         shutdownReceiver = null
 
-        CoroutineScope(Dispatchers.IO).launch {
-            saveSessionSegmentsInBackground()
-            generalOperationsRepository.buildCurrentSession(framesPerSecondConst, "SERVICE_DESTROYED")
-            generalOperationsRepository.saveSession(generalOperationsRepository.currentSession)
+        // After a Stop the session is already saved with USER_STOP. Saving again would add a
+        // second row for the same sessionId, because session rows use generated keys.
+        if (!sessionSavedByUserStop) {
+            CoroutineScope(Dispatchers.IO).launch {
+                saveSessionSegmentsInBackground()
+                generalOperationsRepository.buildCurrentSession(framesPerSecondConst, "SERVICE_DESTROYED")
+                generalOperationsRepository.saveSession(generalOperationsRepository.currentSession)
+            }
         }
 
         stopCapturing()
@@ -1226,8 +1493,8 @@ class ScreenshotService : Service(), ScreenStateReceiver.ScreenStateCallback {
                 Timber.e(e, "Error writing $state marker row")
             }
         }
-        pendingMarkerWrites.add(job)
-        job.invokeOnCompletion { pendingMarkerWrites.remove(job) }
+        pendingRowWrites.add(job)
+        job.invokeOnCompletion { pendingRowWrites.remove(job) }
     }
 
     private fun handleVirtualDisplayStopped() {
@@ -1337,6 +1604,10 @@ class ScreenshotService : Service(), ScreenStateReceiver.ScreenStateCallback {
         newState: ProjectionInterruptionState,
         reason: String
     ) {
+        // Screen sharing is never used when screenshots are disabled, so there is no state to track
+        // and no NoScreenSharing rows or consent prompts to produce.
+        if (!ResearchConfig.SCREENSHOTS_ENABLED) return
+
         val transitionMessage = synchronized(projectionStateLock) {
             val oldState = currentProjectionState
             if (oldState == newState) return
@@ -1384,10 +1655,12 @@ class ScreenshotService : Service(), ScreenStateReceiver.ScreenStateCallback {
 
         finalizeInterruptionSession("SCREEN_OFF")
 
-        if (isMediaProjectionRequestPending(this)) {
+        if (ResearchConfig.SCREENSHOTS_ENABLED && isMediaProjectionRequestPending(this)) {
             showProjectionStoppedNotificationWhenAppropriate("screen_off_with_consent_pending")
         }
 
+        // Also runs when screenshots are off: it builds the app segments that make rows zip-eligible,
+        // and finds no images to OCR.
         if (manualOcr.value == false) {
             beginOcr()
         }
@@ -1403,7 +1676,7 @@ class ScreenshotService : Service(), ScreenStateReceiver.ScreenStateCallback {
         val firstUnlockSignal = isScreenLocked.compareAndSet(true, false)
         if (!firstUnlockSignal) {
             Timber.d("Duplicate screen-unlocked signal; rechecking projection recovery")
-            if (isMediaProjectionRequestPending(this)) {
+            if (ResearchConfig.SCREENSHOTS_ENABLED && isMediaProjectionRequestPending(this)) {
                 suppressMediaProjectionPromptUntilUnlock.set(false)
                 handleProjectionInterruption()
             }
@@ -1424,7 +1697,7 @@ class ScreenshotService : Service(), ScreenStateReceiver.ScreenStateCallback {
         generalOperationsRepository.currentSession = SessionTempEntity(sessionStart = sessionStartTime)
         interruptionSessionFinalized.set(false)
 
-        if (isMediaProjectionRequestPending(this)) {
+        if (ResearchConfig.SCREENSHOTS_ENABLED && isMediaProjectionRequestPending(this)) {
             transitionProjectionState(ProjectionInterruptionState.CONSENT_REQUIRED, "screen_unlocked")
             // Remind the participant; the consent dialog opens when they tap the notification
             // or open the app, and MainActivity's gate prevents a second dialog.
@@ -1499,7 +1772,32 @@ class ScreenshotService : Service(), ScreenStateReceiver.ScreenStateCallback {
         recognize.initTesseract(dataPath, language, TessBaseAPI.OEM_LSTM_ONLY)
     }
 
-    private fun beginOcr() {
+    /**
+     * Finishes OCR for everything captured so far, for a Stop that is about to end the service.
+     * Waits for a run already in progress (which gives up once the phone is unlocked), then runs
+     * once more without the lock and size gates. Does nothing when screenshots are disabled: those
+     * rows need no OCR and their segments are built by the Stop itself.
+     */
+    private suspend fun drainPendingOcr() {
+        if (!ResearchConfig.SCREENSHOTS_ENABLED) return
+        try {
+            // OCR reads the user record; without one a failed read deletes the screenshot.
+            if (!generalOperationsRepository.userExists()) return
+            synchronized(ocrLock) { ocrJob }?.join()
+            beginOcr(drain = true)
+            synchronized(ocrLock) { ocrJob }?.join()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Timber.e(e, "Error finishing OCR before stop")
+        }
+    }
+
+    /**
+     * @param drain run past the lock and size gates, as a manual request does, but only zip and
+     * upload when something was processed. Used when a Stop ends the service.
+     */
+    private fun beginOcr(drain: Boolean = false) {
         synchronized(ocrLock) {
             if (ocrJob?.isActive == true) {
                 Timber.tag(TAG).d("OCR is already running; ignoring duplicate request.")
@@ -1507,9 +1805,10 @@ class ScreenshotService : Service(), ScreenStateReceiver.ScreenStateCallback {
             }
             ocrJob = coroutineScope.launch(Dispatchers.IO) {
                 val manualRequest = manualOcr.value == true
+                val bypassGates = manualRequest || drain
                 var processedAny = false
                 try {
-                    synchronized(pendingMarkerWrites) { pendingMarkerWrites.toList() }.joinAll()
+                    synchronized(pendingRowWrites) { pendingRowWrites.toList() }.joinAll()
                     // The run works on the screenshots that exist now. Capture continues during a
                     // manual run, and without a bound the queue might never empty, so zip and
                     // upload would never start. Taken before segmenting so every row in the
@@ -1526,7 +1825,7 @@ class ScreenshotService : Service(), ScreenStateReceiver.ScreenStateCallback {
                     var screenshots = generalOperationsRepository.getScreenshotsToOcr(OCR_FETCH_BATCH_SIZE, worksetMaxId)
                     Timber.tag(TAG).d("Starting OCR: ${screenshots.size} images in the first batch.")
 
-                    if ((screenshots.size >= OCR_IMAGE_THRESHOLD && isOlderThanTwoHours(lastOcrTime)) || manualRequest) {
+                    if ((screenshots.size >= OCR_IMAGE_THRESHOLD && isOlderThanTwoHours(lastOcrTime)) || bypassGates) {
                         lastOcrTime = System.currentTimeMillis()
 
                         // A manual request already started a fresh log with its request entry.
@@ -1540,13 +1839,13 @@ class ScreenshotService : Service(), ScreenStateReceiver.ScreenStateCallback {
                         // only while the phone is locked; a manual request runs to the end.
                         var batchIndex = 0
                         while (screenshots.isNotEmpty() && isActive) {
-                            if (!manualRequest && !isScreenLocked.get()) {
+                            if (!bypassGates && !isScreenLocked.get()) {
                                 Timber.tag(TAG).d("Stopping automatic OCR because the screen was unlocked.")
                                 break
                             }
                             batchIndex++
                             WorkerProgressManager.updateProgress("Starting OCR batch $batchIndex")
-                            val batch = recognizeImages(screenshots, manualRequest)
+                            val batch = recognizeImages(screenshots, bypassGates)
                             if (batch.processed > 0) processedAny = true
                             if (batch.engineUnavailable || batch.processed == 0) break
                             screenshots = generalOperationsRepository.getScreenshotsToOcr(OCR_FETCH_BATCH_SIZE, worksetMaxId)
@@ -1576,6 +1875,12 @@ class ScreenshotService : Service(), ScreenStateReceiver.ScreenStateCallback {
     }
 
     private suspend fun enqueueZipAndUpload() {
+        // After a sign-out the user record is gone, and the zip step needs it. The rows stay for
+        // the same account to export after signing back in.
+        if (!generalOperationsRepository.userExists()) {
+            Timber.d("ScreenshotService: no user, not enqueueing zip and upload")
+            return
+        }
         WorkerProgressManager.updateProgress("OCR finished. Starting zip.")
         try {
             ZipFileWorker.enqueueThenUpload(this@ScreenshotService)

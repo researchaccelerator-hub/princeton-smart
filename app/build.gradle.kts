@@ -10,7 +10,6 @@ plugins {
     alias(libs.plugins.hilt.android)
     alias(libs.plugins.kotlin.android)
     alias(libs.plugins.ktlint)
-    id("kotlin-kapt")
 }
 
 // google-services.json is gitignored, like local.properties. Without it, the Google Services
@@ -199,6 +198,10 @@ android {
             "TimberTagLength",
             "TimberExceptionLogging"
         )
+        // kapt was removed in AC-1561: Hilt and Room use KSP, no Kotlin code declares binding
+        // adapters, and the DataBinding processor still runs through javac (the mapper and the
+        // three *BindingImpl classes are generated). DataBinding itself goes in AC-1565 (step 5.4).
+        disable += "DataBindingWithoutKapt"
         // Issues that existed when Lint was introduced (AC-1560). New issues are still reported.
         // Regenerate only after fixing baselined issues: delete the file and run ./gradlew lintDebug.
         baseline = file("lint-baseline.xml")
@@ -246,7 +249,6 @@ dependencies {
     implementation(libs.androidx.appcompat)
     implementation(libs.androidx.constraintlayout)
     implementation(libs.androidx.hilt.work)
-    implementation(libs.androidx.legacy.support.v4)
     implementation(libs.androidx.lifecycle.livedata.ktx)
     implementation(libs.androidx.lifecycle.service)
     implementation(libs.androidx.lifecycle.viewmodel.ktx)
@@ -257,23 +259,17 @@ dependencies {
     implementation(libs.androidx.room.common)
     implementation(libs.androidx.room.ktx)
     implementation(libs.androidx.security.crypto)
-    implementation(libs.androidx.test.core.ktx)
-    implementation(libs.androidx.test.ext.junit.ktx)
     implementation(libs.androidx.work.runtime.ktx)
-    implementation(libs.androidx.work.testing)
     implementation(libs.amplify.aws.api)
     implementation(libs.amplify.aws.auth.cognito)
     implementation(libs.amplify.aws.storage.s3)
     implementation(libs.amplify.core.kotlin)
-    implementation(libs.apache.commons.csv)
     implementation(libs.devrel.easy.permissions)
-    implementation(libs.devtools.ksp)
     implementation(libs.firebase.analytics)
     implementation(libs.firebase.crashlytics)
     implementation(libs.google.gson)
     implementation(libs.google.hilt)
     implementation(libs.google.material)
-    implementation(libs.google.play.services.auth)
     implementation(libs.jakewharton.timber)
     implementation(libs.jetbrains.kotlinx.coroutines.android)
     implementation(libs.squareup.okhttp3)
@@ -285,19 +281,24 @@ dependencies {
     ksp(libs.androidx.hilt.compiler)
     ksp(libs.androidx.room.compiler)
 
-    implementation("androidx.sqlite:sqlite-framework:2.4.0")
-    implementation("androidx.sqlite:sqlite-ktx:2.4.0")
+    implementation(libs.androidx.sqlite.framework)
+    implementation(libs.androidx.sqlite.ktx)
 
     testImplementation(libs.junit)
     testImplementation(libs.mockk)
     testImplementation(libs.robolectric)
     testImplementation(libs.jetbrains.kotlinx.coroutines.test)
     testImplementation(libs.turbine)
+    testImplementation(libs.androidx.test.core.ktx)
+    testImplementation(libs.androidx.work.testing)
     androidTestImplementation(libs.androidx.espresso.core)
     androidTestImplementation(libs.androidx.junit)
     androidTestImplementation(libs.google.truth)
     androidTestImplementation(libs.jetbrains.kotlinx.coroutines.test)
     androidTestImplementation(libs.turbine)
+    androidTestImplementation(libs.androidx.test.core.ktx)
+    androidTestImplementation(libs.androidx.test.ext.junit.ktx)
+    androidTestImplementation(libs.androidx.work.testing)
     androidTestImplementation(libs.mockk.android)
     implementation(libs.datastore.preferences)
 }

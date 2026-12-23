@@ -1,0 +1,13 @@
+# Formatting rules for ktlint and the IDE (AC-1560).
+root = true
+
+[*]
+charset = utf-8
+end_of_line = lf
+insert_final_newline = true
+
+[*.{kt,kts}]
+indent_size = 4
+indent_style = space
+max_line_length = 120
+ktlint_code_style = android_studio

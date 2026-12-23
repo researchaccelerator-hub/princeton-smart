@@ -88,7 +88,7 @@ By contributing to this project, you agree to adhere to our [Code of Conduct](CO
 
 ### **4. Testing**
 - Write unit tests, integration tests, or stress tests.
-- Use the existing test framework and add tests to the appropriate directory.
+- Use the existing test framework and add tests to the appropriate directory: JUnit 4, MockK for mocks, `kotlinx-coroutines-test` for coroutines, Turbine for `Flow` and `StateFlow`, and Robolectric where a test needs Android classes. Unit tests go in `app/src/test`, instrumented tests in `app/src/androidTest`. Do not add Mockito or JUnit 5 (Jupiter).
 
 ### **5. Documentation**
 - Update or add documentation to the `docs/` folder or directly in the `README.md`.

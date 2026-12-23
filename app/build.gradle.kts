@@ -186,6 +186,19 @@ android {
         )
         // A language folder must cover every translatable string (see README, Changing Languages).
         error += "MissingTranslation"
+        // Timber's bundled lint check calls an API that AGP 8.x forbids during module analysis, so it
+        // crashes with LintError and may report false results. Lint's own advice is to disable its
+        // issues until Timber ships a fix. Re-enable these when upgrading Timber.
+        disable += listOf(
+            "LogNotTimber",
+            "StringFormatInTimber",
+            "ThrowableNotAtBeginning",
+            "BinaryOperationInTimber",
+            "TimberArgCount",
+            "TimberArgTypes",
+            "TimberTagLength",
+            "TimberExceptionLogging"
+        )
         // Issues that existed when Lint was introduced (AC-1560). New issues are still reported.
         // Regenerate only after fixing baselined issues: delete the file and run ./gradlew lintDebug.
         baseline = file("lint-baseline.xml")
@@ -295,7 +308,7 @@ dependencies {
 ktlint {
     version.set(libs.versions.ktlint.get())
     android.set(true)
-    baseline.set(file("${rootDir}/config/ktlint/baseline.xml"))
+    baseline.set(file("$rootDir/config/ktlint/baseline.xml"))
     filter {
         exclude { it.file.path.contains("${File.separator}build${File.separator}") }
     }

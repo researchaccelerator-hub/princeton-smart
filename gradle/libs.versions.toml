@@ -9,10 +9,10 @@ androidxSecurityCrypto = "1.0.0"
 androidxTestCoreKtx = "1.6.1"
 androidxTestExtJunitKtx = "1.2.1"
 androidxWork = "2.11.1"
+androidxSqlite = "2.4.0"
 appcompat = "1.7.0"
 # Amplify: v2.x is a major migration. Skip for now.
 awsStorageS3 = "1.36.1"
-commonsCsv = "1.14.1"
 constraintlayout = "2.2.0"
 datastore = "1.2.0"
 # KSP versioning decoupled from Kotlin as of 2.3.x; no longer uses "kotlinVer-kspVer" format
@@ -21,7 +21,6 @@ easyPermissions = "3.0.0"
 espressoCore = "3.6.1"
 firebaseBom = "34.9.0"
 firebaseCrashlytics = "3.0.6"
-googlePlayServicesAuth = "21.5.1"
 googleServices = "4.4.4"
 gson = "2.11.0"
 hilt = "2.58"
@@ -33,7 +32,6 @@ ktlint = "1.8.0"
 ktlintGradle = "15.0.1"
 kotlinxCoroutinesAndroid = "1.10.2"
 kotlinxCoroutinesTest = "1.10.2"
-legacySupportV4 = "1.0.0"
 lifecycle = "2.10.0"
 lottie = "6.7.1"
 material = "1.12.0"
@@ -66,7 +64,6 @@ androidx-espresso-core = { group = "androidx.test.espresso", name = "espresso-co
 androidx-hilt-compiler = { group = "androidx.hilt", name = "hilt-compiler", version.ref = "androidxHilt" }
 androidx-hilt-work = { group = "androidx.hilt", name = "hilt-work", version.ref = "androidxHilt" }
 androidx-junit = { group = "androidx.test.ext", name = "junit", version.ref = "junitVersion" }
-androidx-legacy-support-v4 = { group = "androidx.legacy", name = "legacy-support-v4", version.ref = "legacySupportV4" }
 androidx-lifecycle-livedata-ktx = { group = "androidx.lifecycle", name = "lifecycle-livedata-ktx", version.ref = "lifecycle" }
 androidx-lifecycle-service = { group = "androidx.lifecycle", name = "lifecycle-service", version.ref = "lifecycle" }
 androidx-lifecycle-viewmodel-ktx = { group = "androidx.lifecycle", name = "lifecycle-viewmodel-ktx", version.ref = "lifecycle" }
@@ -82,9 +79,9 @@ androidx-test-core-ktx = { group = "androidx.test", name = "core-ktx", version.r
 androidx-test-ext-junit-ktx = { group = "androidx.test.ext", name = "junit-ktx", version.ref = "androidxTestExtJunitKtx" }
 androidx-work-runtime-ktx = { group = "androidx.work", name = "work-runtime-ktx", version.ref = "androidxWork" }
 androidx-work-testing = { group = "androidx.work", name = "work-testing", version.ref = "androidxWork" }
-apache-commons-csv = { group = "org.apache.commons", name = "commons-csv", version.ref = "commonsCsv" }
+androidx-sqlite-framework = { group = "androidx.sqlite", name = "sqlite-framework", version.ref = "androidxSqlite" }
+androidx-sqlite-ktx = { group = "androidx.sqlite", name = "sqlite-ktx", version.ref = "androidxSqlite" }
 devrel-easy-permissions = { group = "pub.devrel", name = "easypermissions", version.ref = "easyPermissions" }
-devtools-ksp = { group = "com.google.devtools.ksp", name = "symbol-processing-api", version.ref = "devtoolsKsp" }
 firebase-analytics = { group = "com.google.firebase", name = "firebase-analytics" }
 firebase-bom = { group = "com.google.firebase", name = "firebase-bom", version.ref = "firebaseBom" }
 firebase-crashlytics = { group = "com.google.firebase", name = "firebase-crashlytics" }
@@ -92,7 +89,6 @@ google-gson = { group = "com.google.code.gson", name = "gson", version.ref = "gs
 google-hilt = { group = "com.google.dagger", name = "hilt-android", version.ref = "hilt" }
 google-hilt-compiler = { group = "com.google.dagger", name = "hilt-compiler", version.ref = "hilt" }
 google-material = { group = "com.google.android.material", name = "material", version.ref = "material" }
-google-play-services-auth = { group = "com.google.android.gms", name = "play-services-auth", version.ref = "googlePlayServicesAuth" }
 google-truth = { group = "com.google.truth", name = "truth", version.ref = "truth" }
 jakewharton-timber = { group = "com.jakewharton.timber", name = "timber", version.ref = "timber" }
 junit = { group = "junit", name = "junit", version.ref = "junit" }

@@ -8,7 +8,7 @@
         errorLine2="                  ~~~~~~~~~~~~~~">
         <location
             file="build.gradle.kts"
-            line="177"
+            line="176"
             column="19"/>
     </issue>
 
@@ -118,7 +118,7 @@
         errorLine2="        ~~~~~~~~~~~~~~">
         <location
             file="build.gradle.kts"
-            line="57"
+            line="56"
             column="9"/>
     </issue>
 
@@ -217,30 +217,8 @@
         errorLine2="    ~~~~~~~~~~~~~~~">
         <location
             file="build.gradle.kts"
-            line="51"
+            line="50"
             column="5"/>
-    </issue>
-
-    <issue
-        id="GradleDependency"
-        message="A newer version of androidx.sqlite:sqlite-framework than 2.4.0 is available: 2.7.1"
-        errorLine1="    implementation(&quot;androidx.sqlite:sqlite-framework:2.4.0&quot;)"
-        errorLine2="                   ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="build.gradle.kts"
-            line="288"
-            column="20"/>
-    </issue>
-
-    <issue
-        id="GradleDependency"
-        message="A newer version of androidx.sqlite:sqlite-ktx than 2.4.0 is available: 2.7.1"
-        errorLine1="    implementation(&quot;androidx.sqlite:sqlite-ktx:2.4.0&quot;)"
-        errorLine2="                   ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="build.gradle.kts"
-            line="289"
-            column="20"/>
     </issue>
 
     <issue
@@ -311,12 +289,34 @@
 
     <issue
         id="GradleDependency"
+        message="A newer version of androidx.sqlite:sqlite-framework than 2.4.0 is available: 2.7.1"
+        errorLine1="androidxSqlite = &quot;2.4.0&quot;"
+        errorLine2="                 ~~~~~~~">
+        <location
+            file="../gradle/libs.versions.toml"
+            line="12"
+            column="18"/>
+    </issue>
+
+    <issue
+        id="GradleDependency"
+        message="A newer version of androidx.sqlite:sqlite-ktx than 2.4.0 is available: 2.7.1"
+        errorLine1="androidxSqlite = &quot;2.4.0&quot;"
+        errorLine2="                 ~~~~~~~">
+        <location
+            file="../gradle/libs.versions.toml"
+            line="12"
+            column="18"/>
+    </issue>
+
+    <issue
+        id="GradleDependency"
         message="A newer version of androidx.appcompat:appcompat than 1.7.0 is available: 1.8.0"
         errorLine1="appcompat = &quot;1.7.0&quot;"
         errorLine2="            ~~~~~~~">
         <location
             file="../gradle/libs.versions.toml"
-            line="12"
+            line="13"
             column="13"/>
     </issue>
 
@@ -345,17 +345,6 @@
     <issue
         id="GradleDependency"
         message="A newer version of com.google.devtools.ksp than 2.3.6 is available: 2.3.15"
-        errorLine1="devtoolsKsp = &quot;2.3.6&quot;"
-        errorLine2="              ~~~~~~~">
-        <location
-            file="../gradle/libs.versions.toml"
-            line="19"
-            column="15"/>
-    </issue>
-
-    <issue
-        id="GradleDependency"
-        message="A newer version of com.google.devtools.ksp:symbol-processing-api than 2.3.6 is available: 2.3.15"
         errorLine1="devtoolsKsp = &quot;2.3.6&quot;"
         errorLine2="              ~~~~~~~">
         <location
@@ -399,23 +388,12 @@
 
     <issue
         id="GradleDependency"
-        message="A newer version of com.google.android.gms:play-services-auth than 21.5.1 is available: 22.0.0"
-        errorLine1="googlePlayServicesAuth = &quot;21.5.1&quot;"
-        errorLine2="                         ~~~~~~~~">
-        <location
-            file="../gradle/libs.versions.toml"
-            line="24"
-            column="26"/>
-    </issue>
-
-    <issue
-        id="GradleDependency"
         message="A newer version of com.google.gms.google-services than 4.4.4 is available: 4.6.0"
         errorLine1="googleServices = &quot;4.4.4&quot;"
         errorLine2="                 ~~~~~~~">
         <location
             file="../gradle/libs.versions.toml"
-            line="25"
+            line="24"
             column="18"/>
     </issue>
 
@@ -426,7 +404,7 @@
         errorLine2="               ~~~~~~~">
         <location
             file="../gradle/libs.versions.toml"
-            line="28"
+            line="27"
             column="16"/>
     </issue>
 
@@ -437,7 +415,7 @@
         errorLine2="               ~~~~~~~">
         <location
             file="../gradle/libs.versions.toml"
-            line="28"
+            line="27"
             column="16"/>
     </issue>
 
@@ -448,7 +426,7 @@
         errorLine2="               ~~~~~~~">
         <location
             file="../gradle/libs.versions.toml"
-            line="31"
+            line="29"
             column="16"/>
     </issue>
 
@@ -459,7 +437,7 @@
         errorLine2="            ~~~~~~~~">
         <location
             file="../gradle/libs.versions.toml"
-            line="38"
+            line="35"
             column="13"/>
     </issue>
 
@@ -470,7 +448,7 @@
         errorLine2="            ~~~~~~~~">
         <location
             file="../gradle/libs.versions.toml"
-            line="38"
+            line="35"
             column="13"/>
     </issue>
 
@@ -481,7 +459,7 @@
         errorLine2="            ~~~~~~~~">
         <location
             file="../gradle/libs.versions.toml"
-            line="38"
+            line="35"
             column="13"/>
     </issue>
 
@@ -492,7 +470,7 @@
         errorLine2="           ~~~~~~~~">
         <location
             file="../gradle/libs.versions.toml"
-            line="40"
+            line="37"
             column="12"/>
     </issue>
 
@@ -503,7 +481,7 @@
         errorLine2="                        ~~~~~~~">
         <location
             file="../gradle/libs.versions.toml"
-            line="44"
+            line="40"
             column="25"/>
     </issue>
 
@@ -514,7 +492,7 @@
         errorLine2="                  ~~~~~~~">
         <location
             file="../gradle/libs.versions.toml"
-            line="45"
+            line="41"
             column="19"/>
     </issue>
 
@@ -525,7 +503,7 @@
         errorLine2="       ~~~~~~~">
         <location
             file="../gradle/libs.versions.toml"
-            line="51"
+            line="47"
             column="8"/>
     </issue>
 
@@ -536,7 +514,7 @@
         errorLine2="       ~~~~~~~">
         <location
             file="../gradle/libs.versions.toml"
-            line="51"
+            line="47"
             column="8"/>
     </issue>
 
@@ -547,7 +525,7 @@
         errorLine2="       ~~~~~~~">
         <location
             file="../gradle/libs.versions.toml"
-            line="51"
+            line="47"
             column="8"/>
     </issue>
 
@@ -591,7 +569,7 @@
         errorLine2="               ~~~~~~~~">
         <location
             file="../gradle/libs.versions.toml"
-            line="14"
+            line="15"
             column="16"/>
     </issue>
 
@@ -602,7 +580,7 @@
         errorLine2="       ~~~~~~~~">
         <location
             file="../gradle/libs.versions.toml"
-            line="26"
+            line="25"
             column="8"/>
     </issue>
 
@@ -613,7 +591,7 @@
         errorLine2="       ~~~~~~">
         <location
             file="../gradle/libs.versions.toml"
-            line="27"
+            line="26"
             column="8"/>
     </issue>
 
@@ -624,7 +602,7 @@
         errorLine2="       ~~~~~~">
         <location
             file="../gradle/libs.versions.toml"
-            line="27"
+            line="26"
             column="8"/>
     </issue>
 
@@ -635,19 +613,8 @@
         errorLine2="       ~~~~~~">
         <location
             file="../gradle/libs.versions.toml"
-            line="27"
+            line="26"
             column="8"/>
-    </issue>
-
-    <issue
-        id="NewerVersionAvailable"
-        message="A newer version of org.junit.jupiter:junit-jupiter-engine than 5.14.3 is available: 6.1.3"
-        errorLine1="junitJupiter = &quot;5.14.3&quot;"
-        errorLine2="               ~~~~~~~~">
-        <location
-            file="../gradle/libs.versions.toml"
-            line="30"
-            column="16"/>
     </issue>
 
     <issue
@@ -657,7 +624,7 @@
         errorLine2="         ~~~~~~~~">
         <location
             file="../gradle/libs.versions.toml"
-            line="32"
+            line="30"
             column="10"/>
     </issue>
 
@@ -668,7 +635,7 @@
         errorLine2="                           ~~~~~~~~">
         <location
             file="../gradle/libs.versions.toml"
-            line="35"
+            line="33"
             column="28"/>
     </issue>
 
@@ -679,19 +646,8 @@
         errorLine2="                        ~~~~~~~~">
         <location
             file="../gradle/libs.versions.toml"
-            line="36"
+            line="34"
             column="25"/>
-    </issue>
-
-    <issue
-        id="NewerVersionAvailable"
-        message="A newer version of org.mockito:mockito-core than 5.21.0 is available: 5.25.0"
-        errorLine1="mockitoCore = &quot;5.21.0&quot;"
-        errorLine2="              ~~~~~~~~">
-        <location
-            file="../gradle/libs.versions.toml"
-            line="41"
-            column="15"/>
     </issue>
 
     <issue
@@ -701,7 +657,7 @@
         errorLine2="        ~~~~~~~~">
         <location
             file="../gradle/libs.versions.toml"
-            line="42"
+            line="38"
             column="9"/>
     </issue>
 
@@ -712,7 +668,7 @@
         errorLine2="               ~~~~~~~~">
         <location
             file="../gradle/libs.versions.toml"
-            line="43"
+            line="39"
             column="16"/>
     </issue>
 
@@ -723,7 +679,7 @@
         errorLine2="            ~~~~~~~">
         <location
             file="../gradle/libs.versions.toml"
-            line="47"
+            line="43"
             column="13"/>
     </issue>
 
@@ -734,7 +690,7 @@
         errorLine2="              ~~~~~~~~">
         <location
             file="../gradle/libs.versions.toml"
-            line="50"
+            line="46"
             column="15"/>
     </issue>
 
@@ -745,7 +701,7 @@
         errorLine2="         ~~~~~~~">
         <location
             file="../gradle/libs.versions.toml"
-            line="53"
+            line="49"
             column="10"/>
     </issue>
 
@@ -2393,28 +2349,6 @@
             file="src/main/java/com/screenlake/ui/fragments/onboarding/UsageAccessSelectFragment.kt"
             line="80"
             column="28"/>
-    </issue>
-
-    <issue
-        id="UseTomlInstead"
-        message="Use version catalog instead"
-        errorLine1="    implementation(&quot;androidx.sqlite:sqlite-framework:2.4.0&quot;)"
-        errorLine2="                   ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="build.gradle.kts"
-            line="288"
-            column="20"/>
-    </issue>
-
-    <issue
-        id="UseTomlInstead"
-        message="Use version catalog instead"
-        errorLine1="    implementation(&quot;androidx.sqlite:sqlite-ktx:2.4.0&quot;)"
-        errorLine2="                   ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="build.gradle.kts"
-            line="289"
-            column="20"/>
     </issue>
 
     <issue

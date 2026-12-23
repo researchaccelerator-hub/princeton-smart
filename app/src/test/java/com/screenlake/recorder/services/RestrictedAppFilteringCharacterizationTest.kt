@@ -255,7 +255,9 @@ class RestrictedAppFilteringCharacterizationTest {
                 true,
                 eventTime
             )
-            dao.insertScreenshot(restricted)
+            // A real image path, so only the isAppRestricted filter can keep the row out of the OCR
+            // queue (the query also skips empty paths; the image-less capture is covered above).
+            dao.insertScreenshot(restricted.copy(filePath = "/files/a/restricted.png"))
 
             // Never enters the OCR queue.
             assertEquals(0, dao.getAllScreenshotsSortedByDateWhereOcrIsNotComplete(limit = 10, offset = 0).size)

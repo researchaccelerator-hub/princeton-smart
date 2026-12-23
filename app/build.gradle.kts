@@ -9,6 +9,7 @@ plugins {
     alias(libs.plugins.google.services)
     alias(libs.plugins.hilt.android)
     alias(libs.plugins.kotlin.android)
+    alias(libs.plugins.ktlint)
     id("kotlin-kapt")
 }
 
@@ -185,6 +186,9 @@ android {
         )
         // A language folder must cover every translatable string (see README, Changing Languages).
         error += "MissingTranslation"
+        // Issues that existed when Lint was introduced (AC-1560). New issues are still reported.
+        // Regenerate only after fixing baselined issues: delete the file and run ./gradlew lintDebug.
+        baseline = file("lint-baseline.xml")
     }
 
     compileOptions {
@@ -284,4 +288,15 @@ dependencies {
     androidTestImplementation(libs.mockito.core)
     androidTestImplementation(libs.mockk.android)
     implementation(libs.datastore.preferences)
+}
+
+// Kotlin formatting (AC-1560). Existing violations are in config/ktlint/baseline.xml, so only new
+// code is checked. Run ./gradlew ktlintCheck, or ./gradlew ktlintFormat to fix new code.
+ktlint {
+    version.set(libs.versions.ktlint.get())
+    android.set(true)
+    baseline.set(file("${rootDir}/config/ktlint/baseline.xml"))
+    filter {
+        exclude { it.file.path.contains("${File.separator}build${File.separator}") }
+    }
 }

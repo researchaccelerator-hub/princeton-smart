@@ -67,7 +67,8 @@ By contributing to this project, you agree to adhere to our [Code of Conduct](CO
    ```
 
 5. **Code Standards:**
-   - Follow the coding style outlined in the `CONTRIBUTING.md` or `STYLE_GUIDE.md`.
+   - Kotlin formatting follows ktlint with the Android Studio style, configured in `.editorconfig`. Run `./gradlew ktlintCheck` before opening a PR, and `./gradlew ktlintFormat` to fix what it reports.
+   - Run Android Lint with `./gradlew lintDebug`. Issues that existed when these checks were added are recorded in `app/lint-baseline.xml` and `config/ktlint/baseline.xml`, so only new issues are reported. Do not add to the baselines; fix new issues instead.
    - Use descriptive commit messages and reference related issues (e.g., `Fixes #123`).
 
 ---

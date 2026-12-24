@@ -44,7 +44,10 @@ class UploadWorkerOutcomeCharacterizationTest {
     private val context: Context = ApplicationProvider.getApplicationContext()
     private val repository: GeneralOperationsRepository = mockk(relaxed = true)
     private val handler: UploadHandler = mockk()
-    private val threshold = ConstantSettings.CREDENTIAL_FAILURE_NOTIFICATION_THRESHOLD
+
+    // Written out, not read from ConstantSettings, so a change to the sign-out threshold
+    // fails these tests.
+    private val threshold = 6
 
     private var savedIsRunning = false
     private val created = mutableListOf<File>()

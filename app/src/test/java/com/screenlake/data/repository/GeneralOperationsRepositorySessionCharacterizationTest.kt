@@ -16,6 +16,8 @@ import io.mockk.mockk
 import io.mockk.mockkObject
 import io.mockk.unmockkObject
 import java.time.Instant
+import java.time.ZoneId
+import java.time.temporal.ChronoUnit
 import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
@@ -263,11 +265,19 @@ class GeneralOperationsRepositorySessionCharacterizationTest {
     }
 
     @Test
-    fun `the session count counts sessions that started today plus the one being saved`() = runBlocking {
-        val midnight = t0 - (t0 % 86_400_000L)
-        startSession(midnight - 3_600_000L) // yesterday 23:00
+    fun `the session count counts sessions that started since local midnight plus the one being saved`() = runBlocking {
+        // A non-UTC zone, so local midnight and UTC midnight differ. t0 is 14:13 PST on
+        // 2023-11-14; local midnight is 08:00 UTC. The "yesterday 23:00" session (07:00 UTC)
+        // falls after UTC midnight but before local midnight, so counting by UTC day would
+        // give [1, 2, 3] here instead of [1, 1, 2].
+        val zone = ZoneId.of("America/Los_Angeles")
+        TimeZone.setDefault(TimeZone.getTimeZone(zone))
+        val midnight = Instant.ofEpochMilli(t0).atZone(zone).truncatedTo(ChronoUnit.DAYS).toInstant().toEpochMilli()
+        assertEquals(Instant.parse("2023-11-14T08:00:00Z").toEpochMilli(), midnight)
+
+        startSession(midnight - 3_600_000L) // yesterday 23:00 local
         endAndSave(midnight - 3_000_000L)
-        startSession(midnight + 3_600_000L) // today 01:00
+        startSession(midnight + 3_600_000L) // today 01:00 local
         endAndSave(midnight + 3_700_000L)
         startSession(t0)
         endAndSave(t0 + 1_000)

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Bottom navigation icon and label color: brand blue when selected, gray otherwise.
+     Same colors the Material Components bottom navigation used before Material 3. -->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:color="?attr/colorPrimary" android:state_checked="true" />
+    <item android:alpha="0.60" android:color="?attr/colorOnSurface" />
+</selector>

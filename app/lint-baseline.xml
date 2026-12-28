@@ -360,7 +360,7 @@
         errorLine2="               ~~~~~~~">
         <location
             file="../gradle/libs.versions.toml"
-            line="21"
+            line="20"
             column="16"/>
     </issue>
 
@@ -371,7 +371,7 @@
         errorLine2="              ~~~~~~~~">
         <location
             file="../gradle/libs.versions.toml"
-            line="22"
+            line="21"
             column="15"/>
     </issue>
 
@@ -382,7 +382,7 @@
         errorLine2="                      ~~~~~~~">
         <location
             file="../gradle/libs.versions.toml"
-            line="23"
+            line="22"
             column="23"/>
     </issue>
 
@@ -393,7 +393,7 @@
         errorLine2="                 ~~~~~~~">
         <location
             file="../gradle/libs.versions.toml"
-            line="24"
+            line="23"
             column="18"/>
     </issue>
 
@@ -404,7 +404,7 @@
         errorLine2="               ~~~~~~~">
         <location
             file="../gradle/libs.versions.toml"
-            line="27"
+            line="26"
             column="16"/>
     </issue>
 
@@ -415,7 +415,7 @@
         errorLine2="               ~~~~~~~">
         <location
             file="../gradle/libs.versions.toml"
-            line="27"
+            line="26"
             column="16"/>
     </issue>
 
@@ -426,7 +426,7 @@
         errorLine2="               ~~~~~~~">
         <location
             file="../gradle/libs.versions.toml"
-            line="29"
+            line="28"
             column="16"/>
     </issue>
 
@@ -437,7 +437,7 @@
         errorLine2="            ~~~~~~~~">
         <location
             file="../gradle/libs.versions.toml"
-            line="35"
+            line="34"
             column="13"/>
     </issue>
 
@@ -448,7 +448,7 @@
         errorLine2="            ~~~~~~~~">
         <location
             file="../gradle/libs.versions.toml"
-            line="35"
+            line="34"
             column="13"/>
     </issue>
 
@@ -459,7 +459,7 @@
         errorLine2="            ~~~~~~~~">
         <location
             file="../gradle/libs.versions.toml"
-            line="35"
+            line="34"
             column="13"/>
     </issue>
 
@@ -470,7 +470,7 @@
         errorLine2="           ~~~~~~~~">
         <location
             file="../gradle/libs.versions.toml"
-            line="37"
+            line="36"
             column="12"/>
     </issue>
 
@@ -481,7 +481,7 @@
         errorLine2="                        ~~~~~~~">
         <location
             file="../gradle/libs.versions.toml"
-            line="40"
+            line="39"
             column="25"/>
     </issue>
 
@@ -492,7 +492,7 @@
         errorLine2="                  ~~~~~~~">
         <location
             file="../gradle/libs.versions.toml"
-            line="41"
+            line="40"
             column="19"/>
     </issue>
 
@@ -503,7 +503,7 @@
         errorLine2="       ~~~~~~~">
         <location
             file="../gradle/libs.versions.toml"
-            line="47"
+            line="46"
             column="8"/>
     </issue>
 
@@ -514,7 +514,7 @@
         errorLine2="       ~~~~~~~">
         <location
             file="../gradle/libs.versions.toml"
-            line="47"
+            line="46"
             column="8"/>
     </issue>
 
@@ -525,7 +525,7 @@
         errorLine2="       ~~~~~~~">
         <location
             file="../gradle/libs.versions.toml"
-            line="47"
+            line="46"
             column="8"/>
     </issue>
 
@@ -580,7 +580,7 @@
         errorLine2="       ~~~~~~~~">
         <location
             file="../gradle/libs.versions.toml"
-            line="25"
+            line="24"
             column="8"/>
     </issue>
 
@@ -591,7 +591,7 @@
         errorLine2="       ~~~~~~">
         <location
             file="../gradle/libs.versions.toml"
-            line="26"
+            line="25"
             column="8"/>
     </issue>
 
@@ -602,7 +602,7 @@
         errorLine2="       ~~~~~~">
         <location
             file="../gradle/libs.versions.toml"
-            line="26"
+            line="25"
             column="8"/>
     </issue>
 
@@ -613,7 +613,7 @@
         errorLine2="       ~~~~~~">
         <location
             file="../gradle/libs.versions.toml"
-            line="26"
+            line="25"
             column="8"/>
     </issue>
 
@@ -624,7 +624,7 @@
         errorLine2="         ~~~~~~~~">
         <location
             file="../gradle/libs.versions.toml"
-            line="30"
+            line="29"
             column="10"/>
     </issue>
 
@@ -635,7 +635,7 @@
         errorLine2="                           ~~~~~~~~">
         <location
             file="../gradle/libs.versions.toml"
-            line="33"
+            line="32"
             column="28"/>
     </issue>
 
@@ -646,7 +646,7 @@
         errorLine2="                        ~~~~~~~~">
         <location
             file="../gradle/libs.versions.toml"
-            line="34"
+            line="33"
             column="25"/>
     </issue>
 
@@ -657,7 +657,7 @@
         errorLine2="        ~~~~~~~~">
         <location
             file="../gradle/libs.versions.toml"
-            line="38"
+            line="37"
             column="9"/>
     </issue>
 
@@ -668,7 +668,7 @@
         errorLine2="               ~~~~~~~~">
         <location
             file="../gradle/libs.versions.toml"
-            line="39"
+            line="38"
             column="16"/>
     </issue>
 
@@ -679,7 +679,7 @@
         errorLine2="            ~~~~~~~">
         <location
             file="../gradle/libs.versions.toml"
-            line="43"
+            line="42"
             column="13"/>
     </issue>
 
@@ -690,7 +690,7 @@
         errorLine2="              ~~~~~~~~">
         <location
             file="../gradle/libs.versions.toml"
-            line="46"
+            line="45"
             column="15"/>
     </issue>
 
@@ -701,7 +701,7 @@
         errorLine2="         ~~~~~~~">
         <location
             file="../gradle/libs.versions.toml"
-            line="49"
+            line="48"
             column="10"/>
     </issue>
 
@@ -734,7 +734,7 @@
         errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="509"
+            line="507"
             column="5"/>
     </issue>
 
@@ -800,7 +800,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/java/com/screenlake/ui/fragments/ScreenRecordFragment.kt"
-            line="305"
+            line="302"
             column="13"/>
     </issue>
 
@@ -836,7 +836,7 @@
         errorLine2="                                            ~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values-night/themes.xml"
-            line="18"
+            line="15"
             column="45"/>
     </issue>
 
@@ -847,7 +847,7 @@
         errorLine2="                                                             ~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values-night/themes.xml"
-            line="19"
+            line="16"
             column="62"/>
     </issue>
 
@@ -858,7 +858,7 @@
         errorLine2="                                            ~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/themes.xml"
-            line="21"
+            line="47"
             column="45"/>
     </issue>
 
@@ -869,15 +869,8 @@
         errorLine2="                                                             ~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/themes.xml"
-            line="22"
+            line="48"
             column="62"/>
-    </issue>
-
-    <issue
-        id="ObsoleteSdkInt"
-        message="This folder configuration (`v23`) is unnecessary; `minSdkVersion` is 28. Merge all the resources in this folder into `values`.">
-        <location
-            file="src/main/res/values-v23"/>
     </issue>
 
     <issue
@@ -1738,7 +1731,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="329"
+            line="327"
             column="13"/>
     </issue>
 
@@ -1751,28 +1744,6 @@
             file="src/main/res/layout/test.xml"
             line="2"
             column="1"/>
-    </issue>
-
-    <issue
-        id="UnusedResources"
-        message="The resource `R.style.Base_Theme_TestApp` appears to be unused"
-        errorLine1="    &lt;style name=&quot;Base.Theme.TestApp&quot; parent=&quot;Theme.Material3.DayNight.NoActionBar&quot;>"
-        errorLine2="           ~~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/res/values/themes.xml"
-            line="3"
-            column="12"/>
-    </issue>
-
-    <issue
-        id="UnusedResources"
-        message="The resource `R.style.Theme_TestApp` appears to be unused"
-        errorLine1="    &lt;style name=&quot;Theme.TestApp&quot; parent=&quot;Base.Theme.TestApp&quot; />"
-        errorLine2="           ~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/res/values/themes.xml"
-            line="8"
-            column="12"/>
     </issue>
 
     <issue
@@ -1881,7 +1852,7 @@
         errorLine2="                              ~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="324"
+            line="322"
             column="31"/>
     </issue>
 
@@ -1892,7 +1863,7 @@
         errorLine2="                                             ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="391"
+            line="389"
             column="46"/>
     </issue>
 
@@ -1903,7 +1874,7 @@
         errorLine2="                                            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="397"
+            line="395"
             column="45"/>
     </issue>
 
@@ -1914,7 +1885,7 @@
         errorLine2="                                    ~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="400"
+            line="398"
             column="37"/>
     </issue>
 

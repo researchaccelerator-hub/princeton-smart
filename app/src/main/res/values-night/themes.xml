@@ -1,20 +1,17 @@
 <resources xmlns:tools="http://schemas.android.com/tools">
-    <!-- Base application theme. -->
-    <style name="Base.Theme.TestApp" parent="Theme.Material3.DayNight.NoActionBar">
-        <!-- Customize your dark theme here. -->
-        <!-- <item name="colorPrimary">@color/my_dark_primary</item> -->
-    </style>
-
-    <!-- Dark mode overrides for Theme.Screenlake.
-         The DayNight parent handles surface/background colors automatically.
-         We override only the attributes where we set explicit light-mode values. -->
-    <style name="Theme.Screenlake" parent="Theme.MaterialComponents.DayNight.NoActionBar">
+    <!-- Dark mode overrides for Theme.Screenlake. Not reachable today: MainActivity and
+         SplashActivity force light mode. Kept on Material 3 so dark mode can be turned back
+         on. Surfaces use Material 3's dark defaults. -->
+    <style name="Theme.Screenlake" parent="Theme.Material3.DayNight.NoActionBar">
         <item name="colorPrimary">@color/screenlake_main</item>
-        <item name="colorPrimaryVariant">@color/screenlake_main</item>
         <item name="colorOnPrimary">@color/white</item>
         <item name="colorSecondary">@color/teal_200</item>
-        <item name="colorSecondaryVariant">@color/teal_200</item>
         <item name="colorOnSecondary">@color/black</item>
+        <item name="colorControlActivated">@color/teal_200</item>
+        <item name="elevationOverlayEnabled">false</item>
+        <item name="bottomNavigationStyle">@style/Widget.Screenlake.BottomNavigationView</item>
+        <item name="switchStyle">@style/Widget.Screenlake.Switch</item>
+        <item name="checkboxStyle">@style/Widget.Screenlake.CheckBox</item>
         <item name="android:statusBarColor" tools:targetApi="l">@android:color/transparent</item>
         <item name="android:windowLayoutInDisplayCutoutMode" tools:targetApi="o_mr1">shortEdges</item>
     </style>

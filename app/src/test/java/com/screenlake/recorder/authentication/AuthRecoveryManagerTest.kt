@@ -3,12 +3,11 @@ package com.screenlake.recorder.authentication
 import android.content.Context
 import com.screenlake.data.model.EmailPasswordData
 import io.mockk.coEvery
+import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AuthRecoveryManagerTest {
@@ -20,45 +19,39 @@ class AuthRecoveryManagerTest {
     private val manager = AuthRecoveryManager(encryptedCredentialsStore, cognitoSessionAuthenticator)
 
     @Test
-    fun `returns false and skips sign-in when stored credentials are blank`() = runTest {
+    fun `blank stored credentials are rejected without trying to sign in`() = runTest {
         every { encryptedCredentialsStore.getStoredCredentials(any()) } returns EmailPasswordData("", "")
 
-        val result = manager.attemptSilentReauth(context)
-
-        assertFalse(result)
+        assertEquals(SignInOutcome.REJECTED, manager.attemptSilentReauth(context))
+        coVerify(exactly = 0) { cognitoSessionAuthenticator.signInAwsMobileClient(any(), any()) }
+        coVerify(exactly = 0) { cognitoSessionAuthenticator.signInAmplify(any(), any()) }
     }
 
     @Test
-    fun `returns true when both AWSMobileClient and Amplify sign-in succeed`() = runTest {
+    fun `signed in when both AWSMobileClient and Amplify sign-in succeed`() = runTest {
         every { encryptedCredentialsStore.getStoredCredentials(any()) } returns EmailPasswordData("a@b.com", "pw")
         coEvery { cognitoSessionAuthenticator.signInAwsMobileClient("a@b.com", "pw") } returns SignInOutcome.SIGNED_IN
         coEvery { cognitoSessionAuthenticator.signInAmplify("a@b.com", "pw") } returns SignInOutcome.SIGNED_IN
 
-        val result = manager.attemptSilentReauth(context)
-
-        assertTrue(result)
+        assertEquals(SignInOutcome.SIGNED_IN, manager.attemptSilentReauth(context))
     }
 
     @Test
-    fun `returns false when AWSMobileClient sign-in fails`() = runTest {
+    fun `rejected when AWSMobileClient sign-in is rejected`() = runTest {
         every { encryptedCredentialsStore.getStoredCredentials(any()) } returns EmailPasswordData("a@b.com", "pw")
         coEvery { cognitoSessionAuthenticator.signInAwsMobileClient("a@b.com", "pw") } returns SignInOutcome.REJECTED
         coEvery { cognitoSessionAuthenticator.signInAmplify("a@b.com", "pw") } returns SignInOutcome.SIGNED_IN
 
-        val result = manager.attemptSilentReauth(context)
-
-        assertFalse(result)
+        assertEquals(SignInOutcome.REJECTED, manager.attemptSilentReauth(context))
     }
 
     @Test
-    fun `returns false when Amplify sign-in fails`() = runTest {
+    fun `rejected when Amplify sign-in is rejected`() = runTest {
         every { encryptedCredentialsStore.getStoredCredentials(any()) } returns EmailPasswordData("a@b.com", "pw")
         coEvery { cognitoSessionAuthenticator.signInAwsMobileClient("a@b.com", "pw") } returns SignInOutcome.SIGNED_IN
         coEvery { cognitoSessionAuthenticator.signInAmplify("a@b.com", "pw") } returns SignInOutcome.REJECTED
 
-        val result = manager.attemptSilentReauth(context)
-
-        assertFalse(result)
+        assertEquals(SignInOutcome.REJECTED, manager.attemptSilentReauth(context))
     }
 
     @Test
@@ -67,7 +60,6 @@ class AuthRecoveryManagerTest {
         coEvery { cognitoSessionAuthenticator.signInAwsMobileClient("a@b.com", "pw") } returns SignInOutcome.UNAVAILABLE
         coEvery { cognitoSessionAuthenticator.signInAmplify("a@b.com", "pw") } returns SignInOutcome.REJECTED
 
-        assertEquals(SignInOutcome.UNAVAILABLE, manager.attemptSilentReauthWithOutcome(context))
-        assertFalse(manager.attemptSilentReauth(context))
+        assertEquals(SignInOutcome.UNAVAILABLE, manager.attemptSilentReauth(context))
     }
 }

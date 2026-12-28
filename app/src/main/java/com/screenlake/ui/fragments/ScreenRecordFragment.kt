@@ -1,6 +1,5 @@
 package com.screenlake.ui.fragments
 
-import android.Manifest
 import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.AccessibilityServiceInfo
 import android.animation.ValueAnimator
@@ -49,7 +48,6 @@ import com.screenlake.databinding.FragmentScreenRecordBinding
 import com.screenlake.recorder.authentication.CloudAuthentication
 import com.screenlake.recorder.constants.ConstantSettings.ACTION_PAUSE_SERVICE
 import com.screenlake.recorder.constants.ConstantSettings.ACTION_SHOW_RECORDING_FRAGMENT_IMM_RECORD
-import com.screenlake.recorder.constants.ConstantSettings.PERMISSIONS_REQUEST_CODE
 import com.screenlake.recorder.constants.ConstantSettings.RECORD_TRIGGERED
 import com.screenlake.data.database.entity.LogEventEntity
 import com.screenlake.data.database.entity.ScreenshotZipEntity
@@ -71,14 +69,13 @@ import com.screenlake.recorder.utilities.TimeUtility
 import com.screenlake.recorder.viewmodels.MainViewModel
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.*
-import pub.devrel.easypermissions.EasyPermissions
 import timber.log.Timber
 import java.lang.ref.WeakReference
 import javax.inject.Inject
 import java.util.Locale
 
 @AndroidEntryPoint
-class ScreenRecordFragment : Fragment(R.layout.fragment_screen_record), EasyPermissions.PermissionCallbacks {
+class ScreenRecordFragment : Fragment(R.layout.fragment_screen_record) {
 
     @Inject
     lateinit var logEventDao: LogEventDao
@@ -720,29 +717,9 @@ class ScreenRecordFragment : Fragment(R.layout.fragment_screen_record), EasyPerm
             if (ScreenshotService.isRunning.value == true) {
                 stopRecording()
             } else {
-                requestPermissions()
                 requestPackageUsageStatsPermissions()
                 startRecording()
             }
-        }
-    }
-
-    private fun requestPermissions() {
-        if (!EasyPermissions.hasPermissions(
-                requireContext(),
-                Manifest.permission.RECEIVE_BOOT_COMPLETED,
-                Manifest.permission.ACCESS_NETWORK_STATE,
-                Manifest.permission.INTERNET
-            )
-        ) {
-            EasyPermissions.requestPermissions(
-                this,
-                getString(R.string.you_must_accept_all_permissions_for_the_app_to_work),
-                PERMISSIONS_REQUEST_CODE,
-                Manifest.permission.RECEIVE_BOOT_COMPLETED,
-                Manifest.permission.ACCESS_NETWORK_STATE,
-                Manifest.permission.INTERNET
-            )
         }
     }
 
@@ -841,19 +818,6 @@ class ScreenRecordFragment : Fragment(R.layout.fragment_screen_record), EasyPerm
         logEventDao.saveException(
             LogEventEntity(event, msg, amplifyRepository.email)
         )
-    }
-
-    override fun onPermissionsGranted(p0: Int, p1: MutableList<String>) {
-        // Nothing to do; startRecording() checks the permissions it needs.
-    }
-
-    override fun onPermissionsDenied(p0: Int, p1: MutableList<String>) {
-        showPermissionDeniedMessage()
-    }
-
-    private fun showPermissionDeniedMessage() {
-        Toast.makeText(this@ScreenRecordFragment.requireContext(),
-            getString(R.string.screen_recording_permission_was_denied_cannot_start_screen_recording), Toast.LENGTH_LONG).show()
     }
 
     private fun showMissingIdDialog() {

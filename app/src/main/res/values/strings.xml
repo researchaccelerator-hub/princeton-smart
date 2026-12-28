@@ -313,10 +313,8 @@
     <string name="accept_terms_above">Accept terms above.</string>
     <string name="email_taken">Email Taken.</string>
     <string name="confirm_failed_badly_formatted_code">Confirm failed, badly formatted code.</string>
-    <string name="screen_recording_permission_was_denied_cannot_start_screen_recording">Screen recording permission was denied. Cannot start screen recording.</string>
     <string name="recording_stopped">Recording stopped</string>
     <string name="not_now">Not now</string>
-    <string name="you_must_accept_all_permissions_for_the_app_to_work">You must accept all permissions for the app to work</string>
     <string name="done">Done</string>
     <string name="success">Success!</string>
     <string name="confirm_cap">Confirm</string>

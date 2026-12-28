@@ -6,11 +6,13 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import com.screenlake.data.enums.PackageEventType
 import com.screenlake.data.repository.GeneralOperationsRepository
+import com.screenlake.di.ApplicationScope
+import com.screenlake.di.IoDispatcher
 import com.screenlake.recorder.constants.ResearchConfig
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import timber.log.Timber
 
@@ -36,6 +38,14 @@ class PackageEventReceiver : BroadcastReceiver() {
     @Inject
     lateinit var generalOperationsRepository: GeneralOperationsRepository
 
+    @Inject
+    @ApplicationScope
+    lateinit var appScope: CoroutineScope
+
+    @Inject
+    @IoDispatcher
+    lateinit var ioDispatcher: CoroutineDispatcher
+
     override fun onReceive(context: Context, intent: Intent) {
         if (!ResearchConfig.LOG_PACKAGE_EVENTS) return
 
@@ -51,7 +61,7 @@ class PackageEventReceiver : BroadcastReceiver() {
         val appName = lookUpAppName(context, packageName)
 
         val pendingResult = goAsync()
-        CoroutineScope(Dispatchers.IO).launch {
+        appScope.launch(ioDispatcher) {
             try {
                 generalOperationsRepository.recordPackageEvent(
                     packageName = packageName,

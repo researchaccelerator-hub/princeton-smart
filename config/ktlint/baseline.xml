@@ -66,29 +66,15 @@
         <error line="22" column="1" source="standard:no-wildcard-imports" />
         <error line="62" column="13" source="standard:property-naming" />
     </file>
-    <file name="src/main/java/com/screenlake/recorder/screenshot/ScreenCollectorService.kt">
-        <error line="13" column="1" source="standard:no-wildcard-imports" />
-        <error line="42" column="27" source="standard:property-naming" />
-    </file>
-    <file name="src/main/java/com/screenlake/recorder/screenshot/ScreenCollectorSvc.kt">
-        <error line="23" column="1" source="standard:no-wildcard-imports" />
-        <error line="52" column="27" source="standard:property-naming" />
-    </file>
-    <file name="src/main/java/com/screenlake/recorder/services/MetricService.kt">
-        <error line="9" column="1" source="standard:no-wildcard-imports" />
-    </file>
     <file name="src/main/java/com/screenlake/recorder/services/OcrWorker.kt">
         <error line="1" column="1" source="standard:no-empty-file" />
     </file>
     <file name="src/main/java/com/screenlake/recorder/services/ScreenshotManager.kt">
         <error line="1" column="1" source="standard:no-empty-file" />
     </file>
-    <file name="src/main/java/com/screenlake/recorder/services/TouchAccessibilityService.kt">
-        <error line="42" column="1" source="standard:no-wildcard-imports" />
-    </file>
     <file name="src/main/java/com/screenlake/recorder/services/ZipFileWorker.kt">
-        <error line="164" column="121" source="standard:max-line-length" />
-        <error line="410" column="121" source="standard:max-line-length" />
+        <error line="162" column="121" source="standard:max-line-length" />
+        <error line="406" column="121" source="standard:max-line-length" />
     </file>
     <file name="src/main/java/com/screenlake/recorder/utilities/ZipFile.kt">
         <error line="4" column="1" source="standard:no-wildcard-imports" />

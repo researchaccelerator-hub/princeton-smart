@@ -6,11 +6,18 @@ import android.content.Context
 import com.google.firebase.crashlytics.FirebaseCrashlytics
 import com.screenlake.data.database.entity.ScreenshotEntity
 import com.screenlake.data.repository.GeneralOperationsRepository
+import com.screenlake.di.ApplicationScope
+import com.screenlake.di.IoDispatcher
 import com.screenlake.recorder.authentication.CloudAuthentication
 import com.screenlake.recorder.services.util.ScreenshotData
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
-import kotlinx.coroutines.*
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineExceptionHandler
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import timber.log.Timber
 
 @AndroidEntryPoint
@@ -28,18 +35,27 @@ class ScreenCollectorService : JobService() {
     @Inject
     lateinit var cloudAuthentication: CloudAuthentication
 
+    @Inject
+    @ApplicationScope
+    lateinit var appScope: CoroutineScope
+
+    @Inject
+    @IoDispatcher
+    lateinit var ioDispatcher: CoroutineDispatcher
+
     private var wifiFirstSession = false
 
     private val handler = CoroutineExceptionHandler { _, exception ->
-        Timber.tag(TAG_ScreenCollectorSvc).d("ScreenCollector Service ExceptionHandler got ${exception.stackTrace}")
-        CoroutineScope(Dispatchers.IO).launch {
-            generalOperationsRepository.saveLog("Exception", ScreenshotData.ocrCleanUp(exception.stackTraceToString()))
-        }
+        Timber.tag(TAG_SCREEN_COLLECTOR_SVC).d("ScreenCollector Service ExceptionHandler got ${exception.stackTrace}")
+        generalOperationsRepository.saveLogInBackground(
+            "Exception",
+            ScreenshotData.ocrCleanUp(exception.stackTraceToString())
+        )
         FirebaseCrashlytics.getInstance().recordException(exception)
     }
 
     companion object {
-        private const val TAG_ScreenCollectorSvc = "ScreenCollectorSvc"
+        private const val TAG_SCREEN_COLLECTOR_SVC = "ScreenCollectorSvc"
     }
 
     /**
@@ -49,7 +65,7 @@ class ScreenCollectorService : JobService() {
      * @return True if the job should continue running, false otherwise.
      */
     override fun onStartJob(params: JobParameters?): Boolean {
-        CoroutineScope(Dispatchers.IO).launch {
+        appScope.launch(ioDispatcher) {
             withContext(Dispatchers.Default) {
                 workCoordinator()
             }
@@ -91,7 +107,7 @@ class ScreenCollectorService : JobService() {
      * Checks and zips screenshots.
      */
     private suspend fun checkScreenshotsToZip() {
-        Timber.tag(TAG_ScreenCollectorSvc).d("About to zip screenshots.")
+        Timber.tag(TAG_SCREEN_COLLECTOR_SVC).d("About to zip screenshots.")
         screenCollector.zipUpScreenShots(0, 5000)
     }
 
@@ -106,7 +122,7 @@ class ScreenCollectorService : JobService() {
      * Checks and uploads zip files.
      */
     private suspend fun checkUploadZipFiles() {
-        Timber.tag(TAG_ScreenCollectorSvc).d("About to upload zipFiles.")
+        Timber.tag(TAG_SCREEN_COLLECTOR_SVC).d("About to upload zipFiles.")
         screenCollector.uploadZipFilesAsync(wifiFirstSession)
     }
 }

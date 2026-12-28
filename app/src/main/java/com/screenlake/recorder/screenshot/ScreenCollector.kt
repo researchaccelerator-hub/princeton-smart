@@ -269,9 +269,10 @@ class ScreenCollector @Inject constructor(private var context: Context) {
             writer.flush()
             writer.close()
         } catch (e: Exception) {
-            CoroutineScope(Dispatchers.IO).launch {
-                generalOperationsRepository.saveLog("Exception", ScreenshotData.ocrCleanUp(e.stackTraceToString()))
-            }
+            generalOperationsRepository.saveLogInBackground(
+                "Exception",
+                ScreenshotData.ocrCleanUp(e.stackTraceToString())
+            )
             e.printStackTrace()
         }
     }

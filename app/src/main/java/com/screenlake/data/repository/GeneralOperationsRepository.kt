@@ -34,6 +34,8 @@ import com.screenlake.data.database.entity.UploadDailyEntity
 import com.screenlake.data.database.entity.UploadHistoryEntity
 import com.screenlake.data.database.entity.UserEntity
 import com.screenlake.data.enums.PackageEventType
+import com.screenlake.di.ApplicationScope
+import com.screenlake.di.IoDispatcher
 import com.screenlake.recorder.authentication.CloudAuthentication
 import com.screenlake.recorder.constants.CaptureSettings
 import com.screenlake.recorder.constants.ConstantSettings
@@ -50,8 +52,8 @@ import java.util.Date
 import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import timber.log.Timber
 
@@ -77,6 +79,14 @@ class GeneralOperationsRepository @Inject constructor(
 
     @Inject
     lateinit var amplifyRepository: AmplifyRepository
+
+    @Inject
+    @ApplicationScope
+    lateinit var appScope: CoroutineScope
+
+    @Inject
+    @IoDispatcher
+    lateinit var ioDispatcher: CoroutineDispatcher
 
     var currentSession = SessionTempEntity()
     private var lastActiveTime: Long? = null
@@ -274,8 +284,17 @@ class GeneralOperationsRepository @Inject constructor(
         logEventDao.saveException(LogEventEntity(event, msg, email))
     }
 
+    /**
+     * Writes a log row without making the caller wait, for callers that are not in a coroutine
+     * or must not block. Runs on the app scope, so the write finishes even if the caller (a
+     * service, receiver or worker) is destroyed first.
+     */
+    fun saveLogInBackground(event: String, msg: String = "") {
+        appScope.launch(ioDispatcher) { saveLog(event, msg) }
+    }
+
     fun save(accessibilityEvent: AccessibilityEventEntity) {
-        CoroutineScope(Dispatchers.IO).launch {
+        appScope.launch(ioDispatcher) {
             accessibilityEventDao.save(
                 accessibilityEvent
             )

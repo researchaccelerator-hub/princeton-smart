@@ -17,9 +17,6 @@ import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.io.path.Path
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import timber.log.Timber
 
@@ -67,12 +64,10 @@ class Recognize @Inject constructor(
         } catch (e: IllegalArgumentException) {
             this.isInitialized = false
 
-            CoroutineScope(Dispatchers.IO).launch {
-                generalOperationsRepository.saveLog(
-                    "INIT_TESSERACT",
-                    "OCR failed with message -> ${e.message} stacktrace -> ${e.stackTraceToString()}."
-                )
-            }
+            generalOperationsRepository.saveLogInBackground(
+                "INIT_TESSERACT",
+                "OCR failed with message -> ${e.message} stacktrace -> ${e.stackTraceToString()}."
+            )
 
             Timber.tag(TAG).d("Cannot initialize Tesseract: $e")
         }

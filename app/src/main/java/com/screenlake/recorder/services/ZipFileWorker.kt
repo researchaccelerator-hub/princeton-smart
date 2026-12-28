@@ -25,9 +25,7 @@ import java.io.File
 import java.io.FileWriter
 import java.util.*
 import java.util.concurrent.TimeUnit
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.withContext
 import timber.log.Timber
@@ -209,11 +207,9 @@ class ZipFileWorker @AssistedInject constructor(
         for (screenshot in screenshots) {
             if (screenshot.fileName.toString().isEmpty()) return
             if (ScreenshotService.screenshotZipDuplicateTracker.contains(screenshot.fileName.toString())) {
-                CoroutineScope(Dispatchers.IO).launch {
-                    generalOperationsRepository.saveLog(
-                        "<< $runId >>Zip file id: $zipFileId: Duplicate screenshot found: ${screenshot.fileName}"
-                    )
-                }
+                generalOperationsRepository.saveLogInBackground(
+                    "<< $runId >>Zip file id: $zipFileId: Duplicate screenshot found: ${screenshot.fileName}"
+                )
             } else {
                 ScreenshotService.screenshotZipDuplicateTracker.add(screenshot.fileName.toString())
             }

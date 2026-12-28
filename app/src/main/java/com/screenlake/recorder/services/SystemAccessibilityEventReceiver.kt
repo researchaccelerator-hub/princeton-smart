@@ -5,13 +5,15 @@ import android.content.Context
 import android.content.Intent
 import com.screenlake.data.database.entity.AccessibilityEventEntity
 import com.screenlake.data.repository.GeneralOperationsRepository
+import com.screenlake.di.ApplicationScope
+import com.screenlake.di.IoDispatcher
 import com.screenlake.recorder.utilities.TimeUtility
 import dagger.hilt.android.AndroidEntryPoint
 import java.time.Instant
 import java.util.*
 import javax.inject.Inject
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import timber.log.Timber
 
@@ -26,6 +28,14 @@ class SystemAccessibilityEventReceiver(private val mContext: Context? = null) : 
 
     @Inject
     lateinit var generalOperationsRepository: GeneralOperationsRepository
+
+    @Inject
+    @ApplicationScope
+    lateinit var appScope: CoroutineScope
+
+    @Inject
+    @IoDispatcher
+    lateinit var ioDispatcher: CoroutineDispatcher
 
     private var screenOff = false
     private var sessionStart = false
@@ -108,7 +118,7 @@ class SystemAccessibilityEventReceiver(private val mContext: Context? = null) : 
      * @param eventTime The timestamp of the event in milliseconds.
      */
     private fun save(eventType: String, eventTime: Long) {
-        CoroutineScope(Dispatchers.IO).launch {
+        appScope.launch(ioDispatcher) {
             try {
                 val event = AccessibilityEventEntity(
                     user = ScreenshotService.user.emailHash,

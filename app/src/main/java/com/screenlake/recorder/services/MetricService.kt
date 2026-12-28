@@ -4,9 +4,14 @@ import android.app.job.JobParameters
 import android.app.job.JobService
 import com.screenlake.data.database.entity.UserEntity
 import com.screenlake.data.repository.GeneralOperationsRepository
+import com.screenlake.di.ApplicationScope
+import com.screenlake.di.IoDispatcher
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
-import kotlinx.coroutines.*
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 import timber.log.Timber
 
 @AndroidEntryPoint
@@ -14,6 +19,14 @@ class MetricService : JobService() {
 
     @Inject
     lateinit var generalOperationsRepository: GeneralOperationsRepository
+
+    @Inject
+    @ApplicationScope
+    lateinit var appScope: CoroutineScope
+
+    @Inject
+    @IoDispatcher
+    lateinit var ioDispatcher: CoroutineDispatcher
 
     private var user: UserEntity? = null
     private val tag = "MetricService"
@@ -23,7 +36,7 @@ class MetricService : JobService() {
         Timber.tag(tag).d("Job ${params?.jobId} has started.")
 
         // Launch the coroutine in the IO Dispatcher
-        job = CoroutineScope(Dispatchers.IO).launch {
+        job = appScope.launch(ioDispatcher) {
             runMetricJob(params)
         }
 

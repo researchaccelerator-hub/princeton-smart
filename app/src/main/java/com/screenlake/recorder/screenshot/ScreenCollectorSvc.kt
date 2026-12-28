@@ -7,6 +7,8 @@ import com.screenlake.data.database.entity.ScreenshotEntity
 import com.screenlake.data.enums.MobIleStatusEnum
 import com.screenlake.data.repository.AmplifyRepository
 import com.screenlake.data.repository.GeneralOperationsRepository
+import com.screenlake.di.ApplicationScope
+import com.screenlake.di.IoDispatcher
 import com.screenlake.recorder.authentication.AuthRecoveryManager
 import com.screenlake.recorder.authentication.CloudAuthentication
 import com.screenlake.recorder.constants.ConstantSettings
@@ -20,7 +22,11 @@ import com.screenlake.recorder.services.ScreenshotService
 import com.screenlake.recorder.utilities.HardwareChecks
 import javax.inject.Inject
 import javax.inject.Singleton
-import kotlinx.coroutines.*
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import timber.log.Timber
 
 @Singleton
@@ -36,6 +42,14 @@ class ScreenCollectorSvc @Inject constructor(
     @Inject
     lateinit var cloudAuthentication: CloudAuthentication
 
+    @Inject
+    @ApplicationScope
+    lateinit var appScope: CoroutineScope
+
+    @Inject
+    @IoDispatcher
+    lateinit var ioDispatcher: CoroutineDispatcher
+
     private val nextIncrement =
         ScreenshotService.screenshotInterval.value ?: SCREENSHOT_MAPPING[ScreenshotService.framesPerSecond]!!
     private var uploadCounter = 0L
@@ -49,7 +63,7 @@ class ScreenCollectorSvc @Inject constructor(
     private val workCoordinatorLimit = 30000L
 
     companion object {
-        private const val TAG_ScreenCollectorSvc = "ScreenCollectorSvc"
+        private const val TAG_SCREEN_COLLECTOR_SVC = "ScreenCollectorSvc"
     }
 
     /**
@@ -84,7 +98,7 @@ class ScreenCollectorSvc @Inject constructor(
 
         val zipInterval = 60000L
         Timber.tag(
-            TAG_ScreenCollectorSvc
+            TAG_SCREEN_COLLECTOR_SVC
         ).d(
             "SummaryOfCounters => uploadCounter:$uploadCounter, zipCounter:$zipCounter, zipInterval:$zipInterval uploadInterval:$uploadInterval"
         )
@@ -113,7 +127,7 @@ class ScreenCollectorSvc @Inject constructor(
         if (zipCounter >= zipInterval) {
             isZippingDuration = 0L
             Timber.tag(
-                TAG_ScreenCollectorSvc
+                TAG_SCREEN_COLLECTOR_SVC
             ).d(
                 "About to zip screenshots => zipCounter:$zipCounter, (zipCounter >= zipInterval):${zipCounter >= zipInterval}"
             )
@@ -156,7 +170,7 @@ class ScreenCollectorSvc @Inject constructor(
     private fun checkCredentials() {
         if (credentialCounter >= ConstantSettings.getCredentialInterval()) {
             cloudAuthentication.fetchCurrentAuthSession(onBadSession = {
-                CoroutineScope(Dispatchers.IO).launch {
+                appScope.launch(ioDispatcher) {
                     authRecoveryManager.attemptSilentReauth(context)
                 }
             })
@@ -177,7 +191,7 @@ class ScreenCollectorSvc @Inject constructor(
             firstUpload = false
             isUploadingDuration = 0L
             Timber.tag(
-                TAG_ScreenCollectorSvc
+                TAG_SCREEN_COLLECTOR_SVC
             ).d("About to upload zipFiles => (uploadCounter >= uploadInterval):${uploadCounter >= uploadInterval}")
             screenCollector.uploadZipFilesAsync(wifiFirstSession)
         }

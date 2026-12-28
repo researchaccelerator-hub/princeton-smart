@@ -10,21 +10,13 @@ import android.content.IntentFilter
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
-import com.screenlake.data.repository.GeneralOperationsRepository
 import com.screenlake.recorder.services.ScreenshotService.Companion.CHANNEL_ID
 import com.screenlake.recorder.services.ScreenshotService.Companion.RESTART_NOTIFICATION_ID
 import dagger.hilt.android.AndroidEntryPoint
-import javax.inject.Inject
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
 import timber.log.Timber
 
 @AndroidEntryPoint
 class ScreenStateReceiver(private val callback: ScreenStateCallback) : BroadcastReceiver() {
-    @Inject
-    lateinit var generalOperationsRepository: GeneralOperationsRepository
-
     companion object {
         private const val TAG = "ScreenStateReceiver"
     }
@@ -76,15 +68,6 @@ class ScreenStateReceiver(private val callback: ScreenStateCallback) : Broadcast
         } catch (e: IllegalArgumentException) {
             // Receiver not registered
             Log.e(TAG, "Error unregistering receiver: ${e.message}")
-        }
-    }
-
-    /**
-     * Launches a coroutine to save all session segments in the background.
-     */
-    private fun saveSessionSegmentsInBackground() {
-        CoroutineScope(Dispatchers.IO).launch {
-            generalOperationsRepository.saveAllSessionSegments()
         }
     }
 

@@ -4,10 +4,12 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import com.screenlake.data.repository.GeneralOperationsRepository
+import com.screenlake.di.ApplicationScope
+import com.screenlake.di.IoDispatcher
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 
 /**
@@ -24,12 +26,20 @@ class BootReceiver : BroadcastReceiver() {
     @Inject
     lateinit var generalOperationsRepository: GeneralOperationsRepository
 
+    @Inject
+    @ApplicationScope
+    lateinit var appScope: CoroutineScope
+
+    @Inject
+    @IoDispatcher
+    lateinit var ioDispatcher: CoroutineDispatcher
+
     override fun onReceive(context: Context, intent: Intent) {
         val state = powerStateFor(intent.action) ?: return
 
         // Keep the receiver alive until the event is written; shutdown leaves little time.
         val pendingResult = goAsync()
-        CoroutineScope(Dispatchers.IO).launch {
+        appScope.launch(ioDispatcher) {
             try {
                 generalOperationsRepository.saveLogForStoredUser(POWER_STATE_EVENT, state)
             } finally {

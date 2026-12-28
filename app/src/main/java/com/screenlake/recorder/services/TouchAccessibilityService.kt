@@ -22,6 +22,7 @@ import com.screenlake.data.database.entity.AccessibilityEventEntity
 import com.screenlake.data.database.entity.UserEntity
 import com.screenlake.data.enums.BehavioralEvents
 import com.screenlake.data.repository.GeneralOperationsRepository
+import com.screenlake.di.ApplicationScope
 import com.screenlake.recorder.behavior.TrackingManager
 import com.screenlake.recorder.constants.ConstantSettings
 import com.screenlake.recorder.constants.ConstantSettings.RESTRICTED_APPS
@@ -39,7 +40,14 @@ import java.time.Instant
 import java.util.*
 import javax.inject.Inject
 import kotlin.text.contains
-import kotlinx.coroutines.*
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineExceptionHandler
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import timber.log.Timber
 
@@ -61,6 +69,10 @@ class TouchAccessibilityService : AccessibilityService() {
 
     @Inject
     lateinit var trackingManager: TrackingManager
+
+    @Inject
+    @ApplicationScope
+    lateinit var appScope: CoroutineScope
 
     companion object {
         val isScreenOn = MutableLiveData<Boolean>()
@@ -225,7 +237,7 @@ class TouchAccessibilityService : AccessibilityService() {
 
     @RequiresApi(Build.VERSION_CODES.R)
     private fun startService() {
-        job = CoroutineScope(ioDispatcher?.plus(handler) ?: Dispatchers.IO).launch {
+        job = appScope.launch(ioDispatcher?.plus(handler) ?: Dispatchers.IO) {
             try {
                 startAccessibilityService()
             } catch (e: CancellationException) {

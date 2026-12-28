@@ -17,7 +17,6 @@ constraintlayout = "2.2.0"
 datastore = "1.2.0"
 # KSP versioning decoupled from Kotlin as of 2.3.x; no longer uses "kotlinVer-kspVer" format
 devtoolsKsp = "2.3.6"
-easyPermissions = "3.0.0"
 espressoCore = "3.6.1"
 firebaseBom = "34.9.0"
 firebaseCrashlytics = "3.0.6"
@@ -81,7 +80,6 @@ androidx-work-runtime-ktx = { group = "androidx.work", name = "work-runtime-ktx"
 androidx-work-testing = { group = "androidx.work", name = "work-testing", version.ref = "androidxWork" }
 androidx-sqlite-framework = { group = "androidx.sqlite", name = "sqlite-framework", version.ref = "androidxSqlite" }
 androidx-sqlite-ktx = { group = "androidx.sqlite", name = "sqlite-ktx", version.ref = "androidxSqlite" }
-devrel-easy-permissions = { group = "pub.devrel", name = "easypermissions", version.ref = "easyPermissions" }
 firebase-analytics = { group = "com.google.firebase", name = "firebase-analytics" }
 firebase-bom = { group = "com.google.firebase", name = "firebase-bom", version.ref = "firebaseBom" }
 firebase-crashlytics = { group = "com.google.firebase", name = "firebase-crashlytics" }

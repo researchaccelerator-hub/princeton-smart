@@ -264,7 +264,6 @@ dependencies {
     implementation(libs.amplify.aws.auth.cognito)
     implementation(libs.amplify.aws.storage.s3)
     implementation(libs.amplify.core.kotlin)
-    implementation(libs.devrel.easy.permissions)
     implementation(libs.firebase.analytics)
     implementation(libs.firebase.crashlytics)
     implementation(libs.google.gson)

@@ -13,4 +13,6 @@
     <color name="screenlake_lighter_gray">#D9D9D9</color>
     <color name="record_red">#F9654A</color>
     <color name="green">#4CAF50</color>
+    <!-- Restricted apps loading spinner. Same value easypermissions supplied as colorPrimary. -->
+    <color name="spinner_dark">#FF212121</color>
 </resources>

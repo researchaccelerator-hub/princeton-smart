@@ -27,6 +27,11 @@ data class RestrictedApp(
     var id: Int? = null
 ) {
     constructor() : this(
-        "", "", false, false, false, null
+        "",
+        "",
+        false,
+        false,
+        false,
+        null
     )
 }

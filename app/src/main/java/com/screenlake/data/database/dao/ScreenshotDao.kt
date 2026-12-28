@@ -58,7 +58,9 @@ interface ScreenshotDao {
      * @param offset The offset from which to start retrieving Screenshots.
      * @return A list of Screenshots.
      */
-    @Query("SELECT * FROM screenshot_table WHERE (isOcrComplete = 1 AND appSegmentId IS NOT NULL) OR isAppRestricted = 1 ORDER BY timestamp DESC LIMIT :limit OFFSET :offset")
+    @Query(
+        "SELECT * FROM screenshot_table WHERE (isOcrComplete = 1 AND appSegmentId IS NOT NULL) OR isAppRestricted = 1 ORDER BY timestamp DESC LIMIT :limit OFFSET :offset"
+    )
     suspend fun getAllScreenshotsSortedByDateWhereOcrIsComplete(limit: Int, offset: Int): List<ScreenshotEntity>
 
     @Query("SELECT DISTINCT sessionId FROM screenshot_table WHERE appSegmentId IS NULL ORDER BY timestamp DESC")
@@ -71,8 +73,14 @@ interface ScreenshotDao {
      * @param offset The offset from which to start retrieving Screenshots.
      * @return A list of Screenshots.
      */
-    @Query("SELECT * FROM screenshot_table WHERE isOcrComplete = 0 AND type = 'SCREENSHOT' AND isAppRestricted = 0 AND filePath IS NOT NULL AND filePath != '' AND id <= :maxId ORDER BY timestamp ASC LIMIT :limit OFFSET :offset")
-    suspend fun getAllScreenshotsSortedByDateWhereOcrIsNotComplete(limit: Int, offset: Int, maxId: Int = Int.MAX_VALUE): List<ScreenshotEntity>
+    @Query(
+        "SELECT * FROM screenshot_table WHERE isOcrComplete = 0 AND type = 'SCREENSHOT' AND isAppRestricted = 0 AND filePath IS NOT NULL AND filePath != '' AND id <= :maxId ORDER BY timestamp ASC LIMIT :limit OFFSET :offset"
+    )
+    suspend fun getAllScreenshotsSortedByDateWhereOcrIsNotComplete(
+        limit: Int,
+        offset: Int,
+        maxId: Int = Int.MAX_VALUE
+    ): List<ScreenshotEntity>
 
     @Query("SELECT MAX(id) FROM screenshot_table")
     suspend fun getMaxId(): Int?
@@ -133,8 +141,10 @@ interface ScreenshotDao {
      * @param end The end epoch timestamp.
      * @return The Screenshot taken between the specified interval.
      */
-    @Query("SELECT * FROM screenshot_table WHERE epochTimeStamp >= :start AND epochTimeStamp <= :end and sessionId not Null limit 1")
-    suspend fun getScreenshotBetweenInterval(start:Long, end:Long): ScreenshotEntity?
+    @Query(
+        "SELECT * FROM screenshot_table WHERE epochTimeStamp >= :start AND epochTimeStamp <= :end and sessionId not Null limit 1"
+    )
+    suspend fun getScreenshotBetweenInterval(start: Long, end: Long): ScreenshotEntity?
 
     /**
      * Retrieves the count of Screenshots where OCR is complete.
@@ -159,7 +169,7 @@ interface ScreenshotDao {
      * @return A list of Screenshots.
      */
     @Query("SELECT * FROM screenshot_table where sessionId is :sessionId")
-    suspend fun getScreenshotsBySessionId(sessionId: String) : List<ScreenshotEntity>
+    suspend fun getScreenshotsBySessionId(sessionId: String): List<ScreenshotEntity>
 
     @Query("SELECT COUNT(*) FROM screenshot_table")
     suspend fun getTotalCount(): Int
@@ -176,7 +186,9 @@ interface ScreenshotDao {
     @Query("SELECT COUNT(*) FROM screenshot_table WHERE appSegmentId IS NULL")
     suspend fun getNullAppSegmentCount(): Int
 
-    @Query("SELECT currentAppInUse as appPackage, COUNT(*) as count FROM screenshot_table GROUP BY currentAppInUse ORDER BY count DESC")
+    @Query(
+        "SELECT currentAppInUse as appPackage, COUNT(*) as count FROM screenshot_table GROUP BY currentAppInUse ORDER BY count DESC"
+    )
     suspend fun getScreenshotCountsByApp(): List<AppStat>
 
     /**
@@ -187,12 +199,14 @@ interface ScreenshotDao {
      * @param limit Maximum number of records to return
      * @return List of screenshots
      */
-    @Query("""
+    @Query(
+        """
         SELECT * FROM screenshot_table
          WHERE ((isOcrComplete = 1 AND appSegmentId IS NOT NULL) OR (isAppRestricted = 1 AND appSegmentId IS NOT NULL)) and timestamp >= :startTime 
         ORDER BY id ASC 
         LIMIT :limit
-    """)
+    """
+    )
     fun getScreenshotsBatchByTime(startTime: Long, limit: Int): List<ScreenshotEntity>
 
     /**
@@ -205,12 +219,14 @@ interface ScreenshotDao {
      * @param limit Maximum number of records to return
      * @return List of screenshots
      */
-    @Query("""
+    @Query(
+        """
         SELECT * FROM screenshot_table 
         WHERE ((isOcrComplete = 1 AND appSegmentId IS NOT NULL) OR (isAppRestricted = 1 AND appSegmentId IS NOT NULL)) and timestamp >= :startTime 
         AND id > :lastId 
         ORDER BY id ASC 
         LIMIT :limit
-    """)
+    """
+    )
     fun getScreenshotsBatchByTimeAndId(startTime: Long, lastId: Int, limit: Int): List<ScreenshotEntity>
 }

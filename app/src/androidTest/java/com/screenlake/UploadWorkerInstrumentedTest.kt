@@ -18,6 +18,7 @@ import com.screenlake.di.DatabaseModule
 import com.screenlake.recorder.services.UploadWorker
 import io.mockk.coEvery
 import io.mockk.mockk
+import java.io.File
 import junit.framework.TestCase.assertEquals
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -25,7 +26,6 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import timber.log.Timber
-import java.io.File
 
 /**
  * Instrumented test for the UploadWorker, which handles file uploads in a background thread.
@@ -220,7 +220,7 @@ class UploadWorkerInstrumentedTest {
         }
 
         // Clean up
-        cleanUpFiles(zipsToUpload,)
+        cleanUpFiles(zipsToUpload)
 
         assert(logFiles.isNullOrEmpty()) { "All log files should have been uploaded and deleted." }
     }

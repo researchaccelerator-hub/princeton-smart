@@ -23,19 +23,37 @@ object CognitoErrorHelper {
 
         val id = when {
             has("UsernameExistsException") -> R.string.cognito_error_username_exists
+
             causeMentions(exception, "HTTP request") -> R.string.cognito_error_no_internet
+
             has("InvalidPasswordException") -> R.string.cognito_error_invalid_password
+
             has("InvalidParameterException") -> R.string.cognito_error_invalid_parameter
+
             has("CodeMismatchException") -> R.string.cognito_error_code_mismatch
+
             has("ExpiredCodeException") -> R.string.cognito_error_code_expired
+
             has("TooManyRequestsException") -> R.string.cognito_error_too_many_requests
+
             has("NotAuthorizedException") -> R.string.cognito_error_not_authorized
+
             has("ResourceNotFoundException") || has("UserNotFoundException") -> R.string.cognito_error_user_not_found
-            has("UnexpectedLambdaException") || has("UserLambdaValidationException") -> R.string.cognito_error_service_unexpected
+
+            has(
+                "UnexpectedLambdaException"
+            ) || has("UserLambdaValidationException") -> R.string.cognito_error_service_unexpected
+
             has("AliasExistsException") -> R.string.cognito_error_alias_exists
-            has("LimitExceededException") || has("FailedAttemptsLimitExceededException") -> R.string.cognito_error_limit_exceeded
+
+            has(
+                "LimitExceededException"
+            ) || has("FailedAttemptsLimitExceededException") -> R.string.cognito_error_limit_exceeded
+
             has("UserNotConfirmedException") -> R.string.cognito_error_not_confirmed
+
             has("CodeDeliveryFailureException") -> R.string.cognito_error_code_delivery
+
             else -> null
         }
         if (id != null) return context.getString(id)

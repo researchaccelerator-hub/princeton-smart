@@ -1,10 +1,10 @@
 package com.screenlake.recorder.utilities
 
 import com.screenlake.recorder.constants.ResearchConfig
-import timber.log.Timber
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import timber.log.Timber
 
 /**
  * Timber tree that keeps the most recent log lines in memory for on-demand export

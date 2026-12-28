@@ -13,6 +13,7 @@ import com.screenlake.recorder.services.AccessibilityServiceDependencies
 import com.screenlake.recorder.services.TouchAccessibilityService
 import com.screenlake.recorder.services.util.CustomObserver
 import io.mockk.*
+import java.lang.ref.WeakReference
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
@@ -20,7 +21,6 @@ import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Before
 import org.junit.Test
-import java.lang.ref.WeakReference
 
 /**
  * Instrumented test class for testing the TouchAccessibilityService functionality.
@@ -140,9 +140,11 @@ class TouchAccessibilityServiceTest {
     @Test
     fun testObserverReactsToScreenStateChange() {
         // Create a spy of the CustomObserver
-        val mockObserver = spyk(CustomObserver<Boolean> {
-            // No-op
-        })
+        val mockObserver = spyk(
+            CustomObserver<Boolean> {
+                // No-op
+            }
+        )
 
         Handler(Looper.getMainLooper()).post {
             // Observe the LiveData

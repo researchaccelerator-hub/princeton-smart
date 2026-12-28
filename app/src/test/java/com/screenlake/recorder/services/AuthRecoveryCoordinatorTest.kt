@@ -40,8 +40,11 @@ class AuthRecoveryCoordinatorTest {
 
     private fun grantNotifications(granted: Boolean) {
         val app = shadowOf(context as Application)
-        if (granted) app.grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
-        else app.denyPermissions(Manifest.permission.POST_NOTIFICATIONS)
+        if (granted) {
+            app.grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+        } else {
+            app.denyPermissions(Manifest.permission.POST_NOTIFICATIONS)
+        }
     }
 
     @Test

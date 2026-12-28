@@ -14,6 +14,7 @@ import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
+import java.io.File
 import kotlinx.coroutines.test.runTest
 import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Assert.assertEquals
@@ -24,7 +25,6 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import retrofit2.Call
 import retrofit2.Response
-import java.io.File
 
 /**
  * Upload results tell the worker what to do next. Only a credential problem that a silent
@@ -55,7 +55,7 @@ class RealUploadHandlerCredentialFailureTest {
         tenantId = "acme_tenant",
         tenantName = "Acme",
         panelId = "panel_9",
-        panelName = "Acme Panel",
+        panelName = "Acme Panel"
     )
 
     private fun respond(vararg codes: Int) {
@@ -104,7 +104,10 @@ class RealUploadHandlerCredentialFailureTest {
         coEvery { util.generates3ShareUrl(any(), any(), any()) } returns "https://s3/upload"
         respond(503)
 
-        assertEquals(UploadResult.TRANSIENT_FAILURE, buildHandler().uploadFile(file, entryId = 1, user = completeUser()))
+        assertEquals(
+            UploadResult.TRANSIENT_FAILURE,
+            buildHandler().uploadFile(file, entryId = 1, user = completeUser())
+        )
         assertTrue(file.exists())
         file.delete()
     }
@@ -128,7 +131,10 @@ class RealUploadHandlerCredentialFailureTest {
         coEvery { util.generates3ShareUrl(any(), any(), any()) } returns "https://s3/upload"
         respond(403, 403)
 
-        assertEquals(UploadResult.AUTHENTICATION_FAILURE, buildHandler().uploadFile(file, entryId = 1, user = completeUser()))
+        assertEquals(
+            UploadResult.AUTHENTICATION_FAILURE,
+            buildHandler().uploadFile(file, entryId = 1, user = completeUser())
+        )
         assertTrue(file.exists())
         file.delete()
     }

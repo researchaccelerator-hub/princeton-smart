@@ -15,27 +15,27 @@ import com.amplifyframework.storage.s3.AWSS3StoragePlugin
 import com.google.firebase.crashlytics.FirebaseCrashlytics
 import com.google.gson.GsonBuilder
 import com.screenlake.MainActivity
+import com.screenlake.R
 import com.screenlake.data.database.dao.LogEventDao
+import com.screenlake.data.database.entity.LogEventEntity
+import com.screenlake.data.database.entity.PanelInviteEntity
+import com.screenlake.data.database.entity.UserEntity
 import com.screenlake.data.model.MobileStatus
 import com.screenlake.data.model.MobileStatusItem
 import com.screenlake.data.model.PanelInvitesItem
 import com.screenlake.data.model.SimpleResponse
 import com.screenlake.data.model.UserItem
-import com.screenlake.data.database.entity.LogEventEntity
-import com.screenlake.data.database.entity.PanelInviteEntity
-import com.screenlake.data.database.entity.UserEntity
-import com.screenlake.R
 import com.screenlake.data.repository.NativeLib.getAmplifyConfigurationJson
 import com.screenlake.recorder.services.util.ScreenshotData
 import com.screenlake.recorder.upload.Util.Companion.buildAmplifyConfiguration
-import org.json.JSONObject
-import timber.log.Timber
 import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.io.InputStream
 import java.util.concurrent.CompletableFuture
 import javax.inject.Inject
 import javax.inject.Singleton
+import org.json.JSONObject
+import timber.log.Timber
 
 object NativeLib {
     init {
@@ -48,10 +48,7 @@ object NativeLib {
 }
 
 @Singleton
-class AmplifyRepository @Inject constructor(
-    context: Context,
-    private val logEventDao: LogEventDao
-) {
+class AmplifyRepository @Inject constructor(context: Context, private val logEventDao: LogEventDao) {
 
     var email: String = ""
     var username: String = ""
@@ -62,35 +59,28 @@ class AmplifyRepository @Inject constructor(
         initAmplify(context)
     }
 
-    fun fetchAuthSession(
-        onSuccess: (AuthSession) -> Unit,
-        onError: (AuthException) -> Unit
-    ) {
+    fun fetchAuthSession(onSuccess: (AuthSession) -> Unit, onError: (AuthException) -> Unit) {
         com.amplifyframework.core.Amplify.Auth.fetchAuthSession(
-            { onSuccess(it)},
+            { onSuccess(it) },
             { onError(it) }
         )
     }
 
-    suspend fun confirm(panelId: String): Boolean {
-        return RestOptions.builder()
-            .addHeader("Authorization", getAuth())
-            .addBody("{\"item_status\":\"Confirmed\"}".toByteArray())
-            .addPath("/panel-invites-mobile/${panelId}")
-            .build()
-            .patch(INTERNAL_API)
-    }
+    suspend fun confirm(panelId: String): Boolean = RestOptions.builder()
+        .addHeader("Authorization", getAuth())
+        .addBody("{\"item_status\":\"Confirmed\"}".toByteArray())
+        .addPath("/panel-invites-mobile/$panelId")
+        .build()
+        .patch(INTERNAL_API)
 
-    suspend fun confirmMobileStatusChange(mobileStatusId: String) : Boolean {
-        return RestOptions.builder()
-            .addHeader("Authorization", getAuth())
-            .addBody("{\"mobile_status_confirmed\":\"true\"}".toByteArray())
-            .addPath("/mobile-status/${mobileStatusId}")
-            .build()
-            .patch(INTERNAL_API)
-    }
+    suspend fun confirmMobileStatusChange(mobileStatusId: String): Boolean = RestOptions.builder()
+        .addHeader("Authorization", getAuth())
+        .addBody("{\"mobile_status_confirmed\":\"true\"}".toByteArray())
+        .addPath("/mobile-status/$mobileStatusId")
+        .build()
+        .patch(INTERNAL_API)
 
-    suspend fun getMobileStatus(context: Context) : MobileStatus? {
+    suspend fun getMobileStatus(context: Context): MobileStatus? {
         val panelInvite = RestOptions.builder()
             .addHeader("Authorization", getAuth())
             .addPath("/mobile-status")
@@ -100,21 +90,23 @@ class AmplifyRepository @Inject constructor(
         val jsonString = panelInvite?.data?.let { String(it.rawBytes) }
         Timber.tag("DoWork").d("GET succeeded, response length=${jsonString?.length ?: 0}")
 
-        return if (panelInvite?.code?.isSuccessful == true){
+        return if (panelInvite?.code?.isSuccessful == true) {
+            val mobileStatus = GsonBuilder().excludeFieldsWithoutExposeAnnotation().create().fromJson(
+                jsonString,
+                MobileStatusItem::class.java
+            )
 
-            val mobileStatus = GsonBuilder().excludeFieldsWithoutExposeAnnotation().create().fromJson(jsonString, MobileStatusItem::class.java)
-
-            if(!mobileStatus?.items.isNullOrEmpty()){
+            if (!mobileStatus?.items.isNullOrEmpty()) {
                 mobileStatus?.items?.first()
-            }else{
+            } else {
                 null
             }
-        }else{
+        } else {
             null
         }
     }
 
-    suspend fun getUser(context: Context) : UserEntity? {
+    suspend fun getUser(context: Context): UserEntity? {
         val userString = RestOptions.builder()
             .addHeader("Authorization", getAuth())
             .addPath("/user")
@@ -124,35 +116,40 @@ class AmplifyRepository @Inject constructor(
         val jsonString = userString?.data?.let { String(it.rawBytes) }
         Timber.tag("DoWork").d("GET succeeded, response length=${jsonString?.length ?: 0}")
 
-        return if(!jsonString.isNullOrBlank()){
-            val gson= GsonBuilder().excludeFieldsWithoutExposeAnnotation().create()
+        return if (!jsonString.isNullOrBlank()) {
+            val gson = GsonBuilder().excludeFieldsWithoutExposeAnnotation().create()
             val userItem = gson.fromJson(jsonString, UserItem::class.java)
 
-            if(!userItem?.items.isNullOrEmpty()){
+            if (!userItem?.items.isNullOrEmpty()) {
                 userItem.items.first()
-            }else{
+            } else {
                 null
             }
-        }else{
+        } else {
             null
         }
     }
 
-    private suspend fun getAuth() : String? {
+    private suspend fun getAuth(): String? {
         val session = Amplify.Auth.fetchAuthSession()
         val authSession = (session as AWSCognitoAuthSession)
         return authSession.userPoolTokens.value?.idToken
     }
 
-    private suspend fun RestOptions.patch(apiName: String) : Boolean {
+    private suspend fun RestOptions.patch(apiName: String): Boolean {
         // Passive wifi check
-        return if(MainActivity.isWifiConnected.value == true){
+        return if (MainActivity.isWifiConnected.value == true) {
             try {
                 val response = Amplify.API.patch(this, apiName)
                 val json = String(response.data.rawBytes)
                 Timber.tag("DoWork").d("Patch succeeded, response length=${json.length}")
 
-                val isSuccess = GsonBuilder().excludeFieldsWithoutExposeAnnotation().create().fromJson(json, SimpleResponse::class.java)?.message == "Success"
+                val isSuccess =
+                    GsonBuilder().excludeFieldsWithoutExposeAnnotation().create().fromJson(
+                        json,
+                        SimpleResponse::class.java
+                    )?.message ==
+                        "Success"
                 isSuccess
             } catch (ex: Exception) {
                 saveLog("Exception", ex.stackTraceToString())

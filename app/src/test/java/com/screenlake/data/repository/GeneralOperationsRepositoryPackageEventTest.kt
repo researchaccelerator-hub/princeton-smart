@@ -61,7 +61,7 @@ class GeneralOperationsRepositoryPackageEventTest {
             uploadHistoryDao = mockk<UploadHistoryDao>(relaxed = true),
             uploadDailyDao = mockk<UploadDailyDao>(relaxed = true),
             restrictedAppDao = restrictedAppDao,
-            packageEventDao = packageEventDao,
+            packageEventDao = packageEventDao
         )
     }
 

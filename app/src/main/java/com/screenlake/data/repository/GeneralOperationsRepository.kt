@@ -41,19 +41,19 @@ import com.screenlake.recorder.constants.ConstantSettings.RESTRICTED_APPS
 import com.screenlake.recorder.constants.ConstantSettings.SCREENSHOT_MAPPING
 import com.screenlake.recorder.constants.ResearchConfig
 import com.screenlake.recorder.screenshot.DataTransformation
+import com.screenlake.recorder.services.RecordingState
 import com.screenlake.recorder.services.ScreenshotService
 import com.screenlake.recorder.utilities.TimeUtility
 import com.screenlake.recorder.utilities.silence
-import com.screenlake.recorder.services.RecordingState
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import timber.log.Timber
 import java.io.File
 import java.util.Date
 import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import timber.log.Timber
 
 @Singleton
 class GeneralOperationsRepository @Inject constructor(
@@ -69,7 +69,7 @@ class GeneralOperationsRepository @Inject constructor(
     private val uploadHistoryDao: UploadHistoryDao,
     private val uploadDailyDao: UploadDailyDao,
     private val restrictedAppDao: RestrictedAppDao,
-    private val packageEventDao: PackageEventDao,
+    private val packageEventDao: PackageEventDao
 ) {
 
     @Inject
@@ -87,10 +87,10 @@ class GeneralOperationsRepository @Inject constructor(
 
         if (path != null) {
             File(path).walk().filter {
-                it.name.endsWith("jpg")
-                        || it.name.endsWith("zip")
-                        || it.name.endsWith("csv")
-                        || (it.name.endsWith("json") && it.name.contains("screenshot_data"))
+                it.name.endsWith("jpg") ||
+                    it.name.endsWith("zip") ||
+                    it.name.endsWith("csv") ||
+                    (it.name.endsWith("json") && it.name.contains("screenshot_data"))
             }.forEach {
                 it.delete()
                 Timber.tag("ClearPhone").d("Deleted file ${it.name} from phone.")
@@ -145,7 +145,9 @@ class GeneralOperationsRepository @Inject constructor(
             }
         }
 
-        ScreenshotService.screenshotInterval.postValue(ConstantSettings.SCREENSHOT_MAPPING[ScreenshotService.framesPerSecond])
+        ScreenshotService.screenshotInterval.postValue(
+            ConstantSettings.SCREENSHOT_MAPPING[ScreenshotService.framesPerSecond]
+        )
     }
 
     suspend fun buildCurrentSession(localFPS: Double, stopReason: String = "UNKNOWN") {
@@ -155,10 +157,14 @@ class GeneralOperationsRepository @Inject constructor(
         currentSession.sessionEnd = time.toInstant()
         currentSession.sessionCountPerDay = getScreenshotCount(TimeUtility.getCurrentTimestampDefaultTimezone()) + 1
         currentSession.secondsSinceLastActive =
-            ((currentSession.sessionStart?.toEpochMilli() ?: 0L) - (lastActiveTime1
-                ?: time.toInstant().toEpochMilli()))
+            (
+                (currentSession.sessionStart?.toEpochMilli() ?: 0L) - (
+                    lastActiveTime1
+                        ?: time.toInstant().toEpochMilli()
+                    )
+                )
 
-        if((currentSession.secondsSinceLastActive ?: 0L) <= 0L) currentSession.secondsSinceLastActive = 0L
+        if ((currentSession.secondsSinceLastActive ?: 0L) <= 0L) currentSession.secondsSinceLastActive = 0L
 
         currentSession.sessionId = ScreenshotService.sessionId
         currentSession.tenantId = UserEntity.TENANT_ID
@@ -176,8 +182,12 @@ class GeneralOperationsRepository @Inject constructor(
         this.lastActiveTime = currentSession.sessionEnd?.toEpochMilli()
 
         currentSession.sessionDuration =
-            ((currentSession.sessionEnd?.toEpochMilli()
-                ?: 0L) - (currentSession.sessionStart?.toEpochMilli() ?: 0L))
+            (
+                (
+                    currentSession.sessionEnd?.toEpochMilli()
+                        ?: 0L
+                    ) - (currentSession.sessionStart?.toEpochMilli() ?: 0L)
+                )
     }
 
     suspend fun clearPhoneOnUpdate() {
@@ -185,10 +195,10 @@ class GeneralOperationsRepository @Inject constructor(
 
         if (path != null) {
             File(path).walk().filter {
-                it.name.endsWith("jpg")
-                        || it.name.endsWith("zip")
-                        || it.name.endsWith("csv")
-                        || (it.name.endsWith("json") && it.name.contains("screenshot_data"))
+                it.name.endsWith("jpg") ||
+                    it.name.endsWith("zip") ||
+                    it.name.endsWith("csv") ||
+                    (it.name.endsWith("json") && it.name.contains("screenshot_data"))
             }.forEach {
                 it.delete()
                 Timber.tag("ClearPhone").d("Deleted file ${it.name} from phone.")
@@ -280,9 +290,7 @@ class GeneralOperationsRepository @Inject constructor(
         screenshotZipDao.delete(id)
     }
 
-    suspend fun getASEvents(): List<AccessibilityEventEntity> {
-        return accessibilityEventDao.getAllAccessibilityEvents(500)
-    }
+    suspend fun getASEvents(): List<AccessibilityEventEntity> = accessibilityEventDao.getAllAccessibilityEvents(500)
 
     suspend fun isPackageRestricted(packageName: String): Boolean {
         if (ResearchConfig.ALLOWED_APPS_OVERRIDE.contains(packageName)) return false
@@ -318,21 +326,15 @@ class GeneralOperationsRepository @Inject constructor(
         )
     }
 
-    suspend fun getPendingPackageEvents(): List<PackageEventEntity> {
-        return packageEventDao.getAllPackageEvents(500)
-    }
+    suspend fun getPendingPackageEvents(): List<PackageEventEntity> = packageEventDao.getAllPackageEvents(500)
 
     suspend fun deletePackageEvents(ids: List<Int>) {
         packageEventDao.deletePackageEvents(ids)
     }
 
-    suspend fun getUser(): UserEntity {
-        return userDao.getUser()
-    }
+    suspend fun getUser(): UserEntity = userDao.getUser()
 
-    suspend fun userExists(): Boolean {
-        return userDao.userExists()
-    }
+    suspend fun userExists(): Boolean = userDao.userExists()
 
     fun incrementCredentialFailureCount(): Int {
         val prefs = context.getSharedPreferences(CREDENTIAL_RECOVERY_PREFS, Context.MODE_PRIVATE)
@@ -524,10 +526,10 @@ class GeneralOperationsRepository @Inject constructor(
 
         if (path != null) {
             File(path).walk().filter {
-                it.name.endsWith("jpg")
-                        || it.name.endsWith("zip")
-                        || it.name.endsWith("csv")
-                        || (it.name.endsWith("json") && it.name.contains("screenshot_data"))
+                it.name.endsWith("jpg") ||
+                    it.name.endsWith("zip") ||
+                    it.name.endsWith("csv") ||
+                    (it.name.endsWith("json") && it.name.contains("screenshot_data"))
             }.forEach {
                 it.delete()
                 Timber.tag("ReconcilePendingReauthUser").d("Deleted file ${it.name} from phone.")
@@ -549,14 +551,12 @@ class GeneralOperationsRepository @Inject constructor(
         }
     }
 
-    fun getALlApps(): List<RestrictedAppPersistentEntity> {
-        return restrictedAppDao.getAllRestrictedApps()
-    }
+    fun getALlApps(): List<RestrictedAppPersistentEntity> = restrictedAppDao.getAllRestrictedApps()
 
     private suspend fun saveAppSegments(appSegments: Array<AppSegmentEntity>) {
-       appSegments.forEach {
-           appSegmentDao.save(it)
-       }
+        appSegments.forEach {
+            appSegmentDao.save(it)
+        }
     }
 
     suspend fun saveSession(sessionTemp: SessionTempEntity) {
@@ -572,25 +572,18 @@ class GeneralOperationsRepository @Inject constructor(
         )
     }
 
-    private suspend fun getLastTimeSessionActive(): Long? {
-        return sessionDao.getMostRecentSingle()?.sessionEndEpoch
-    }
+    private suspend fun getLastTimeSessionActive(): Long? = sessionDao.getMostRecentSingle()?.sessionEndEpoch
 
     suspend fun deleteAccessibilityEvents(ids: List<Int>) {
         accessibilityEventDao.deleteAccessibilityEvents(ids)
     }
 
-    suspend fun getSessions(): List<SessionEntity> {
-        return sessionDao.getMostRecent()
-    }
+    suspend fun getSessions(): List<SessionEntity> = sessionDao.getMostRecent()
 
-    suspend fun getSessionsById(sessionIds: List<String>): List<SessionEntity>? {
-        return sessionDao.getSessionByIds(sessionIds)
-    }
+    suspend fun getSessionsById(sessionIds: List<String>): List<SessionEntity>? = sessionDao.getSessionByIds(sessionIds)
 
-    suspend fun getAppSegmentsBySessionId(sessionIds: List<String>): List<AppSegmentEntity> {
-        return appSegmentDao.getAppSegmentsBySessionId(sessionIds)
-    }
+    suspend fun getAppSegmentsBySessionId(sessionIds: List<String>): List<AppSegmentEntity> =
+        appSegmentDao.getAppSegmentsBySessionId(sessionIds)
 
     suspend fun insertScreenshot(screenshotData: ScreenshotEntity) {
         screenshotDao.insertScreenshot(screenshotData)
@@ -624,21 +617,13 @@ class GeneralOperationsRepository @Inject constructor(
         screenshotZipDao.deleteZipObjSync(screenshotZip)
     }
 
-    suspend fun getZipCount(): Int {
-        return screenshotZipDao.getZipCount()
-    }
+    suspend fun getZipCount(): Int = screenshotZipDao.getZipCount()
 
-    suspend fun getZipsToUpload(): List<ScreenshotZipEntity> {
-        return screenshotZipDao.getAllZipObjs()
-    }
+    suspend fun getZipsToUpload(): List<ScreenshotZipEntity> = screenshotZipDao.getAllZipObjs()
 
-    suspend fun getUploadDaily(id: String): UploadDailyEntity {
-        return uploadDailyDao.get(id)
-    }
+    suspend fun getUploadDaily(id: String): UploadDailyEntity = uploadDailyDao.get(id)
 
-    suspend fun getUploadTotal(): UploadHistoryEntity {
-        return uploadHistoryDao.get()
-    }
+    suspend fun getUploadTotal(): UploadHistoryEntity = uploadHistoryDao.get()
 
     suspend fun upsertDaily(uploadDaily: UploadDailyEntity) {
         uploadDailyDao.upsert(uploadDaily)
@@ -648,46 +633,35 @@ class GeneralOperationsRepository @Inject constructor(
         uploadHistoryDao.upsert(uploadHistory)
     }
 
-    suspend fun getScreenshotCount(): Int {
-        return screenshotDao.getOcrCompleteOrRestrictedCount()
-    }
+    suspend fun getScreenshotCount(): Int = screenshotDao.getOcrCompleteOrRestrictedCount()
 
     /** Screenshots waiting for OCR, oldest first, up to the row with id [maxId]. */
-    suspend fun getScreenshotsToOcr(limit: Int, maxId: Int = Int.MAX_VALUE): List<ScreenshotEntity> {
-        return screenshotDao.getAllScreenshotsSortedByDateWhereOcrIsNotComplete(
+    suspend fun getScreenshotsToOcr(limit: Int, maxId: Int = Int.MAX_VALUE): List<ScreenshotEntity> =
+        screenshotDao.getAllScreenshotsSortedByDateWhereOcrIsNotComplete(
             limit = limit,
             offset = 0,
             maxId = maxId
         )
-    }
 
     suspend fun getMaxScreenshotId(): Int = screenshotDao.getMaxId() ?: 0
 
-    suspend fun getAllScreenshotsSortedByDateWhereOcrIsComplete(limit: Int, offset: Int): List<ScreenshotEntity> {
-        return screenshotDao.getAllScreenshotsSortedByDateWhereOcrIsComplete(
+    suspend fun getAllScreenshotsSortedByDateWhereOcrIsComplete(limit: Int, offset: Int): List<ScreenshotEntity> =
+        screenshotDao.getAllScreenshotsSortedByDateWhereOcrIsComplete(
             limit = limit,
             offset = offset
         )
-    }
 
-    suspend fun getAllSessionsWithoutAppSegments(): List<String> {
-        return screenshotDao.getAllSessionsWithoutAppSegments()
-    }
+    suspend fun getAllSessionsWithoutAppSegments(): List<String> = screenshotDao.getAllSessionsWithoutAppSegments()
 
-    suspend fun getLogs(limit: Int, offset: Int): List<LogEventEntity> {
-        return logEventDao.getLogsFrom(
-            limit = limit,
-            offset = offset
-        )
-    }
+    suspend fun getLogs(limit: Int, offset: Int): List<LogEventEntity> = logEventDao.getLogsFrom(
+        limit = limit,
+        offset = offset
+    )
 
-    suspend fun logCount(): Int {
-        return logEventDao.logCount()
-    }
+    suspend fun logCount(): Int = logEventDao.logCount()
 
-    private suspend fun getScreenshotsBySessionId(sessionId: String): List<ScreenshotEntity> {
-        return screenshotDao.getScreenshotsBySessionId(sessionId)
-    }
+    private suspend fun getScreenshotsBySessionId(sessionId: String): List<ScreenshotEntity> =
+        screenshotDao.getScreenshotsBySessionId(sessionId)
 
     fun getPaginateScreenshotsById(start: Long, lastId: Int?, limit: Int): List<ScreenshotEntity> {
         // Instead of using OFFSET, use a WHERE clause with the last ID

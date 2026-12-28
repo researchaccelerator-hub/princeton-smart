@@ -29,8 +29,8 @@ import androidx.lifecycle.lifecycleScope
 import androidx.navigation.findNavController
 import androidx.preference.PreferenceManager
 import com.amplifyframework.core.Amplify
-import com.screenlake.databinding.ActivityMainBinding
 import com.screenlake.data.repository.GeneralOperationsRepository
+import com.screenlake.databinding.ActivityMainBinding
 import com.screenlake.recorder.constants.ConstantSettings
 import com.screenlake.recorder.constants.ResearchConfig
 import com.screenlake.recorder.services.AuthRecoveryCoordinator
@@ -48,7 +48,9 @@ import kotlinx.coroutines.launch
 import timber.log.Timber
 
 @AndroidEntryPoint
-class MainActivity : AppCompatActivity(), ScreenRecordFragment.MediaProjectionCallback {
+class MainActivity :
+    AppCompatActivity(),
+    ScreenRecordFragment.MediaProjectionCallback {
 
     @Inject
     lateinit var generalOperationsRepository: GeneralOperationsRepository
@@ -208,7 +210,10 @@ class MainActivity : AppCompatActivity(), ScreenRecordFragment.MediaProjectionCa
             // foreground service cannot start from the background. Leave recording expected so
             // the next resume retries.
             if (!lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) return@launch
-            ContextCompat.startForegroundService(this@MainActivity, Intent(this@MainActivity, ScreenshotService::class.java))
+            ContextCompat.startForegroundService(
+                this@MainActivity,
+                Intent(this@MainActivity, ScreenshotService::class.java)
+            )
         }
     }
 
@@ -318,7 +323,9 @@ class MainActivity : AppCompatActivity(), ScreenRecordFragment.MediaProjectionCa
 
     override fun onOptionsItemSelected(item: MenuItem) = when (item.itemId) {
         R.id.action_settings -> true
+
         R.id.action_restricted_apps -> true
+
         R.id.logout -> {
             Amplify.Auth.signOut(
                 { Timber.tag("AuthQuickStart").d("Sign out failed") },
@@ -326,6 +333,7 @@ class MainActivity : AppCompatActivity(), ScreenRecordFragment.MediaProjectionCa
             )
             true
         }
+
         else -> super.onOptionsItemSelected(item)
     }
 
@@ -342,9 +350,12 @@ class MainActivity : AppCompatActivity(), ScreenRecordFragment.MediaProjectionCa
     }
 
     private fun getMainActivityPendingIntent() = PendingIntent.getActivity(
-        this, 0, Intent(this, MainActivity::class.java).apply {
+        this,
+        0,
+        Intent(this, MainActivity::class.java).apply {
             action = ConstantSettings.ACTION_SHOW_RECORDING_FRAGMENT
-        }, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        },
+        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
     )
 
     override fun onNewIntent(intent: Intent?) {
@@ -360,8 +371,10 @@ class MainActivity : AppCompatActivity(), ScreenRecordFragment.MediaProjectionCa
                 manager = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
                 requestMediaProjection()
             }
+
             // The upload recovery notification ("Sign in to resume uploads").
             NotificationHelper.ACTION_OPEN_LOGIN -> openLoginForRecovery(intent)
+
             // Legacy path: restart triggered programmatically from within the app.
             "ACTION_RESTART_PROJECTION" -> {
                 val fragment = ScreenRecordFragment.newInstance().apply {
@@ -377,11 +390,8 @@ class MainActivity : AppCompatActivity(), ScreenRecordFragment.MediaProjectionCa
     }
 
     override fun onMediaProjectionRequested() {
-
     }
 
     override fun onMediaProjectionResult(resultCode: Int, data: Intent?) {
-
     }
-
 }

@@ -231,11 +231,7 @@ object ResearchConfig {
  * @param intervalMs   Milliseconds between screenshot captures.
  * @param displayLabel Human-readable label for documentation and logs.
  */
-enum class DataCollectionPreset(
-    val fps: Double,
-    val intervalMs: Long,
-    val displayLabel: String
-) {
+enum class DataCollectionPreset(val fps: Double, val intervalMs: Long, val displayLabel: String) {
     LOW(fps = 0.1, intervalMs = 10_000L, displayLabel = "Low (1 screenshot / 10 s)"),
     MEDIUM(fps = 0.2, intervalMs = 5_000L, displayLabel = "Medium (1 screenshot / 5 s)"),
     HIGH(fps = 1.0, intervalMs = 1_000L, displayLabel = "High (1 screenshot / 1 s)")

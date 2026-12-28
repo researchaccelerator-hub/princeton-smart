@@ -10,6 +10,4 @@ import com.screenlake.data.database.entity.PanelInviteEntity
  * @property items The list of panel invite items.
  */
 @Keep
-data class PanelInvitesItem(
-    @Expose val items: List<PanelInviteEntity>
-)
+data class PanelInvitesItem(@Expose val items: List<PanelInviteEntity>)

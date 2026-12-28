@@ -61,21 +61,27 @@ class RegisterConfirmPassword : Fragment() {
             findNavController().navigate(R.id.closeRegisterWindow)
         }
 
-        isRegisteredIn.observe(viewLifecycleOwner, Observer {
-            if(it){
-                isRegisteredIn.removeObservers(viewLifecycleOwner)
-                findNavController().navigate(R.id.registerConfirmEmailFragment)
-            }else{
-                binding.registerConfirmPasswordNext.text = getString(R.string.next)
-                binding.registerConfirmPasswordNext.error = loginErrorMsg.value
+        isRegisteredIn.observe(
+            viewLifecycleOwner,
+            Observer {
+                if (it) {
+                    isRegisteredIn.removeObservers(viewLifecycleOwner)
+                    findNavController().navigate(R.id.registerConfirmEmailFragment)
+                } else {
+                    binding.registerConfirmPasswordNext.text = getString(R.string.next)
+                    binding.registerConfirmPasswordNext.error = loginErrorMsg.value
+                }
             }
-        })
+        )
 
-        loginErrorMsg.observe(viewLifecycleOwner, Observer {
-            if(!it.isEmpty()){
-                alertView(it)
+        loginErrorMsg.observe(
+            viewLifecycleOwner,
+            Observer {
+                if (!it.isEmpty()) {
+                    alertView(it)
+                }
             }
-        })
+        )
 
         binding.registerConfirmPasswordFirst.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(charSequence: CharSequence, i: Int, i1: Int, i2: Int) {}
@@ -93,16 +99,16 @@ class RegisterConfirmPassword : Fragment() {
             password1 = binding.registerConfirmPasswordFirst.text.toString().trim()
             password2 = binding.registerConfirmPasswordSecond.text.toString().trim()
 
-            if(password1.isBlank()){
+            if (password1.isBlank()) {
                 binding.registerConfirmPasswordFirst.setError(getString(R.string.must_not_be_empty), null)
-            }else if(password2.isBlank()){
+            } else if (password2.isBlank()) {
                 binding.registerConfirmPasswordSecond.setError(getString(R.string.must_not_be_empty), null)
-            }else if(password1.isBlank() && password2.isBlank()){
+            } else if (password1.isBlank() && password2.isBlank()) {
                 binding.registerConfirmPasswordFirst.setError(getString(R.string.must_not_be_empty), null)
                 binding.registerConfirmPasswordSecond.setError(getString(R.string.must_not_be_empty), null)
-            }else if(password1 == password2 && validatepass(password1)){
+            } else if (password1 == password2 && validatepass(password1)) {
                 signUpUser(password1, this.requireContext())
-            }else{
+            } else {
                 binding.registerConfirmPasswordSecond.setError(getString(R.string.passwords_must_match), null)
             }
         }
@@ -110,13 +116,13 @@ class RegisterConfirmPassword : Fragment() {
 
     private fun signUpUser(password: String, context: Context) {
         amplifyRepository.password = password
-        if(!ConstantSettings.IS_PRODUCTION){
+        if (!ConstantSettings.IS_PRODUCTION) {
             isRegisteredIn.postValue(true)
-        }else{
-            if(HardwareChecks.isConnected(requireContext())){
+        } else {
+            if (HardwareChecks.isConnected(requireContext())) {
                 binding.registerConfirmPasswordNext.text = getString(R.string.loading)
                 cloudAuthentication.signUp(password, context)
-            }else{
+            } else {
                 binding.registerConfirmPasswordNext.text = getString(R.string.connect_to_wifi)
             }
         }
@@ -132,25 +138,21 @@ class RegisterConfirmPassword : Fragment() {
                 getString(R.string.ok),
                 DialogInterface.OnClickListener { dialoginterface, i ->
                     binding.registerConfirmPasswordNext.text = getString(R.string.next)
-                }).show()
+                }
+            ).show()
     }
 
-    override fun onCreateView(
-        inflater: LayoutInflater, container: ViewGroup?,
-        savedInstanceState: Bundle?
-    ): View {
+    override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View {
         binding = FragmentRegisterConfirmPasswordBinding.inflate(inflater, container, false)
         return binding.root
     }
 
-    fun validatepass(password: String) : Boolean {
-
+    fun validatepass(password: String): Boolean {
         // check for pattern
         val uppercase: Pattern = Pattern.compile("[A-Z]")
         val lowercase: Pattern = Pattern.compile("[a-z]")
         val digit: Pattern = Pattern.compile("[0-9]")
         val special: Pattern = Pattern.compile("[@#\$%^&+!=]")
-
 
         // if lowercase character is not present
         if (!lowercase.matcher(password).find()) {
@@ -172,7 +174,10 @@ class RegisterConfirmPassword : Fragment() {
 
         // if special character is not present
         if (!special.matcher(password).find()) {
-            binding.registerConfirmPasswordFirst.setError(getString(R.string.password_must_include_a_special_character), null)
+            binding.registerConfirmPasswordFirst.setError(
+                getString(R.string.password_must_include_a_special_character),
+                null
+            )
             return false
         }
 
@@ -195,7 +200,7 @@ class RegisterConfirmPassword : Fragment() {
     }
 
     companion object {
-        var isRegisteredIn  = MutableLiveData<Boolean>()
-        var loginErrorMsg  = MutableLiveData<String>()
+        var isRegisteredIn = MutableLiveData<Boolean>()
+        var loginErrorMsg = MutableLiveData<String>()
     }
 }

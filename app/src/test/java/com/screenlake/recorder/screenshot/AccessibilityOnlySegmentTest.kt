@@ -2,11 +2,11 @@ package com.screenlake.recorder.screenshot
 
 import com.screenlake.data.database.ScreenshotState
 import com.screenlake.data.database.entity.ScreenshotEntity
+import java.time.Instant
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.time.Instant
 
 /**
  * With screenshots disabled the service still writes one row per interval, with no image. Those
@@ -27,7 +27,7 @@ class AccessibilityOnlySegmentTest {
             row(0, "com.example.news"),
             row(5, "com.example.news"),
             row(10, "com.example.chat"),
-            row(15, "com.example.chat"),
+            row(15, "com.example.chat")
         )
 
         val result = DataTransformation.groupAndSortData(rows)

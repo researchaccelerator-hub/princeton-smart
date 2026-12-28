@@ -9,6 +9,4 @@ import com.google.gson.annotations.Expose
  * @property message Indicates whether the user exists.
  */
 @Keep
-data class UserExist(
-    @Expose val message: Boolean
-)
+data class UserExist(@Expose val message: Boolean)

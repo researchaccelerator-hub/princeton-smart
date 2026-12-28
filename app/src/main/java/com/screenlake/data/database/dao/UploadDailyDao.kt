@@ -18,13 +18,13 @@ interface UploadDailyDao {
      * Get UploadDaily object
      */
     @Query("SELECT * FROM UPLOAD_DAILY_TABLE WHERE id = :id")
-    suspend fun get(id: String) : UploadDailyEntity
+    suspend fun get(id: String): UploadDailyEntity
 
     /**
      * Get UploadDaily object
      */
     @Query("SELECT * FROM UPLOAD_DAILY_TABLE  ORDER BY timestamp DESC LIMIT 7")
-    suspend fun getMostRecent() : List<UploadDailyEntity>
+    suspend fun getMostRecent(): List<UploadDailyEntity>
 
     /**
      * Delete all.

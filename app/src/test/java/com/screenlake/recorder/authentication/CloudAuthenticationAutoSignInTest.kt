@@ -7,15 +7,16 @@ import io.mockk.mockk
 import io.mockk.mockkObject
 import io.mockk.unmockkObject
 import io.mockk.verify
+import java.lang.ref.WeakReference
 import org.junit.After
 import org.junit.Test
-import java.lang.ref.WeakReference
 
 class CloudAuthenticationAutoSignInTest {
 
     private val amplifyRepository = mockk<AmplifyRepository>()
     private val encryptedCredentialsStore = mockk<EncryptedCredentialsStore>()
-    private val cloudAuthentication = CloudAuthentication(amplifyRepository, encryptedCredentialsStore, mockk(relaxed = true))
+    private val cloudAuthentication =
+        CloudAuthentication(amplifyRepository, encryptedCredentialsStore, mockk(relaxed = true))
 
     @After
     fun tearDown() {

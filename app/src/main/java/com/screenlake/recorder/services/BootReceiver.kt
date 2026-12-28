@@ -5,10 +5,10 @@ import android.content.Context
 import android.content.Intent
 import com.screenlake.data.repository.GeneralOperationsRepository
 import dagger.hilt.android.AndroidEntryPoint
+import javax.inject.Inject
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import javax.inject.Inject
 
 /**
  * Logs the phone powering on and off as `PHONE_POWER_STATE` log events, which are uploaded with
@@ -46,8 +46,10 @@ class BootReceiver : BroadcastReceiver() {
 
         fun powerStateFor(action: String?): String? = when (action) {
             Intent.ACTION_BOOT_COMPLETED -> "POWER_ON"
+
             Intent.ACTION_SHUTDOWN,
             "android.intent.action.QUICKBOOT_POWEROFF" -> "POWER_OFF"
+
             else -> null
         }
     }

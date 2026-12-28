@@ -5,10 +5,10 @@ import android.content.SharedPreferences
 import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKeys
 import com.screenlake.data.model.EmailPasswordData
-import timber.log.Timber
 import java.lang.ref.WeakReference
 import javax.inject.Inject
 import javax.inject.Singleton
+import timber.log.Timber
 
 /**
  * Reads and writes credentials persisted in Android Keystore-backed encrypted shared
@@ -145,14 +145,13 @@ class EncryptedCredentialsStore @Inject constructor() {
         }
     }
 
-    private fun createPreferences(appContext: Context): SharedPreferences =
-        EncryptedSharedPreferences.create(
-            FILE_NAME,
-            MasterKeys.getOrCreate(MasterKeys.AES256_GCM_SPEC),
-            appContext,
-            EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
-            EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
-        )
+    private fun createPreferences(appContext: Context): SharedPreferences = EncryptedSharedPreferences.create(
+        FILE_NAME,
+        MasterKeys.getOrCreate(MasterKeys.AES256_GCM_SPEC),
+        appContext,
+        EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
+        EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
+    )
 
     companion object {
         private const val TAG = "EncryptedCredentialsStore"

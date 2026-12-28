@@ -5,7 +5,7 @@ import com.screenlake.data.database.entity.UserEntity
 
 @Dao
 interface UserDao {
-    //database interaction, uses coroutines
+    // database interaction, uses coroutines
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertUserObj(user: UserEntity)
 
@@ -19,7 +19,7 @@ interface UserDao {
     fun getUserSynchronously(): UserEntity
 
     @Query("UPDATE user_table SET panel_id = :panelId WHERE id = :id")
-    fun updatePanel(id:Int, panelId: String)
+    fun updatePanel(id: Int, panelId: String)
 
     /**
      * Deleting user

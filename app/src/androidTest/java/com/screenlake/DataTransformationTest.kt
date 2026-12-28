@@ -1,15 +1,15 @@
 package com.screenlake
 
-import com.screenlake.data.model.AppSegmentResult
 import com.screenlake.data.database.entity.AccessibilityEventEntity
 import com.screenlake.data.database.entity.ScreenshotEntity
 import com.screenlake.data.database.entity.SessionEntity
+import com.screenlake.data.model.AppSegmentResult
 import com.screenlake.recorder.screenshot.DataTransformation
+import java.time.Instant
+import java.util.regex.Pattern
 import org.junit.Assert.*
 import org.junit.Before
 import org.junit.Test
-import java.time.Instant
-import java.util.regex.Pattern
 
 class DataTransformationTest {
 
@@ -334,4 +334,3 @@ class DataTransformationTest {
         )
     }
 }
-

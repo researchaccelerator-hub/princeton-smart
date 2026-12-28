@@ -1,5 +1,6 @@
 package com.screenlake.data.repository
 
+import android.app.Application
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import com.screenlake.data.database.dao.AccessibilityEventDao
@@ -16,6 +17,8 @@ import com.screenlake.data.database.dao.UploadHistoryDao
 import com.screenlake.data.database.dao.UserDao
 import com.screenlake.data.database.entity.UserEntity
 import com.screenlake.recorder.authentication.CloudAuthentication
+import com.screenlake.recorder.constants.ConstantSettings
+import com.screenlake.recorder.services.ScreenshotService
 import io.mockk.coVerify
 import io.mockk.mockk
 import io.mockk.verify
@@ -27,9 +30,6 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
-import android.app.Application
-import com.screenlake.recorder.constants.ConstantSettings
-import com.screenlake.recorder.services.ScreenshotService
 
 /**
  * Covers the same-user/different-user reconciliation added alongside the credential-expiry
@@ -75,7 +75,7 @@ class GeneralOperationsRepositoryReauthTest {
             uploadHistoryDao = mockk<UploadHistoryDao>(relaxed = true),
             uploadDailyDao = mockk<UploadDailyDao>(relaxed = true),
             restrictedAppDao = mockk<RestrictedAppDao>(relaxed = true),
-            packageEventDao = mockk<PackageEventDao>(relaxed = true),
+            packageEventDao = mockk<PackageEventDao>(relaxed = true)
         )
         repo.cloudAuthentication = cloudAuthentication
         return repo
@@ -87,14 +87,14 @@ class GeneralOperationsRepositoryReauthTest {
         tenantId: String = "acme_tenant",
         tenantName: String = "Acme",
         panelId: String = "panel_9",
-        panelName: String = "Acme Panel",
+        panelName: String = "Acme Panel"
     ) = UserEntity(
         email = email,
         emailHash = emailHash,
         tenantId = tenantId,
         tenantName = tenantName,
         panelId = panelId,
-        panelName = panelName,
+        panelName = panelName
     )
 
     private fun bareLoggedInUser(email: String) = UserEntity(email = email)
@@ -159,7 +159,7 @@ class GeneralOperationsRepositoryReauthTest {
                 tenantId = "acme_tenant",
                 tenantName = "Acme",
                 panelId = "panel_9",
-                panelName = "Acme Panel",
+                panelName = "Acme Panel"
             )
         )
 
@@ -257,17 +257,18 @@ class GeneralOperationsRepositoryReauthTest {
     }
 
     @Test
-    fun `signing out and keeping data deletes the user but not the data, and the same user gets their invite code back`() = runTest {
-        val repo = buildRepository()
-        repo.signOutKeepingData(outgoingUser("participant@example.com", emailHash = "4321"))
+    fun `signing out and keeping data deletes the user but not the data, and the same user gets their invite code back`() =
+        runTest {
+            val repo = buildRepository()
+            repo.signOutKeepingData(outgoingUser("participant@example.com", emailHash = "4321"))
 
-        coVerify { userDao.deleteUser() }
-        coVerify(exactly = 0) { screenshotDao.nukeTable() }
+            coVerify { userDao.deleteUser() }
+            coVerify(exactly = 0) { screenshotDao.nukeTable() }
 
-        val returning = bareLoggedInUser("participant@example.com")
-        repo.reconcilePendingReauthUser(returning)
-        assertEquals("4321", returning.emailHash)
-    }
+            val returning = bareLoggedInUser("participant@example.com")
+            repo.reconcilePendingReauthUser(returning)
+            assertEquals("4321", returning.emailHash)
+        }
 
     @Test
     fun `the login screen is warned only when a different account would wipe pending data`() = runTest {

@@ -13,13 +13,13 @@ import com.screenlake.data.repository.AmplifyRepository
 import com.screenlake.recorder.services.util.CognitoErrorHelper
 import com.screenlake.ui.fragments.onboarding.RegisterConfirmPassword
 import dagger.hilt.android.qualifiers.ApplicationContext
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
-import timber.log.Timber
 import java.lang.ref.WeakReference
 import java.security.MessageDigest
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import timber.log.Timber
 
 @Singleton
 class CloudAuthentication @Inject constructor(
@@ -41,13 +41,17 @@ class CloudAuthentication @Inject constructor(
                 val session = authSession as AWSCognitoAuthSession
                 if (session.isSignedIn) {
                     Timber.d("User is signed in")
-                } else if (session.awsCredentials.error is AuthException.SignedOutException || session.userSub.error is AuthException.SignedOutException) {
+                } else if (session.awsCredentials.error is AuthException.SignedOutException ||
+                    session.userSub.error is AuthException.SignedOutException
+                ) {
                     Timber.d("User is signed out")
                     onBadSession()
                 } else if (session.awsCredentials.error == null) {
                     Timber.d("Session is valid")
                 } else {
-                    Timber.w("Session is not signed in and not a recognized signed-out state: ${session.awsCredentials.error}")
+                    Timber.w(
+                        "Session is not signed in and not a recognized signed-out state: ${session.awsCredentials.error}"
+                    )
                     onBadSession()
                 }
             },
@@ -109,11 +113,14 @@ class CloudAuthentication @Inject constructor(
             .userAttribute(AuthUserAttributeKey.email(), amplifyRepository.email)
             .build()
 
-        Amplify.Auth.signUp(amplifyRepository.email, password, options,
+        Amplify.Auth.signUp(
+            amplifyRepository.email,
+            password,
+            options,
             { result ->
                 Timber.d("Sign up result: $result")
                 RegisterConfirmPassword.isRegisteredIn.postValue(true)
-             },
+            },
             { error ->
                 RegisterConfirmPassword.isRegisteredIn.postValue(false)
                 val errorMessage = CognitoErrorHelper.getSignUpMessage(context, error)
@@ -134,7 +141,9 @@ class CloudAuthentication @Inject constructor(
          * @param password The password.
          */
         fun signIn(email: String, password: String) {
-            Amplify.Auth.signIn(email, password,
+            Amplify.Auth.signIn(
+                email,
+                password,
                 { result -> Timber.d("Sign in result: $result") },
                 { error -> Timber.e("Sign in error: $error") }
             )
@@ -147,7 +156,9 @@ class CloudAuthentication @Inject constructor(
          * @param password The password.
          */
         fun signInAsync(email: String, password: String) {
-            Amplify.Auth.signIn(email, password,
+            Amplify.Auth.signIn(
+                email,
+                password,
                 { result -> Timber.d("Sign in result: $result") },
                 { error -> Timber.e("Sign in error: $error") }
             )

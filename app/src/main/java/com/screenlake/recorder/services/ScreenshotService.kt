@@ -7,9 +7,10 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
+import android.content.Context
 import android.content.Intent
-import android.content.pm.ServiceInfo
 import android.content.IntentFilter
+import android.content.pm.ServiceInfo
 import android.graphics.Bitmap
 import android.graphics.PixelFormat
 import android.hardware.display.DisplayManager
@@ -37,22 +38,38 @@ import com.screenlake.data.database.entity.UserEntity
 import com.screenlake.data.model.AppInfo
 import com.screenlake.data.repository.GeneralOperationsRepository
 import com.screenlake.recorder.constants.CaptureSettings
-import com.screenlake.recorder.constants.ResearchConfig
 import com.screenlake.recorder.constants.ConstantSettings.ACTION_PAUSE_SERVICE
 import com.screenlake.recorder.constants.ConstantSettings.ACTION_STOP_SERVICE
 import com.screenlake.recorder.constants.ConstantSettings.RESTRICTED_APPS
 import com.screenlake.recorder.constants.ConstantSettings.SCREENSHOT_MAPPING
+import com.screenlake.recorder.constants.ResearchConfig
 import com.screenlake.recorder.ocr.Assets
 import com.screenlake.recorder.ocr.Recognize
 import com.screenlake.recorder.screenshot.ScreenCollectorSvc
 import com.screenlake.recorder.services.util.ScreenshotData
+import com.screenlake.recorder.services.util.SharedPreferencesUtil
 import com.screenlake.recorder.utilities.BaseUtility.getForegroundTaskPackageName
+import com.screenlake.recorder.utilities.ScreenshotBitmap
 import com.screenlake.recorder.utilities.TimeUtility
 import com.screenlake.recorder.utilities.record
-import com.screenlake.recorder.utilities.ScreenshotBitmap
+import com.screenlake.recorder.utilities.silence
 import com.screenlake.recorder.viewmodels.WorkerProgressManager
 import dagger.hilt.android.AndroidEntryPoint
 import jakarta.inject.Inject
+import java.io.File
+import java.io.FileOutputStream
+import java.io.IOException
+import java.text.SimpleDateFormat
+import java.time.Instant
+import java.util.Collections
+import java.util.Date
+import java.util.HashSet
+import java.util.Locale
+import java.util.UUID
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
+import kotlin.collections.chunked
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineExceptionHandler
@@ -60,36 +77,21 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import timber.log.Timber
-import java.io.File
-import java.io.FileOutputStream
-import java.io.IOException
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.HashSet
-import java.util.Locale
-import java.util.UUID
-import java.util.Collections
-import java.time.Instant
-import kotlinx.coroutines.joinAll
-import java.util.concurrent.TimeUnit
-import java.util.concurrent.atomic.AtomicBoolean
-import java.util.concurrent.atomic.AtomicInteger
-import com.screenlake.recorder.services.util.SharedPreferencesUtil
-import com.screenlake.recorder.utilities.silence
-import kotlinx.coroutines.TimeoutCancellationException
-import kotlin.collections.chunked
-import android.content.Context
 
 @AndroidEntryPoint
-class ScreenshotService : Service(), ScreenStateReceiver.ScreenStateCallback {
+class ScreenshotService :
+    Service(),
+    ScreenStateReceiver.ScreenStateCallback {
     companion object {
         var lastOcrTime = 0L
         var manualOcr = MutableLiveData<Boolean>()
@@ -106,11 +108,13 @@ class ScreenshotService : Service(), ScreenStateReceiver.ScreenStateCallback {
         val isPaused = MutableLiveData<Boolean>()
         var offlineUpdates = MutableLiveData<Int>()
         var pausedTimer = MutableLiveData<String>()
+
         // Written by ScreenRecordFragment.updateMediaProjectionInService(); the service
         // uses its own private mediaProjection instance, but this companion reference
         // must remain for the fragment to compile.
         var projection: MediaProjection? = null
         var isProjectionValid = MutableLiveData<Boolean>()
+
         // Settings
         var uploadOverWifi = MutableLiveData<Boolean>()
         var uploadOverPower = MutableLiveData<Boolean>()
@@ -140,11 +144,12 @@ class ScreenshotService : Service(), ScreenStateReceiver.ScreenStateCallback {
         const val INTERRUPTION_CHANNEL_ID = "screen_sharing_interruption_v2"
         const val EXTRA_RESULT_CODE = "resultCode"
         const val EXTRA_DATA = "data"
+
         /** Time between screenshots, from the study's capture preset. */
         val SCREENSHOT_INTERVAL_MS: Long = ResearchConfig.ACTIVE_PRESET.intervalMs
         const val RESTART_NOTIFICATION_ID = 1338
         private const val MAX_RETRY_ATTEMPTS = 3
-        private const val SCREENSHOT_TIMEOUT_MS = 5000L  // 5 seconds timeout for screenshot operations
+        private const val SCREENSHOT_TIMEOUT_MS = 5000L // 5 seconds timeout for screenshot operations
         private const val ERROR_NOTIFICATION_ID = 1339
         private const val SCREEN_UNLOCK_PROBE_DELAY_MS = 500L
         private const val MAX_SCREEN_UNLOCK_PROBES = 10
@@ -153,6 +158,7 @@ class ScreenshotService : Service(), ScreenStateReceiver.ScreenStateCallback {
             ProjectionInterruptionState.SCREEN_LOCKED_CONSENT_REQUIRED
         )
         val isRunning = MutableLiveData<Boolean>()
+
         // Action for restarting media projection
         const val ACTION_RESTART_PROJECTION = "com.example.screenshotapp.RESTART_PROJECTION"
         const val ACTION_REQUEST_MEDIA_PROJECTION = "ACTION_REQUEST_MEDIA_PROJECTION"
@@ -179,8 +185,8 @@ class ScreenshotService : Service(), ScreenStateReceiver.ScreenStateCallback {
         var lastUnlockTime: Long? = null
 
         private const val TAG = "OcrWorker"
-        private const val BATCH_SIZE = 10  // Number of images to process per batch
-        private const val OCR_IMAGE_THRESHOLD = 5  // Minimum number of images to trigger OCR
+        private const val BATCH_SIZE = 10 // Number of images to process per batch
+        private const val OCR_IMAGE_THRESHOLD = 5 // Minimum number of images to trigger OCR
         private const val OCR_FETCH_BATCH_SIZE = 100
 
         // Set when a Stop ends the service. The next instance in this process then keeps the
@@ -193,7 +199,7 @@ class ScreenshotService : Service(), ScreenStateReceiver.ScreenStateCallback {
         @Volatile
         private var stoppedSessionId: String? = null
 
-        fun postInitialValues(){
+        fun postInitialValues() {
             screenshotInterval.postValue(SCREENSHOT_MAPPING[ScreenshotService.Companion.framesPerSecond])
             isPaused.postValue(false)
             uploadCountMsg.postValue(0)
@@ -209,16 +215,15 @@ class ScreenshotService : Service(), ScreenStateReceiver.ScreenStateCallback {
         }
 
         fun isRestrictedApp(appAPK: String?): Boolean {
-
             if (appAPK.isNullOrEmpty()) return false
 
             if (ResearchConfig.ALLOWED_APPS_OVERRIDE.contains(appAPK)) return false
 
             val nameFromApk = ScreenshotService.appNameVsPackageName.getOrDefault(appAPK, "")
             val userRestricted = ScreenshotService.restrictedApps.value?.contains(nameFromApk) ?: false
-            val isRestrictedApp = RESTRICTED_APPS.contains(appAPK)
-                    || ResearchConfig.ADDITIONAL_BLOCKED_APPS.contains(appAPK)
-                    || userRestricted
+            val isRestrictedApp = RESTRICTED_APPS.contains(appAPK) ||
+                ResearchConfig.ADDITIONAL_BLOCKED_APPS.contains(appAPK) ||
+                userRestricted
 
             if (isRestrictedApp) {
                 Timber.tag("RestrictedApps").d("*** Restricted App: %s ***", nameFromApk)
@@ -227,11 +232,9 @@ class ScreenshotService : Service(), ScreenStateReceiver.ScreenStateCallback {
             return isRestrictedApp
         }
 
-        fun isMediaProjectionRequestPending(context: Context): Boolean {
-            return shouldRequestMediaProjection.value == true ||
-                context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-                    .getBoolean(PREF_PENDING_MEDIA_PROJECTION_REQUEST, false)
-        }
+        fun isMediaProjectionRequestPending(context: Context): Boolean = shouldRequestMediaProjection.value == true ||
+            context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .getBoolean(PREF_PENDING_MEDIA_PROJECTION_REQUEST, false)
 
         fun markMediaProjectionRequestPending(context: Context) {
             context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -274,6 +277,7 @@ class ScreenshotService : Service(), ScreenStateReceiver.ScreenStateCallback {
     private var screenUnlockProbe: Runnable? = null
     var moveForward = true
     private var screenshotJob: Job? = null
+
     // Marker rows and screenshot rows still being written; segmentation (and the OCR run that
     // follows) waits for them so they get a segment (the zip queries need one) in the same pass.
     private val pendingRowWrites: MutableList<Job> = Collections.synchronizedList(mutableListOf())
@@ -284,7 +288,6 @@ class ScreenshotService : Service(), ScreenStateReceiver.ScreenStateCallback {
     private var threadLooper: Looper? = null
     var mHandler: Handler? = null
     var processedCount = 0
-
 
     // Create an exception handler for coroutines
     private val errorHandler = CoroutineExceptionHandler { _, exception ->
@@ -329,6 +332,7 @@ class ScreenshotService : Service(), ScreenStateReceiver.ScreenStateCallback {
     // Makes "mark recording expected" (a start) and "clear it" (a Stop) mutually exclusive, with a
     // counter that tells a start whether a Stop has happened since it began.
     private val expectationLock = Any()
+
     @Volatile
     private var stopGeneration = 0
 
@@ -342,9 +346,7 @@ class ScreenshotService : Service(), ScreenStateReceiver.ScreenStateCallback {
     @Volatile
     private var stopSaveGate: CompletableDeferred<Unit>? = null
 
-    override fun onBind(intent: Intent?): IBinder? {
-        return null
-    }
+    override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onCreate() {
         super.onCreate()
@@ -396,19 +398,22 @@ class ScreenshotService : Service(), ScreenStateReceiver.ScreenStateCallback {
         }
     }
 
-    private fun pauseRecordingForMinutes()
-    {
-        if(isRunning.value == true && isPaused.value!!){
-            countDownTimer = object : CountDownTimer(pauseTiming.value!!, 1000)  {
+    private fun pauseRecordingForMinutes() {
+        if (isRunning.value == true && isPaused.value!!) {
+            countDownTimer = object : CountDownTimer(pauseTiming.value!!, 1000) {
 
                 override fun onTick(millisUntilFinished: Long) {
-                    if(isPaused.value == false){
+                    if (isPaused.value == false) {
                         handleResumeService()
-                    }else{
-                        pausedTimer.postValue(getString(com.screenlake.R.string.pause_resuming_in,
-                            TimeUnit.MILLISECONDS.toMinutes(millisUntilFinished),
-                            TimeUnit.MILLISECONDS.toSeconds(millisUntilFinished) -
-                                    TimeUnit.MINUTES.toSeconds(TimeUnit.MILLISECONDS.toMinutes(millisUntilFinished))))
+                    } else {
+                        pausedTimer.postValue(
+                            getString(
+                                com.screenlake.R.string.pause_resuming_in,
+                                TimeUnit.MILLISECONDS.toMinutes(millisUntilFinished),
+                                TimeUnit.MILLISECONDS.toSeconds(millisUntilFinished) -
+                                    TimeUnit.MINUTES.toSeconds(TimeUnit.MILLISECONDS.toMinutes(millisUntilFinished))
+                            )
+                        )
                     }
                 }
 
@@ -418,7 +423,7 @@ class ScreenshotService : Service(), ScreenStateReceiver.ScreenStateCallback {
             }
 
             countDownTimer?.start()
-        }else if(isPaused.value != null && !isPaused.value!!){
+        } else if (isPaused.value != null && !isPaused.value!!) {
             countDownTimer?.cancel()
             pausedTimer.postValue("")
             isPaused.postValue(false)
@@ -465,8 +470,11 @@ class ScreenshotService : Service(), ScreenStateReceiver.ScreenStateCallback {
             if (intent != null) {
                 when (intent.action) {
                     ACTION_STOP_SERVICE -> handleStop(startId, intent.getBooleanExtra(EXTRA_SIGN_OUT, false))
+
                     ACTION_PAUSE_SERVICE -> handlePauseService()
+
                     ACTION_RESUME_SERVICE -> handleResumeService()
+
                     ACTION_MEDIA_PROJECTION_DENIED -> {
                         markMediaProjectionRequestPending(this)
                         logProjectionPromptEvent("result=denied")
@@ -503,6 +511,7 @@ class ScreenshotService : Service(), ScreenStateReceiver.ScreenStateCallback {
                         // Does nothing unless the projection was set up above.
                         startCapturing()
                     }
+
                     else -> {
                         if (!ResearchConfig.SCREENSHOTS_ENABLED) {
                             startAccessibilityOnlyCapture()
@@ -521,7 +530,12 @@ class ScreenshotService : Service(), ScreenStateReceiver.ScreenStateCallback {
                             resultData = newData
                             setupMediaProjection(newResultCode, newData)
                         } else {
-                            CoroutineScope(Dispatchers.IO).launch { generalOperationsRepository.saveLog("MEDIA_PROJECTION", "Permission denied for initial start") }
+                            CoroutineScope(Dispatchers.IO).launch {
+                                generalOperationsRepository.saveLog(
+                                    "MEDIA_PROJECTION",
+                                    "Permission denied for initial start"
+                                )
+                            }
                             Timber.e("Permission screensharing denied for initial start")
                         }
 
@@ -532,33 +546,50 @@ class ScreenshotService : Service(), ScreenStateReceiver.ScreenStateCallback {
             }
         } catch (e: Exception) {
             Timber.e(e, "Error in onStartCommand")
-            CoroutineScope(Dispatchers.IO).launch { generalOperationsRepository.saveLog("MEDIA_PROJECTION", "${e.message} -> ${e.stackTrace}") }
-            showErrorNotification(getString(com.screenlake.R.string.notif_error_service_start_title), getString(com.screenlake.R.string.notif_error_service_start_text, e.message.orEmpty()))
+            CoroutineScope(Dispatchers.IO).launch {
+                generalOperationsRepository.saveLog("MEDIA_PROJECTION", "${e.message} -> ${e.stackTrace}")
+            }
+            showErrorNotification(
+                getString(com.screenlake.R.string.notif_error_service_start_title),
+                getString(com.screenlake.R.string.notif_error_service_start_text, e.message.orEmpty())
+            )
         }
         return START_NOT_STICKY
     }
 
     private fun screenshotIntervalText(): String {
         val seconds = (SCREENSHOT_INTERVAL_MS / 1000).toInt()
-        return resources.getQuantityString(com.screenlake.R.plurals.taking_screenshots_every_n_seconds, seconds, seconds)
+        return resources.getQuantityString(
+            com.screenlake.R.plurals.taking_screenshots_every_n_seconds,
+            seconds,
+            seconds
+        )
     }
 
     private fun startForeground() {
         val notificationIntent = Intent(this, MainActivity::class.java)
         val pendingIntent = PendingIntent.getActivity(
-            this, 0, notificationIntent,
+            this,
+            0,
+            notificationIntent,
             PendingIntent.FLAG_IMMUTABLE
         )
 
         val screenshotsEnabled = ResearchConfig.SCREENSHOTS_ENABLED
         val notification = NotificationCompat.Builder(this, CHANNEL_ID)
             .setContentTitle(
-                if (screenshotsEnabled) getString(com.screenlake.R.string.notif_screenshot_service_title)
-                else getString(com.screenlake.R.string.accessibility_only_service_title)
+                if (screenshotsEnabled) {
+                    getString(com.screenlake.R.string.notif_screenshot_service_title)
+                } else {
+                    getString(com.screenlake.R.string.accessibility_only_service_title)
+                }
             )
             .setContentText(
-                if (screenshotsEnabled) screenshotIntervalText()
-                else getString(com.screenlake.R.string.accessibility_only_notification_text)
+                if (screenshotsEnabled) {
+                    screenshotIntervalText()
+                } else {
+                    getString(com.screenlake.R.string.accessibility_only_notification_text)
+                }
             )
             .setSmallIcon(com.screenlake.R.drawable.logo_just_square_small)
             .setContentIntent(pendingIntent)
@@ -573,7 +604,9 @@ class ScreenshotService : Service(), ScreenStateReceiver.ScreenStateCallback {
             }
         } catch (e: Exception) {
             Timber.e(e, "Error starting foreground service")
-            CoroutineScope(Dispatchers.IO).launch { generalOperationsRepository.saveLog("MEDIA_PROJECTION", "${e.message} -> ${e.stackTrace}") }
+            CoroutineScope(Dispatchers.IO).launch {
+                generalOperationsRepository.saveLog("MEDIA_PROJECTION", "${e.message} -> ${e.stackTrace}")
+            }
             // Fallback to starting foreground without type
             try {
                 if (!screenshotsEnabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
@@ -586,7 +619,9 @@ class ScreenshotService : Service(), ScreenStateReceiver.ScreenStateCallback {
                 }
             } catch (e2: Exception) {
                 Timber.e(e2, "Critical error starting foreground service")
-                CoroutineScope(Dispatchers.IO).launch { generalOperationsRepository.saveLog("MEDIA_PROJECTION", "${e.message} -> ${e.stackTrace}") }
+                CoroutineScope(Dispatchers.IO).launch {
+                    generalOperationsRepository.saveLog("MEDIA_PROJECTION", "${e.message} -> ${e.stackTrace}")
+                }
                 stopSelf()
             }
         }
@@ -616,41 +651,58 @@ class ScreenshotService : Service(), ScreenStateReceiver.ScreenStateCallback {
             if (mediaProjection == null) {
                 Timber.e("Media projection is null after getMediaProjection")
                 isMediaProjectionPromptInFlight.set(false)
-                showErrorNotification(getString(com.screenlake.R.string.notif_error_generic_title), getString(com.screenlake.R.string.notif_error_media_projection_null))
+                showErrorNotification(
+                    getString(com.screenlake.R.string.notif_error_generic_title),
+                    getString(com.screenlake.R.string.notif_error_media_projection_null)
+                )
                 transitionProjectionState(ProjectionInterruptionState.ERROR, "get_media_projection_returned_null")
                 return
             }
 
-            mediaProjection?.registerCallback(object : MediaProjection.Callback() {
-                override fun onStop() {
-                    Timber.d("MediaProjection.Callback.onStop() fired")
-                    isMediaProjectionValid.value = false
+            mediaProjection?.registerCallback(
+                object : MediaProjection.Callback() {
+                    override fun onStop() {
+                        Timber.d("MediaProjection.Callback.onStop() fired")
+                        isMediaProjectionValid.value = false
 
-                    val stopWasRequestedByApp = suppressNextProjectionStopPrompt.getAndSet(false)
-                    val locked = isScreenLocked.get() || isDeviceCurrentlyLocked()
-                    if (!stopWasRequestedByApp) {
-                        transitionProjectionState(
-                            if (locked) ProjectionInterruptionState.SCREEN_LOCKED_CONSENT_REQUIRED
-                            else ProjectionInterruptionState.CONSENT_REQUIRED,
-                            "media_projection_on_stop"
-                        )
-                        markMediaProjectionRequestPending(this@ScreenshotService)
-                        showProjectionStoppedNotificationWhenAppropriate("media_projection_stopped")
-                        finalizeInterruptionSession(
-                            if (locked) "SCREEN_OFF_MEDIA_PROJECTION_REVOKED"
-                            else "MEDIA_PROJECTION_REVOKED"
-                        )
+                        val stopWasRequestedByApp = suppressNextProjectionStopPrompt.getAndSet(false)
+                        val locked = isScreenLocked.get() || isDeviceCurrentlyLocked()
+                        if (!stopWasRequestedByApp) {
+                            transitionProjectionState(
+                                if (locked) {
+                                    ProjectionInterruptionState.SCREEN_LOCKED_CONSENT_REQUIRED
+                                } else {
+                                    ProjectionInterruptionState.CONSENT_REQUIRED
+                                },
+                                "media_projection_on_stop"
+                            )
+                            markMediaProjectionRequestPending(this@ScreenshotService)
+                            showProjectionStoppedNotificationWhenAppropriate("media_projection_stopped")
+                            finalizeInterruptionSession(
+                                if (locked) {
+                                    "SCREEN_OFF_MEDIA_PROJECTION_REVOKED"
+                                } else {
+                                    "MEDIA_PROJECTION_REVOKED"
+                                }
+                            )
+                        }
+
+                        releaseProjectionResources()
                     }
-
-                    releaseProjectionResources()
-                }
-            }, Handler(Looper.getMainLooper()))
+                },
+                Handler(Looper.getMainLooper())
+            )
         } catch (e: Exception) {
             Timber.e(e, "Error setting up media projection")
             isMediaProjectionPromptInFlight.set(false)
             isMediaProjectionValid.postValue(false)
-            CoroutineScope(Dispatchers.IO).launch { generalOperationsRepository.saveLog("MEDIA_PROJECTION", "${e.message} -> ${e.stackTrace}") }
-            showErrorNotification(getString(com.screenlake.R.string.notif_error_setup_title), getString(com.screenlake.R.string.notif_error_setup_text, e.message.orEmpty()))
+            CoroutineScope(Dispatchers.IO).launch {
+                generalOperationsRepository.saveLog("MEDIA_PROJECTION", "${e.message} -> ${e.stackTrace}")
+            }
+            showErrorNotification(
+                getString(com.screenlake.R.string.notif_error_setup_title),
+                getString(com.screenlake.R.string.notif_error_setup_text, e.message.orEmpty())
+            )
             transitionProjectionState(ProjectionInterruptionState.ERROR, "setup_media_projection_exception")
         }
     }
@@ -677,7 +729,9 @@ class ScreenshotService : Service(), ScreenStateReceiver.ScreenStateCallback {
 
             notificationManager.notify(RESTART_NOTIFICATION_ID, notification)
         } catch (e: Exception) {
-            CoroutineScope(Dispatchers.IO).launch { generalOperationsRepository.saveLog("PROJECTION_NOTIFICATION", "${e.message} -> ${e.stackTrace}") }
+            CoroutineScope(Dispatchers.IO).launch {
+                generalOperationsRepository.saveLog("PROJECTION_NOTIFICATION", "${e.message} -> ${e.stackTrace}")
+            }
             Timber.e(e, "Error showing projection stopped notification")
         }
     }
@@ -721,7 +775,9 @@ class ScreenshotService : Service(), ScreenStateReceiver.ScreenStateCallback {
             notificationManager.notify(ERROR_NOTIFICATION_ID, notification)
         } catch (e: Exception) {
             Timber.e(e, "Error showing error notification")
-            CoroutineScope(Dispatchers.IO).launch { generalOperationsRepository.saveLog("PROJECTION_NOTIFICATION", "${e.message} -> ${e.stackTrace}") }
+            CoroutineScope(Dispatchers.IO).launch {
+                generalOperationsRepository.saveLog("PROJECTION_NOTIFICATION", "${e.message} -> ${e.stackTrace}")
+            }
         }
     }
 
@@ -770,13 +826,15 @@ class ScreenshotService : Service(), ScreenStateReceiver.ScreenStateCallback {
                 if (!virtualDisplayReady) return@launch
 
                 loadStudyDataAndStartLoop()
-
             } catch (e: CancellationException) {
                 // The service ended while this start was running; not a capture error.
                 throw e
             } catch (e: Exception) {
                 Timber.e(e, "Error in startCapturing")
-                showErrorNotification(getString(com.screenlake.R.string.notif_error_capture_title), getString(com.screenlake.R.string.notif_error_capture_text, e.message.orEmpty()))
+                showErrorNotification(
+                    getString(com.screenlake.R.string.notif_error_capture_title),
+                    getString(com.screenlake.R.string.notif_error_capture_text, e.message.orEmpty())
+                )
                 stopCapturing()
             }
         }
@@ -816,7 +874,9 @@ class ScreenshotService : Service(), ScreenStateReceiver.ScreenStateCallback {
             throw e
         } catch (e: Exception) {
             Timber.e(e, "Error loading initial data with timeout")
-            CoroutineScope(Dispatchers.IO).launch { generalOperationsRepository.saveLog("START_CAPTURE", "${e.message} -> ${e.stackTrace}") }
+            CoroutineScope(Dispatchers.IO).launch {
+                generalOperationsRepository.saveLog("START_CAPTURE", "${e.message} -> ${e.stackTrace}")
+            }
             // Continue anyway, will use empty data
         }
     }
@@ -939,7 +999,9 @@ class ScreenshotService : Service(), ScreenStateReceiver.ScreenStateCallback {
         // finishes, and a second startup would otherwise run beside it and go untracked.
         if (!isStopPending() &&
             (startupJob?.isActive == true || (isRunning.value == true && screenshotJob?.isActive == true))
-        ) return
+        ) {
+            return
+        }
 
         consecutiveErrors.set(0)
 
@@ -978,7 +1040,10 @@ class ScreenshotService : Service(), ScreenStateReceiver.ScreenStateCallback {
                 throw e
             } catch (e: Exception) {
                 Timber.e(e, "Error in startAccessibilityOnlyCapture")
-                showErrorNotification(getString(com.screenlake.R.string.notif_error_recording_title), getString(com.screenlake.R.string.notif_error_recording_text, e.message.orEmpty()))
+                showErrorNotification(
+                    getString(com.screenlake.R.string.notif_error_recording_title),
+                    getString(com.screenlake.R.string.notif_error_recording_text, e.message.orEmpty())
+                )
                 stopCapturing()
             }
         }
@@ -1063,15 +1128,20 @@ class ScreenshotService : Service(), ScreenStateReceiver.ScreenStateCallback {
                     } else {
                         showErrorNotification(
                             getString(
-                                if (ResearchConfig.SCREENSHOTS_ENABLED) com.screenlake.R.string.notif_error_service_title
-                                else com.screenlake.R.string.notif_error_recording_title
+                                if (ResearchConfig.SCREENSHOTS_ENABLED) {
+                                    com.screenlake.R.string.notif_error_service_title
+                                } else {
+                                    com.screenlake.R.string.notif_error_recording_title
+                                }
                             ),
                             getString(com.screenlake.R.string.notif_error_too_many)
                         )
                     }
                 } catch (e: Exception) {
                     Timber.e(e, "Error during error recovery")
-                    CoroutineScope(Dispatchers.IO).launch { generalOperationsRepository.saveLog("SCREENSHOT_ERROR", "${e.message} -> ${e.stackTrace}") }
+                    CoroutineScope(Dispatchers.IO).launch {
+                        generalOperationsRepository.saveLog("SCREENSHOT_ERROR", "${e.message} -> ${e.stackTrace}")
+                    }
                     showErrorNotification(
                         getString(com.screenlake.R.string.notif_error_critical_title),
                         getString(com.screenlake.R.string.notif_error_critical_text, e.message.orEmpty())
@@ -1096,7 +1166,9 @@ class ScreenshotService : Service(), ScreenStateReceiver.ScreenStateCallback {
             suppressNextVirtualDisplayStop.set(false)
             virtualDisplay = mediaProjection?.createVirtualDisplay(
                 "ScreenCapture",
-                width, height, density,
+                width,
+                height,
+                density,
                 DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,
                 imageReader?.surface,
                 object : VirtualDisplay.Callback() {
@@ -1232,8 +1304,7 @@ class ScreenshotService : Service(), ScreenStateReceiver.ScreenStateCallback {
         }
     }
 
-
-    private suspend fun captureScreenshotWithRetry(maxRetries: Int = 5, delayMs: Long = 500) : Image? {
+    private suspend fun captureScreenshotWithRetry(maxRetries: Int = 5, delayMs: Long = 500): Image? {
         var attempts = 0
 
         while (attempts < maxRetries) {
@@ -1241,7 +1312,7 @@ class ScreenshotService : Service(), ScreenStateReceiver.ScreenStateCallback {
                 val image = imageReader?.acquireLatestImage()
 
                 if (image == null) {
-                    Timber.d("No image available, attempt ${attempts+1}/$maxRetries, retrying in ${delayMs}ms")
+                    Timber.d("No image available, attempt ${attempts + 1}/$maxRetries, retrying in ${delayMs}ms")
                     attempts++
                     delay(delayMs)
                     continue
@@ -1250,9 +1321,8 @@ class ScreenshotService : Service(), ScreenStateReceiver.ScreenStateCallback {
                 isMediaProjectionValid.postValue(true)
 
                 return image
-
             } catch (e: Exception) {
-                Timber.e(e, "Error acquiring image, attempt ${attempts+1}/$maxRetries")
+                Timber.e(e, "Error acquiring image, attempt ${attempts + 1}/$maxRetries")
                 attempts++
                 delay(delayMs)
             }
@@ -1262,71 +1332,81 @@ class ScreenshotService : Service(), ScreenStateReceiver.ScreenStateCallback {
         return null
     }
 
-    private suspend fun saveImageToFile(image: Image, appInfo: AppInfo) {
-        return withContext(Dispatchers.IO) {
-            var bitmap: Bitmap? = null
-            var fileOutputStream: FileOutputStream? = null
+    private suspend fun saveImageToFile(image: Image, appInfo: AppInfo) = withContext(Dispatchers.IO) {
+        var bitmap: Bitmap? = null
+        var fileOutputStream: FileOutputStream? = null
+
+        try {
+            val plane = image.planes[0]
+
+            // Create bitmap, without the ImageReader's row padding
+            bitmap = ScreenshotBitmap.fromPlane(plane.buffer, plane.pixelStride, plane.rowStride, width, height)
+
+            // Create file
+            val dateFormat = SimpleDateFormat("yyyy-MM-dd_HH-mm-ss", Locale.US)
+            val timestamp = dateFormat.format(Date())
+
+            val filename = "${applicationContext.filesDir.path}/img_${UUID.randomUUID()}Screenshot_$timestamp.jpg"
+
+            val screenshotData = ScreenshotData.saveScreenshotData(
+                filename,
+                appInfo,
+                sessionId,
+                user
+            )
 
             try {
-                val plane = image.planes[0]
-
-                // Create bitmap, without the ImageReader's row padding
-                bitmap = ScreenshotBitmap.fromPlane(plane.buffer, plane.pixelStride, plane.rowStride, width, height)
-
-                // Create file
-                val dateFormat = SimpleDateFormat("yyyy-MM-dd_HH-mm-ss", Locale.US)
-                val timestamp = dateFormat.format(Date())
-
-                val filename = "${applicationContext.filesDir.path}/img_${UUID.randomUUID()}Screenshot_$timestamp.jpg"
-
-                val screenshotData = ScreenshotData.saveScreenshotData(filename, appInfo,
-                    sessionId, user)
-
-                try {
-                    // Tracked so a Stop can wait for the row before it segments and runs OCR.
-                    val insert = CoroutineScope(Dispatchers.IO).launch {
-                        withTimeout(3000) {
-                            screenCollectorSvc.add(screenshotData)
-                        }
+                // Tracked so a Stop can wait for the row before it segments and runs OCR.
+                val insert = CoroutineScope(Dispatchers.IO).launch {
+                    withTimeout(3000) {
+                        screenCollectorSvc.add(screenshotData)
                     }
-                    pendingRowWrites.add(insert)
-                    insert.invokeOnCompletion { pendingRowWrites.remove(insert) }
-                } catch (e: Exception) {
-                    Timber.e(e, "Error adding screenshot data to collector ${e.message}")
                 }
+                pendingRowWrites.add(insert)
+                insert.invokeOnCompletion { pendingRowWrites.remove(insert) }
+            } catch (e: Exception) {
+                Timber.e(e, "Error adding screenshot data to collector ${e.message}")
+            }
 
-                val screenshotsDir = File(filename)
+            val screenshotsDir = File(filename)
 
-                // Save the bitmap to a file
-                fileOutputStream = FileOutputStream(screenshotsDir)
-                bitmap.compress(Bitmap.CompressFormat.JPEG, 50, fileOutputStream)
-                Timber.d("Screenshot saved: ${screenshotsDir.absolutePath}")
+            // Save the bitmap to a file
+            fileOutputStream = FileOutputStream(screenshotsDir)
+            bitmap.compress(Bitmap.CompressFormat.JPEG, 50, fileOutputStream)
+            Timber.d("Screenshot saved: ${screenshotsDir.absolutePath}")
+        } catch (e: IOException) {
+            e.record()
+            CoroutineScope(Dispatchers.IO).launch {
+                generalOperationsRepository.saveLog("IMAGE_READER", "${e.message} -> ${e.stackTrace}")
+            }
+            Timber.e(e, "I/O error saving screenshot")
+            throw e
+        } catch (e: OutOfMemoryError) {
+            CoroutineScope(Dispatchers.IO).launch {
+                generalOperationsRepository.saveLog("IMAGE_READER", "${e.message} -> ${e.stackTrace}")
+            }
+            Timber.e(e, "Out of memory when creating bitmap")
+            throw e
+        } catch (e: Exception) {
+            e.record()
+            CoroutineScope(Dispatchers.IO).launch {
+                generalOperationsRepository.saveLog("IMAGE_READER", "${e.message} -> ${e.stackTrace}")
+            }
+            Timber.e(e, "Error saving screenshot")
+            throw e
+        } finally {
+            // Close resources
+            try {
+                fileOutputStream?.close()
             } catch (e: IOException) {
                 e.record()
-                CoroutineScope(Dispatchers.IO).launch { generalOperationsRepository.saveLog("IMAGE_READER", "${e.message} -> ${e.stackTrace}") }
-                Timber.e(e, "I/O error saving screenshot")
-                throw e
-            } catch (e: OutOfMemoryError) {
-                CoroutineScope(Dispatchers.IO).launch { generalOperationsRepository.saveLog("IMAGE_READER", "${e.message} -> ${e.stackTrace}") }
-                Timber.e(e, "Out of memory when creating bitmap")
-                throw e
-            } catch (e: Exception) {
-                e.record()
-                CoroutineScope(Dispatchers.IO).launch { generalOperationsRepository.saveLog("IMAGE_READER", "${e.message} -> ${e.stackTrace}") }
-                Timber.e(e, "Error saving screenshot")
-                throw e
-            } finally {
-                // Close resources
-                try {
-                    fileOutputStream?.close()
-                } catch (e: IOException) {
-                    e.record()
-                    CoroutineScope(Dispatchers.IO).launch { generalOperationsRepository.saveLog("IMAGE_READER", "${e.message} -> ${e.stackTrace}") }
-                    Timber.e(e, "Error closing FileOutputStream")
+                CoroutineScope(Dispatchers.IO).launch {
+                    generalOperationsRepository.saveLog("IMAGE_READER", "${e.message} -> ${e.stackTrace}")
                 }
-
-                bitmap?.recycle()
+                Timber.e(e, "Error closing FileOutputStream")
             }
+
+            bitmap?.recycle()
         }
     }
 
@@ -1347,7 +1427,10 @@ class ScreenshotService : Service(), ScreenStateReceiver.ScreenStateCallback {
                 // Before Android 14 a projection can create another display, e.g. after one
                 // stopped while locked and paused. From 14 on, onStopped() asks for consent.
                 if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE && setupVirtualDisplay()) {
-                    transitionProjectionState(ProjectionInterruptionState.CAPTURING, "legacy_reset_virtual_display_recreated")
+                    transitionProjectionState(
+                        ProjectionInterruptionState.CAPTURING,
+                        "legacy_reset_virtual_display_recreated"
+                    )
                 } else {
                     Timber.w("resetCapturing: virtual display is unavailable")
                 }
@@ -1365,12 +1448,16 @@ class ScreenshotService : Service(), ScreenStateReceiver.ScreenStateCallback {
             try {
                 previousImageReader?.close()
             } catch (e: Exception) {
-                CoroutineScope(Dispatchers.IO).launch { generalOperationsRepository.saveLog("STOP_CAPTURE_RESET", "${e.message} -> ${e.stackTrace}") }
+                CoroutineScope(Dispatchers.IO).launch {
+                    generalOperationsRepository.saveLog("STOP_CAPTURE_RESET", "${e.message} -> ${e.stackTrace}")
+                }
                 e.record()
                 Timber.e(e, "Error closing previous image reader during reset")
             }
         } catch (e: Exception) {
-            CoroutineScope(Dispatchers.IO).launch { generalOperationsRepository.saveLog("STOP_CAPTURE_RESET", "${e.message} -> ${e.stackTrace}") }
+            CoroutineScope(Dispatchers.IO).launch {
+                generalOperationsRepository.saveLog("STOP_CAPTURE_RESET", "${e.message} -> ${e.stackTrace}")
+            }
             e.record()
             Timber.e(e, "Error replacing image reader surface during reset")
         } finally {
@@ -1382,7 +1469,6 @@ class ScreenshotService : Service(), ScreenStateReceiver.ScreenStateCallback {
             isResettingCapture.set(false)
         }
     }
-
 
     private fun stopCapturing() {
         cancelScreenUnlockProbe()
@@ -1399,7 +1485,9 @@ class ScreenshotService : Service(), ScreenStateReceiver.ScreenStateCallback {
         } catch (e: Exception) {
             suppressNextVirtualDisplayStop.set(false)
             e.record()
-            CoroutineScope(Dispatchers.IO).launch { generalOperationsRepository.saveLog("STOP_CAPTURE", "${e.message} -> ${e.stackTrace}") }
+            CoroutineScope(Dispatchers.IO).launch {
+                generalOperationsRepository.saveLog("STOP_CAPTURE", "${e.message} -> ${e.stackTrace}")
+            }
             Timber.e(e, "Error releasing virtual display")
         }
         virtualDisplay = null
@@ -1407,7 +1495,9 @@ class ScreenshotService : Service(), ScreenStateReceiver.ScreenStateCallback {
         try {
             imageReader?.close()
         } catch (e: Exception) {
-            CoroutineScope(Dispatchers.IO).launch { generalOperationsRepository.saveLog("STOP_CAPTURE", "${e.message} -> ${e.stackTrace}") }
+            CoroutineScope(Dispatchers.IO).launch {
+                generalOperationsRepository.saveLog("STOP_CAPTURE", "${e.message} -> ${e.stackTrace}")
+            }
             e.record()
             Timber.e(e, "Error closing image reader")
         }
@@ -1422,7 +1512,9 @@ class ScreenshotService : Service(), ScreenStateReceiver.ScreenStateCallback {
         } catch (e: Exception) {
             suppressNextProjectionStopPrompt.set(false)
             e.record()
-            CoroutineScope(Dispatchers.IO).launch { generalOperationsRepository.saveLog("STOP_CAPTURE", "${e.message} -> ${e.stackTrace}") }
+            CoroutineScope(Dispatchers.IO).launch {
+                generalOperationsRepository.saveLog("STOP_CAPTURE", "${e.message} -> ${e.stackTrace}")
+            }
             Timber.e(e, "Error stopping media projection")
         }
         mediaProjection = null
@@ -1462,7 +1554,9 @@ class ScreenshotService : Service(), ScreenStateReceiver.ScreenStateCallback {
             coroutineScope.cancel() // Cancel all coroutines when service is destroyed
         } catch (e: Exception) {
             e.record()
-            CoroutineScope(Dispatchers.IO).launch { generalOperationsRepository.saveLog("ON_DESTROY", "${e.message} -> ${e.stackTrace}") }
+            CoroutineScope(Dispatchers.IO).launch {
+                generalOperationsRepository.saveLog("ON_DESTROY", "${e.message} -> ${e.stackTrace}")
+            }
             Timber.e(e, "Error cancelling coroutine scope")
         }
 
@@ -1470,6 +1564,7 @@ class ScreenshotService : Service(), ScreenStateReceiver.ScreenStateCallback {
     }
 
     // Screen state callback implementations
+
     /**
      * Writes a marker row to screenshot_data when the capture state changes (lock, unlock,
      * pause, screen sharing lost). Marker rows have no image; their `state` says what changed.
@@ -1486,7 +1581,12 @@ class ScreenshotService : Service(), ScreenStateReceiver.ScreenStateCallback {
                     getForegroundTaskPackageName(this@ScreenshotService)
                 }
                 val marker = ScreenshotData.saveScreenshotData(
-                    "", appInfo, markerSessionId, user, state, eventTime = eventTime
+                    "",
+                    appInfo,
+                    markerSessionId,
+                    user,
+                    state,
+                    eventTime = eventTime
                 ).apply { isOcrComplete = true }
                 screenCollectorSvc.add(marker)
             } catch (e: Exception) {
@@ -1526,10 +1626,16 @@ class ScreenshotService : Service(), ScreenStateReceiver.ScreenStateCallback {
             } else {
                 val recovered = setupVirtualDisplay()
                 transitionProjectionState(
-                    if (recovered) ProjectionInterruptionState.CAPTURING
-                    else ProjectionInterruptionState.ERROR,
-                    if (recovered) "legacy_virtual_display_recreated"
-                    else "legacy_virtual_display_recreation_failed"
+                    if (recovered) {
+                        ProjectionInterruptionState.CAPTURING
+                    } else {
+                        ProjectionInterruptionState.ERROR
+                    },
+                    if (recovered) {
+                        "legacy_virtual_display_recreated"
+                    } else {
+                        "legacy_virtual_display_recreation_failed"
+                    }
                 )
             }
             return
@@ -1600,10 +1706,7 @@ class ScreenshotService : Service(), ScreenStateReceiver.ScreenStateCallback {
         }
     }
 
-    private fun transitionProjectionState(
-        newState: ProjectionInterruptionState,
-        reason: String
-    ) {
+    private fun transitionProjectionState(newState: ProjectionInterruptionState, reason: String) {
         // Screen sharing is never used when screenshots are disabled, so there is no state to track
         // and no NoScreenSharing rows or consent prompts to produce.
         if (!ResearchConfig.SCREENSHOTS_ENABLED) return
@@ -1720,10 +1823,16 @@ class ScreenshotService : Service(), ScreenStateReceiver.ScreenStateCallback {
         ) {
             val recovered = setupVirtualDisplay()
             transitionProjectionState(
-                if (recovered) ProjectionInterruptionState.CAPTURING
-                else ProjectionInterruptionState.ERROR,
-                if (recovered) "legacy_unlock_virtual_display_recreated"
-                else "legacy_unlock_virtual_display_recreation_failed"
+                if (recovered) {
+                    ProjectionInterruptionState.CAPTURING
+                } else {
+                    ProjectionInterruptionState.ERROR
+                },
+                if (recovered) {
+                    "legacy_unlock_virtual_display_recreated"
+                } else {
+                    "legacy_unlock_virtual_display_recreation_failed"
+                }
             )
         }
     }
@@ -1762,7 +1871,7 @@ class ScreenshotService : Service(), ScreenStateReceiver.ScreenStateCallback {
         screenUnlockProbe = null
     }
 
-        /**
+    /**
      * Initializes the Tesseract OCR engine if not already initialized.
      */
     private fun initializeTesseract() {
@@ -1822,7 +1931,10 @@ class ScreenshotService : Service(), ScreenStateReceiver.ScreenStateCallback {
                     generalOperationsRepository.saveAllSessionSegments()
 
                     processedCount = 0
-                    var screenshots = generalOperationsRepository.getScreenshotsToOcr(OCR_FETCH_BATCH_SIZE, worksetMaxId)
+                    var screenshots = generalOperationsRepository.getScreenshotsToOcr(
+                        OCR_FETCH_BATCH_SIZE,
+                        worksetMaxId
+                    )
                     Timber.tag(TAG).d("Starting OCR: ${screenshots.size} images in the first batch.")
 
                     if ((screenshots.size >= OCR_IMAGE_THRESHOLD && isOlderThanTwoHours(lastOcrTime)) || bypassGates) {
@@ -1848,7 +1960,8 @@ class ScreenshotService : Service(), ScreenStateReceiver.ScreenStateCallback {
                             val batch = recognizeImages(screenshots, bypassGates)
                             if (batch.processed > 0) processedAny = true
                             if (batch.engineUnavailable || batch.processed == 0) break
-                            screenshots = generalOperationsRepository.getScreenshotsToOcr(OCR_FETCH_BATCH_SIZE, worksetMaxId)
+                            screenshots =
+                                generalOperationsRepository.getScreenshotsToOcr(OCR_FETCH_BATCH_SIZE, worksetMaxId)
                         }
                         Timber.tag(TAG).d("Ending OCR.")
                     }
@@ -1995,13 +2108,13 @@ class ScreenshotService : Service(), ScreenStateReceiver.ScreenStateCallback {
         }
         virtualDisplay = null
 
-        try { imageReader?.close() } catch (e: Exception) {}
+        try {
+            imageReader?.close()
+        } catch (e: Exception) {}
         imageReader = null
 
         mediaProjection = null
 
         isMediaProjectionValid.postValue(false)
     }
-
-
 }

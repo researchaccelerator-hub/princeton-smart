@@ -19,10 +19,7 @@ import com.screenlake.recorder.constants.ConstantSettings
  *   same account restores their invite code and panel and resumes uploads; a different account
  *   wipes the previous participant's pending data.
  */
-class AuthRecoveryCoordinator(
-    private val context: Context,
-    private val repository: GeneralOperationsRepository
-) {
+class AuthRecoveryCoordinator(private val context: Context, private val repository: GeneralOperationsRepository) {
     fun isPending(): Boolean = isPending(context)
 
     /** @return true when recovery has begun and uploads should stop until the participant signs in. */
@@ -60,8 +57,7 @@ class AuthRecoveryCoordinator(
         private const val PREF_PENDING = "auth_recovery_pending"
         private const val PREF_SHOW_IN_APP = "auth_recovery_show_in_app"
 
-        private fun preferences(context: Context) =
-            context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        private fun preferences(context: Context) = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
         fun isPending(context: Context): Boolean = preferences(context).getBoolean(PREF_PENDING, false)
 

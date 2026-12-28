@@ -5,27 +5,23 @@ import android.view.ViewGroup
 import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.ListAdapter
 import androidx.recyclerview.widget.RecyclerView
+import com.screenlake.data.model.RestrictedApp
 import com.screenlake.databinding.AppItemRowBinding
 import com.screenlake.databinding.AppItemRowHeaderBinding
-import com.screenlake.data.model.RestrictedApp
 
 class RestrictedAppAdapter(private val onItemClicked: (RestrictedApp) -> Unit) :
     ListAdapter<RestrictedApp, RecyclerView.ViewHolder>(WordsComparator()) {
 
-    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): RecyclerView.ViewHolder {
-        return if (viewType == 1) {
-            WordViewHolder.create(parent)
-        } else {
-            HeaderViewHolder.createHeader(parent)
-        }
+    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): RecyclerView.ViewHolder = if (viewType == 1) {
+        WordViewHolder.create(parent)
+    } else {
+        HeaderViewHolder.createHeader(parent)
     }
 
-    override fun getItemViewType(position: Int): Int {
-        return if (getItem(position).isHeader != true) {
-            1
-        } else {
-            2
-        }
+    override fun getItemViewType(position: Int): Int = if (getItem(position).isHeader != true) {
+        1
+    } else {
+        2
     }
 
     override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
@@ -67,12 +63,9 @@ class RestrictedAppAdapter(private val onItemClicked: (RestrictedApp) -> Unit) :
     }
 
     class WordsComparator : DiffUtil.ItemCallback<RestrictedApp>() {
-        override fun areItemsTheSame(oldItem: RestrictedApp, newItem: RestrictedApp): Boolean {
-            return oldItem === newItem
-        }
+        override fun areItemsTheSame(oldItem: RestrictedApp, newItem: RestrictedApp): Boolean = oldItem === newItem
 
-        override fun areContentsTheSame(oldItem: RestrictedApp, newItem: RestrictedApp): Boolean {
-            return oldItem.packageName == newItem.packageName
-        }
+        override fun areContentsTheSame(oldItem: RestrictedApp, newItem: RestrictedApp): Boolean =
+            oldItem.packageName == newItem.packageName
     }
 }

@@ -24,12 +24,12 @@ import com.screenlake.recorder.constants.ConstantSettings
 import com.screenlake.recorder.viewmodels.WorkerProgressManager
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
+import java.io.File
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.withContext
 import timber.log.Timber
-import java.io.File
-import java.util.concurrent.TimeUnit
 
 /**
  * Worker for handling the upload of screenshot zip files to the server.
@@ -63,8 +63,10 @@ class UploadWorker @AssistedInject constructor(
 
     companion object {
         private const val TAG = "UploadWorker"
+
         /** Successful uploads per run; a larger backlog continues in a retried run. */
         private const val MAX_UPLOADS_PER_RUN = 100
+
         /** The one on-demand upload job; the periodic job in [WorkerStarter] is the only other. */
         const val UPLOAD_ON_DEMAND_WORK = "WORK_MANAGER_UPLOAD_ON_DEMAND"
         private const val UPLOAD_CHANNEL_ID = "upload_service_channel"
@@ -79,15 +81,14 @@ class UploadWorker @AssistedInject constructor(
          */
         fun enqueue(context: Context) = OnDemandWork.request(context, UPLOAD_ON_DEMAND_WORK, ::request)
 
-        internal fun request(): OneTimeWorkRequest =
-            OneTimeWorkRequestBuilder<UploadWorker>()
-                .setConstraints(
-                    Constraints.Builder()
-                        .setRequiredNetworkType(NetworkType.CONNECTED)
-                        .build()
-                )
-                .setBackoffCriteria(BackoffPolicy.LINEAR, 10, TimeUnit.SECONDS)
-                .build()
+        internal fun request(): OneTimeWorkRequest = OneTimeWorkRequestBuilder<UploadWorker>()
+            .setConstraints(
+                Constraints.Builder()
+                    .setRequiredNetworkType(NetworkType.CONNECTED)
+                    .build()
+            )
+            .setBackoffCriteria(BackoffPolicy.LINEAR, 10, TimeUnit.SECONDS)
+            .build()
     }
 
     /**
@@ -117,7 +118,7 @@ class UploadWorker @AssistedInject constructor(
 
         return try {
             if (isRunning) {
-                generalOperationsRepository.saveLog("uploadZipFilesAsync","uploadZipFilesAsync already running.")
+                generalOperationsRepository.saveLog("uploadZipFilesAsync", "uploadZipFilesAsync already running.")
                 Timber.tag(TAG).w("uploadZipFilesAsync already running.")
                 return Result.retry()
             }
@@ -145,12 +146,15 @@ class UploadWorker @AssistedInject constructor(
 
             when (uploadHandler.prepareUploadSession()) {
                 UploadResult.SUCCESS -> Unit
+
                 UploadResult.AUTHENTICATION_FAILURE ->
                     return authenticationFailed(recovery, "upload_session_credentials")
+
                 UploadResult.TRANSIENT_FAILURE -> {
                     WorkerProgressManager.updateProgress("Upload delayed: credentials are temporarily unavailable.")
                     return Result.retry()
                 }
+
                 UploadResult.CONFIGURATION_FAILURE -> {
                     WorkerProgressManager.updateProgress("Upload failed: the app's AWS setup could not be loaded.")
                     // Retrying will not fix the setup; success keeps a queued upload from failing too.
@@ -166,13 +170,19 @@ class UploadWorker @AssistedInject constructor(
             Timber.tag(TAG).d("Upload Worker has finished.")
             when {
                 summary.transientFailure -> {
-                    WorkerProgressManager.updateProgress("Upload paused after ${summary.succeeded} file(s); the rest will retry.")
+                    WorkerProgressManager.updateProgress(
+                        "Upload paused after ${summary.succeeded} file(s); the rest will retry."
+                    )
                     Result.retry()
                 }
+
                 summary.remainingAfterRun > 0 -> {
-                    WorkerProgressManager.updateProgress("Uploaded ${summary.succeeded} file(s); ${summary.remainingAfterRun} more will upload in the next run.")
+                    WorkerProgressManager.updateProgress(
+                        "Uploaded ${summary.succeeded} file(s); ${summary.remainingAfterRun} more will upload in the next run."
+                    )
                     Result.retry()
                 }
+
                 else -> {
                     WorkerProgressManager.updateProgress(
                         "Upload has finished. Uploaded ${summary.succeeded}, failed ${summary.failed}, skipped ${summary.skipped}."
@@ -190,15 +200,14 @@ class UploadWorker @AssistedInject constructor(
         }
     }
 
-    private suspend fun authenticationFailed(recovery: AuthRecoveryCoordinator, reason: String): Result {
-        return if (recovery.onAuthenticationFailure(user, reason)) {
+    private suspend fun authenticationFailed(recovery: AuthRecoveryCoordinator, reason: String): Result =
+        if (recovery.onAuthenticationFailure(user, reason)) {
             WorkerProgressManager.updateProgress("Upload paused: sign in again to resume. Collected data is safe.")
             Result.success()
         } else {
             WorkerProgressManager.updateProgress("Upload failed -> credentials expired. Will retry.")
             Result.retry()
         }
-    }
 
     /**
      * Shows an upload notification and keeps the run going past WorkManager's 10-minute limit.
@@ -224,7 +233,11 @@ class UploadWorker @AssistedInject constructor(
             .setSilent(true)
             .build()
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            ForegroundInfo(ConstantSettings.UPLOAD_NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
+            ForegroundInfo(
+                ConstantSettings.UPLOAD_NOTIFICATION_ID,
+                notification,
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
+            )
         } else {
             ForegroundInfo(ConstantSettings.UPLOAD_NOTIFICATION_ID, notification)
         }
@@ -305,11 +318,14 @@ class UploadWorker @AssistedInject constructor(
             Timber.tag(TAG).d("Uploading file ${file.name}")
             when (uploadHandler.uploadFile(file, zip.id, user)) {
                 UploadResult.SUCCESS -> summary.succeeded++
+
                 UploadResult.CONFIGURATION_FAILURE -> summary.failed++
+
                 UploadResult.TRANSIENT_FAILURE -> {
                     summary.failed++
                     summary.transientFailure = true
                 }
+
                 UploadResult.AUTHENTICATION_FAILURE -> {
                     summary.failed++
                     summary.authenticationFailure = true

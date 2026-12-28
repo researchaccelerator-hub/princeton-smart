@@ -20,6 +20,12 @@ import com.screenlake.data.repository.NativeLib
 import com.screenlake.recorder.authentication.AuthRecoveryManager
 import com.screenlake.recorder.authentication.SignInOutcome
 import com.screenlake.recorder.utilities.HardwareChecks
+import java.net.URL
+import java.util.*
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import javax.inject.Inject
+import javax.inject.Singleton
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.runInterruptible
@@ -27,12 +33,6 @@ import kotlinx.coroutines.withTimeout
 import org.json.JSONArray
 import org.json.JSONObject
 import timber.log.Timber
-import java.net.URL
-import java.util.*
-import java.util.concurrent.CountDownLatch
-import java.util.concurrent.TimeUnit
-import javax.inject.Inject
-import javax.inject.Singleton
 
 /**
  * Handles basic helper functions used throughout the app.
@@ -99,8 +99,10 @@ class Util @Inject constructor(private val authRecoveryManager: AuthRecoveryMana
         }
         when (authRecoveryManager.attemptSilentReauthWithOutcome(applicationContext)) {
             SignInOutcome.SIGNED_IN -> Unit
+
             SignInOutcome.UNAVAILABLE ->
                 throw AwsTransientException("Cognito unreachable or throttled during silent reauth", cause)
+
             SignInOutcome.REJECTED -> throw CredentialExpiredException(
                 "Cognito credential refresh failed and silent reauth did not recover it.",
                 cause
@@ -144,7 +146,8 @@ class Util @Inject constructor(private val authRecoveryManager: AuthRecoveryMana
         expiration.time = msec
         val overrideHeader = ResponseHeaderOverrides()
         overrideHeader.contentType = getMimeType(path)
-        val generatePresignedUrlRequest = GeneratePresignedUrlRequest(BuildConfig.AMAZON_BUCKET_NAME, uploadPath, HttpMethod.PUT)
+        val generatePresignedUrlRequest =
+            GeneratePresignedUrlRequest(BuildConfig.AMAZON_BUCKET_NAME, uploadPath, HttpMethod.PUT)
         generatePresignedUrlRequest.method = HttpMethod.PUT // Default.
         generatePresignedUrlRequest.expiration = expiration
         generatePresignedUrlRequest.responseHeaders = overrideHeader
@@ -166,12 +169,11 @@ class Util @Inject constructor(private val authRecoveryManager: AuthRecoveryMana
         }
     }
 
-    private suspend fun acquireCredentials(): AWSCredentials =
-        withTimeout(AWS_OPERATION_TIMEOUT_MS) {
-            runInterruptible(Dispatchers.IO) {
-                AWSMobileClient.getInstance().credentials
-            }
+    private suspend fun acquireCredentials(): AWSCredentials = withTimeout(AWS_OPERATION_TIMEOUT_MS) {
+        runInterruptible(Dispatchers.IO) {
+            AWSMobileClient.getInstance().credentials
         }
+    }
 
     private fun buildS3Client(credentials: AWSCredentials): AmazonS3Client {
         val provider = object : AWSCredentialsProvider {
@@ -204,22 +206,25 @@ class Util @Inject constructor(private val authRecoveryManager: AuthRecoveryMana
                 return null
             }
 
-
             val latch = CountDownLatch(1)
             var initialized = false
             // Initialize AWSMobileClient with the custom configuration
-            AWSMobileClient.getInstance().initialize(context, awsConfig, object : Callback<UserStateDetails?> {
-                override fun onResult(result: UserStateDetails?) {
-                    initialized = true
-                    latch.countDown()
-                    Timber.d("AWSMobileClient initialized successfully.")
-                }
+            AWSMobileClient.getInstance().initialize(
+                context,
+                awsConfig,
+                object : Callback<UserStateDetails?> {
+                    override fun onResult(result: UserStateDetails?) {
+                        initialized = true
+                        latch.countDown()
+                        Timber.d("AWSMobileClient initialized successfully.")
+                    }
 
-                override fun onError(e: Exception) {
-                    Timber.e("Error initializing AWSMobileClient: ${e.message}")
-                    latch.countDown()
+                    override fun onError(e: Exception) {
+                        Timber.e("Error initializing AWSMobileClient: ${e.message}")
+                        latch.countDown()
+                    }
                 }
-            })
+            )
 
             try {
                 val completed = latch.await(15, TimeUnit.SECONDS)
@@ -288,10 +293,13 @@ class Util @Inject constructor(private val authRecoveryManager: AuthRecoveryMana
             authDefault.put("signupAttributes", JSONArray())
             val passwordProtectionSettings = JSONObject()
             passwordProtectionSettings.put("passwordPolicyMinLength", 8)
-            passwordProtectionSettings.put("passwordPolicyCharacters", JSONArray().put("REQUIRES_LOWERCASE")
-                .put("REQUIRES_UPPERCASE")
-                .put("REQUIRES_NUMBERS")
-                .put("REQUIRES_SYMBOLS"))
+            passwordProtectionSettings.put(
+                "passwordPolicyCharacters",
+                JSONArray().put("REQUIRES_LOWERCASE")
+                    .put("REQUIRES_UPPERCASE")
+                    .put("REQUIRES_NUMBERS")
+                    .put("REQUIRES_SYMBOLS")
+            )
             authDefault.put("passwordProtectionSettings", passwordProtectionSettings)
             authDefault.put("mfaConfiguration", "OFF")
             authDefault.put("mfaTypes", JSONArray())
@@ -318,50 +326,68 @@ class Util @Inject constructor(private val authRecoveryManager: AuthRecoveryMana
             // Add CredentialsProvider configuration
             val credentialsProvider = JSONObject()
             val cognitoIdentity = JSONObject()
-            cognitoIdentity.put("Default", JSONObject().apply {
-                put("PoolId", BuildConfig.COGNITO_IDENTITY_POOL_ID)
-                put("Region", BuildConfig.AMAZON_REGION_NAME)
-            })
+            cognitoIdentity.put(
+                "Default",
+                JSONObject().apply {
+                    put("PoolId", BuildConfig.COGNITO_IDENTITY_POOL_ID)
+                    put("Region", BuildConfig.AMAZON_REGION_NAME)
+                }
+            )
             credentialsProvider.put("CognitoIdentity", cognitoIdentity)
             awsConfig.put("CredentialsProvider", credentialsProvider)
 
             // Add CognitoUserPool configuration
             val cognitoUserPool = JSONObject()
-            cognitoUserPool.put("Default", JSONObject().apply {
-                put("PoolId", BuildConfig.COGNITO_POOL_ID)
-                put("AppClientId", BuildConfig.COGNITO_APP_CLIENT_ID)
-                put("Region", BuildConfig.AMAZON_REGION_NAME)
-            })
+            cognitoUserPool.put(
+                "Default",
+                JSONObject().apply {
+                    put("PoolId", BuildConfig.COGNITO_POOL_ID)
+                    put("AppClientId", BuildConfig.COGNITO_APP_CLIENT_ID)
+                    put("Region", BuildConfig.AMAZON_REGION_NAME)
+                }
+            )
             awsConfig.put("CognitoUserPool", cognitoUserPool)
 
             // Add Auth configuration
             val authConfig = JSONObject()
-            authConfig.put("Default", JSONObject().apply {
-                put("authenticationFlowType", "USER_SRP_AUTH")
-                put("socialProviders", JSONArray())
-                put("usernameAttributes", JSONArray().put("EMAIL"))
-                put("signupAttributes", JSONArray())
-                put("passwordProtectionSettings", JSONObject().apply {
-                    put("passwordPolicyMinLength", 8)
-                    put("passwordPolicyCharacters", JSONArray().apply {
-                        put("REQUIRES_LOWERCASE")
-                        put("REQUIRES_NUMBERS")
-                        put("REQUIRES_SYMBOLS")
-                        put("REQUIRES_UPPERCASE")
-                    })
-                })
-                put("mfaConfiguration", "OFF")
-                put("mfaTypes", JSONArray().put("SMS"))
-                put("verificationMechanisms", JSONArray().put("EMAIL"))
-            })
+            authConfig.put(
+                "Default",
+                JSONObject().apply {
+                    put("authenticationFlowType", "USER_SRP_AUTH")
+                    put("socialProviders", JSONArray())
+                    put("usernameAttributes", JSONArray().put("EMAIL"))
+                    put("signupAttributes", JSONArray())
+                    put(
+                        "passwordProtectionSettings",
+                        JSONObject().apply {
+                            put("passwordPolicyMinLength", 8)
+                            put(
+                                "passwordPolicyCharacters",
+                                JSONArray().apply {
+                                    put("REQUIRES_LOWERCASE")
+                                    put("REQUIRES_NUMBERS")
+                                    put("REQUIRES_SYMBOLS")
+                                    put("REQUIRES_UPPERCASE")
+                                }
+                            )
+                        }
+                    )
+                    put("mfaConfiguration", "OFF")
+                    put("mfaTypes", JSONArray().put("SMS"))
+                    put("verificationMechanisms", JSONArray().put("EMAIL"))
+                }
+            )
             awsConfig.put("Auth", authConfig)
 
             // Add S3TransferUtility configuration
             val s3TransferUtility = JSONObject()
-            s3TransferUtility.put("Default", JSONObject().apply {
-                put("Bucket", BuildConfig.AMAZON_BUCKET_NAME)
-                put("Region", BuildConfig.AMAZON_REGION_NAME)
-            })
+            s3TransferUtility.put(
+                "Default",
+                JSONObject().apply {
+                    put("Bucket", BuildConfig.AMAZON_BUCKET_NAME)
+                    put("Region", BuildConfig.AMAZON_REGION_NAME)
+                }
+            )
             awsConfig.put("S3TransferUtility", s3TransferUtility)
 
             return awsConfig.toString(4) // Pretty-print with 4-space indentation

@@ -5,8 +5,8 @@ import androidx.room.RoomDatabase
 import com.screenlake.data.database.dao.AccessibilityEventDao
 import com.screenlake.data.database.dao.AppSegmentDao
 import com.screenlake.data.database.dao.LogEventDao
-import com.screenlake.data.database.dao.PanelDao
 import com.screenlake.data.database.dao.PackageEventDao
+import com.screenlake.data.database.dao.PanelDao
 import com.screenlake.data.database.dao.RestrictedAppDao
 import com.screenlake.data.database.dao.ScreenshotDao
 import com.screenlake.data.database.dao.ScreenshotZipDao
@@ -23,12 +23,12 @@ import com.screenlake.data.database.entity.LogEventEntity
 import com.screenlake.data.database.entity.PackageEventEntity
 import com.screenlake.data.database.entity.PanelInviteEntity
 import com.screenlake.data.database.entity.RestrictedAppPersistentEntity
-import com.screenlake.data.database.entity.ScrollEventSegmentEntity
-import com.screenlake.data.database.entity.TopicSeenIntervalEntity
 import com.screenlake.data.database.entity.ScreenshotEntity
 import com.screenlake.data.database.entity.ScreenshotZipEntity
+import com.screenlake.data.database.entity.ScrollEventSegmentEntity
 import com.screenlake.data.database.entity.SessionEntity
 import com.screenlake.data.database.entity.SettingsEntity
+import com.screenlake.data.database.entity.TopicSeenIntervalEntity
 import com.screenlake.data.database.entity.UploadDailyEntity
 import com.screenlake.data.database.entity.UploadHistoryEntity
 import com.screenlake.data.database.entity.UserEntity

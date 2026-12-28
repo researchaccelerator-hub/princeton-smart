@@ -9,28 +9,28 @@ import android.preference.PreferenceManager
 import android.view.View
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
+import androidx.core.content.FileProvider
 import androidx.fragment.app.FragmentManager
 import androidx.fragment.app.activityViewModels
 import androidx.lifecycle.lifecycleScope
 import androidx.navigation.fragment.findNavController
 import androidx.preference.*
-import androidx.core.content.FileProvider
-import com.screenlake.R
 import com.screenlake.MainActivity
+import com.screenlake.R
 import com.screenlake.data.repository.GeneralOperationsRepository
 import com.screenlake.recorder.authentication.CloudAuthentication
 import com.screenlake.recorder.constants.ConstantSettings
 import com.screenlake.recorder.constants.ConstantSettings.SCREENSHOT_MAPPING
 import com.screenlake.recorder.constants.ResearchConfig
+import com.screenlake.recorder.services.RecordingState
 import com.screenlake.recorder.services.ScreenshotService
 import com.screenlake.recorder.utilities.SendLogsHelper
 import com.screenlake.recorder.viewmodels.MainViewModel
-import com.screenlake.recorder.services.RecordingState
 import dagger.hilt.android.AndroidEntryPoint
-import kotlinx.coroutines.*
-import timber.log.Timber
 import javax.inject.Inject
 import kotlin.collections.get
+import kotlinx.coroutines.*
+import timber.log.Timber
 
 @AndroidEntryPoint
 class SettingsFragment : PreferenceFragmentCompat() {
@@ -132,7 +132,6 @@ class SettingsFragment : PreferenceFragmentCompat() {
         }
     }
 
-
     @Deprecated("Deprecated in Java")
     override fun onActivityCreated(savedInstanceState: Bundle?) {
         super.onActivityCreated(savedInstanceState)
@@ -173,7 +172,11 @@ class SettingsFragment : PreferenceFragmentCompat() {
         } else {
             // Keeps data and records who it belongs to; the same account signing in again
             // uploads it, a different account wipes it after a warning.
-            generalOperationsRepository.signOutKeepingData(runCatching { generalOperationsRepository.getUser() }.getOrNull())
+            generalOperationsRepository.signOutKeepingData(
+                runCatching {
+                    generalOperationsRepository.getUser()
+                }.getOrNull()
+            )
             generalOperationsRepository.saveLog("MANUAL_LOGOUT_DATA_RETAINED", "")
         }
 
@@ -234,13 +237,20 @@ class SettingsFragment : PreferenceFragmentCompat() {
                 if (ResearchConfig.SEND_LOGS_DESTINATION_EMAIL.isNotBlank()) {
                     putExtra(Intent.EXTRA_EMAIL, arrayOf(ResearchConfig.SEND_LOGS_DESTINATION_EMAIL))
                 }
-                putExtra(Intent.EXTRA_SUBJECT, getString(R.string.settings_send_logs_subject, getString(R.string.log_export_label)))
+                putExtra(
+                    Intent.EXTRA_SUBJECT,
+                    getString(R.string.settings_send_logs_subject, getString(R.string.log_export_label))
+                )
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
             startActivity(Intent.createChooser(intent, getString(R.string.pref_send_logs_title)))
         } catch (e: Exception) {
             Timber.tag("SettingsFragment").e(e, "Failed to send logs")
-            Toast.makeText(requireContext(), getString(R.string.settings_send_logs_failed, e.message.orEmpty()), Toast.LENGTH_LONG).show()
+            Toast.makeText(
+                requireContext(),
+                getString(R.string.settings_send_logs_failed, e.message.orEmpty()),
+                Toast.LENGTH_LONG
+            ).show()
         }
     }
 
@@ -267,6 +277,7 @@ class SettingsFragment : PreferenceFragmentCompat() {
     private fun updatePrefSummary(preference: Preference) {
         when (preference) {
             is ListPreference -> preference.summary = preference.entry
+
             is EditTextPreference -> {
                 preference.summary =
                     if (preference.title.toString().contains("password", ignoreCase = true)) {

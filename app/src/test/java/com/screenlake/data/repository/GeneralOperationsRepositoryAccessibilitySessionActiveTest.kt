@@ -39,7 +39,7 @@ class GeneralOperationsRepositoryAccessibilitySessionActiveTest {
             uploadHistoryDao = mockk<UploadHistoryDao>(relaxed = true),
             uploadDailyDao = mockk<UploadDailyDao>(relaxed = true),
             restrictedAppDao = mockk<RestrictedAppDao>(relaxed = true),
-            packageEventDao = mockk<PackageEventDao>(relaxed = true),
+            packageEventDao = mockk<PackageEventDao>(relaxed = true)
         )
     }
 
@@ -85,7 +85,7 @@ class GeneralOperationsRepositoryAccessibilitySessionActiveTest {
             uploadHistoryDao = mockk<UploadHistoryDao>(relaxed = true),
             uploadDailyDao = mockk<UploadDailyDao>(relaxed = true),
             restrictedAppDao = mockk<RestrictedAppDao>(relaxed = true),
-            packageEventDao = mockk<PackageEventDao>(relaxed = true),
+            packageEventDao = mockk<PackageEventDao>(relaxed = true)
         )
         repo1.markAccessibilitySessionActive()
 
@@ -102,7 +102,7 @@ class GeneralOperationsRepositoryAccessibilitySessionActiveTest {
             uploadHistoryDao = mockk<UploadHistoryDao>(relaxed = true),
             uploadDailyDao = mockk<UploadDailyDao>(relaxed = true),
             restrictedAppDao = mockk<RestrictedAppDao>(relaxed = true),
-            packageEventDao = mockk<PackageEventDao>(relaxed = true),
+            packageEventDao = mockk<PackageEventDao>(relaxed = true)
         )
 
         // Confirms the flag lives in SharedPreferences (survives a fresh repository

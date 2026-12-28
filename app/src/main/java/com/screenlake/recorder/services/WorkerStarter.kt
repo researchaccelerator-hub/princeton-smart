@@ -9,14 +9,14 @@ import androidx.work.OneTimeWorkRequest
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
-import kotlinx.coroutines.GlobalScope
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
-import timber.log.Timber
 import com.screenlake.recorder.constants.ResearchConfig
 import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.coroutines.GlobalScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import timber.log.Timber
 
 /**
  * WorkerStarter is a singleton class responsible for initializing and managing periodic workers
@@ -24,9 +24,7 @@ import javax.inject.Singleton
  *
  */
 @Singleton
-class WorkerStarter @Inject constructor(
-    context: Context
-) {
+class WorkerStarter @Inject constructor(context: Context) {
 
     // Instance of WorkManager
     private val workManager = WorkManager.getInstance(context)
@@ -57,7 +55,10 @@ class WorkerStarter @Inject constructor(
         workManager.enqueueUniquePeriodicWork(
             uniqueWorkName = WORK_MANAGER_UPLOAD_WORKER,
             existingPeriodicWorkPolicy = ExistingPeriodicWorkPolicy.KEEP,
-            request = PeriodicWorkRequestBuilder<UploadWorker>(ResearchConfig.UPLOAD_WORKER_INTERVAL_HOURS, TimeUnit.HOURS)
+            request = PeriodicWorkRequestBuilder<UploadWorker>(
+                ResearchConfig.UPLOAD_WORKER_INTERVAL_HOURS,
+                TimeUnit.HOURS
+            )
                 .setConstraints(
                     Constraints.Builder()
                         .setRequiredNetworkType(NetworkType.CONNECTED)
@@ -72,7 +73,10 @@ class WorkerStarter @Inject constructor(
         workManager.enqueueUniquePeriodicWork(
             uniqueWorkName = WORK_MANAGER_ZIP_FILE_WORKER,
             existingPeriodicWorkPolicy = ExistingPeriodicWorkPolicy.KEEP,
-            request = PeriodicWorkRequestBuilder<ZipFileWorker>(ResearchConfig.UPLOAD_WORKER_INTERVAL_HOURS, TimeUnit.HOURS)
+            request = PeriodicWorkRequestBuilder<ZipFileWorker>(
+                ResearchConfig.UPLOAD_WORKER_INTERVAL_HOURS,
+                TimeUnit.HOURS
+            )
                 .setConstraints(
                     Constraints.Builder()
                         .setRequiredNetworkType(NetworkType.NOT_REQUIRED)
@@ -102,7 +106,10 @@ class WorkerStarter @Inject constructor(
         workManager.enqueueUniquePeriodicWork(
             uniqueWorkName = WORK_MANAGER_METRIC_WORKER,
             existingPeriodicWorkPolicy = ExistingPeriodicWorkPolicy.KEEP,
-            request = PeriodicWorkRequestBuilder<MetricWorker>(ResearchConfig.UPLOAD_WORKER_INTERVAL_HOURS, TimeUnit.HOURS)
+            request = PeriodicWorkRequestBuilder<MetricWorker>(
+                ResearchConfig.UPLOAD_WORKER_INTERVAL_HOURS,
+                TimeUnit.HOURS
+            )
                 .setConstraints(
                     Constraints.Builder()
                         .setRequiredNetworkType(NetworkType.NOT_REQUIRED)

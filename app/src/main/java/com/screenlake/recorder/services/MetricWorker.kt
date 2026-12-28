@@ -7,10 +7,7 @@ import com.screenlake.R
 import com.screenlake.recorder.constants.ResearchConfig
 import com.screenlake.recorder.services.ScreenshotService.Companion.lastReEnableNotificationSent
 
-class MetricWorker(
-    context: Context,
-    workerParams: WorkerParameters
-) : CoroutineWorker(context, workerParams) {
+class MetricWorker(context: Context, workerParams: WorkerParameters) : CoroutineWorker(context, workerParams) {
 
     override suspend fun doWork(): Result {
         val context = this@MetricWorker.applicationContext
@@ -22,10 +19,17 @@ class MetricWorker(
 
             lastReEnableNotificationSent = System.currentTimeMillis()
 
-            NotificationHelper(context).showNotification(context.getString(R.string.app_name), context.getString(
-                if (ResearchConfig.SCREENSHOTS_ENABLED) R.string.please_re_enable_screen_recording
-                else R.string.please_reopen_app_to_resume_recording
-            ), notificationID)
+            NotificationHelper(context).showNotification(
+                context.getString(R.string.app_name),
+                context.getString(
+                    if (ResearchConfig.SCREENSHOTS_ENABLED) {
+                        R.string.please_re_enable_screen_recording
+                    } else {
+                        R.string.please_reopen_app_to_resume_recording
+                    }
+                ),
+                notificationID
+            )
         }
 
         return Result.success()

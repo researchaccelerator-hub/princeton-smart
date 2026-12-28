@@ -9,6 +9,8 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.Toast
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.activityViewModels
 import androidx.fragment.app.viewModels
@@ -24,32 +26,30 @@ import com.amplifyframework.auth.result.step.AuthNextSignInStep
 import com.amplifyframework.auth.result.step.AuthSignInStep
 import com.amplifyframework.kotlin.core.Amplify
 import com.google.firebase.crashlytics.FirebaseCrashlytics
-import com.screenlake.recorder.services.util.CognitoErrorHelper
 import com.screenlake.MainActivity
 import com.screenlake.R
 import com.screenlake.data.database.dao.LogEventDao
-import com.screenlake.databinding.FragmentLoginBinding
-import com.screenlake.recorder.authentication.CloudAuthentication
 import com.screenlake.data.database.entity.LogEventEntity
 import com.screenlake.data.database.entity.UserEntity
 import com.screenlake.data.repository.AmplifyRepository
 import com.screenlake.data.repository.GeneralOperationsRepository
+import com.screenlake.databinding.FragmentLoginBinding
+import com.screenlake.recorder.authentication.CloudAuthentication
 import com.screenlake.recorder.services.AuthRecoveryCoordinator
 import com.screenlake.recorder.services.UploadWorker
+import com.screenlake.recorder.services.util.CognitoErrorHelper
 import com.screenlake.recorder.services.util.ScreenshotData
 import com.screenlake.recorder.utilities.HardwareChecks
-import androidx.core.view.ViewCompat
-import androidx.core.view.WindowInsetsCompat
 import com.screenlake.recorder.utilities.hideKeyboard
 import com.screenlake.recorder.viewmodels.MainViewModel
 import com.screenlake.recorder.viewmodels.UserViewModel
 import dagger.hilt.android.AndroidEntryPoint
+import java.lang.ref.WeakReference
+import javax.inject.Inject
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import timber.log.Timber
-import java.lang.ref.WeakReference
-import javax.inject.Inject
 
 @AndroidEntryPoint
 class LoginFragment : Fragment() {
@@ -72,10 +72,7 @@ class LoginFragment : Fragment() {
     private var loginFailed = MutableLiveData<Boolean>()
     private var isSubmitted = false
 
-    override fun onCreateView(
-        inflater: LayoutInflater, container: ViewGroup?,
-        savedInstanceState: Bundle?
-    ): View {
+    override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View {
         binding = FragmentLoginBinding.inflate(inflater, container, false)
         binding.lifecycleOwner = viewLifecycleOwner
         binding.fragment = this // Bind fragment for click handling in layout
@@ -110,7 +107,6 @@ class LoginFragment : Fragment() {
 
         onSelectRegister()
     }
-
 
     fun onBackClicked() {
         findNavController().navigate(R.id.registerOrLoginFragment)
@@ -222,7 +218,11 @@ class LoginFragment : Fragment() {
                     )
                 }
                 FirebaseCrashlytics.getInstance().recordException(e)
-                Toast.makeText(activity, CognitoErrorHelper.getReadableMessage(requireContext(), e), Toast.LENGTH_LONG).show()
+                Toast.makeText(
+                    activity,
+                    CognitoErrorHelper.getReadableMessage(requireContext(), e),
+                    Toast.LENGTH_LONG
+                ).show()
             }
         } else {
             if (email.isEmpty()) {
@@ -352,15 +352,13 @@ class LoginFragment : Fragment() {
             .show()
     }
 
-    private suspend fun getUserFromDatastore(email: String): UserEntity? {
-        return try {
-            UserEntity(email = email)
-        } catch (error: ApiException) {
-            saveLog("Exception", error.stackTraceToString())
-            Timber.e(error)
-            FirebaseCrashlytics.getInstance().recordException(error)
-            null
-        }
+    private suspend fun getUserFromDatastore(email: String): UserEntity? = try {
+        UserEntity(email = email)
+    } catch (error: ApiException) {
+        saveLog("Exception", error.stackTraceToString())
+        Timber.e(error)
+        FirebaseCrashlytics.getInstance().recordException(error)
+        null
     }
 
     private suspend fun signIn(email: String, password: String) {
@@ -388,22 +386,29 @@ class LoginFragment : Fragment() {
                     Timber.tag("AuthQuickstart").d("Additional Info: ${nextStep.additionalInfo}")
                     // Prompt the user to enter the SMS MFA code and confirm sign-in
                 }
+
                 AuthSignInStep.CONFIRM_SIGN_IN_WITH_CUSTOM_CHALLENGE -> {
                     Timber.tag("AuthQuickstart").d("Custom challenge, additional info: ${nextStep.additionalInfo}")
                     // Handle custom challenge response
                 }
+
                 AuthSignInStep.CONFIRM_SIGN_IN_WITH_NEW_PASSWORD -> {
-                    Timber.tag("AuthQuickstart").d("Sign in with new password, additional info: ${nextStep.additionalInfo}")
+                    Timber.tag(
+                        "AuthQuickstart"
+                    ).d("Sign in with new password, additional info: ${nextStep.additionalInfo}")
                     // Prompt the user for a new password
                 }
+
                 AuthSignInStep.RESET_PASSWORD -> {
                     Timber.tag("AuthQuickstart").d("Reset password, additional info: ${nextStep.additionalInfo}")
                     // Start the reset password flow
                 }
+
                 AuthSignInStep.CONFIRM_SIGN_UP -> {
                     Timber.tag("AuthQuickstart").d("Confirm signup, additional info: ${nextStep.additionalInfo}")
                     // Handle user confirmation
                 }
+
                 AuthSignInStep.DONE -> {
                     Timber.tag("AuthQuickstart").d("SignIn complete")
                     MainActivity.isLoggedIn.value = true
@@ -424,6 +429,7 @@ class LoginFragment : Fragment() {
             is AuthException.UserNotConfirmedException -> {
                 handleUserNotConfirmed(email)
             }
+
             else -> {
                 loginFailed.postValue(true)
                 if (error.message?.contains("HTTP request") == true) {

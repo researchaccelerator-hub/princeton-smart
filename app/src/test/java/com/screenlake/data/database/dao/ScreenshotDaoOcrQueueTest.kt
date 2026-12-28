@@ -22,7 +22,8 @@ import org.robolectric.annotation.Config
 class ScreenshotDaoOcrQueueTest {
 
     private val db = Room.inMemoryDatabaseBuilder(
-        ApplicationProvider.getApplicationContext(), ScreenshotDatabase::class.java
+        ApplicationProvider.getApplicationContext(),
+        ScreenshotDatabase::class.java
     ).allowMainThreadQueries().build()
     private val dao = db.getScreenshotDao()
 
@@ -48,7 +49,11 @@ class ScreenshotDaoOcrQueueTest {
         val worksetMaxId = dao.getMaxId()!!
         dao.insertScreenshot(row("2026-10-27T10:00:01Z", "/img/during.jpg"))
 
-        val queue = dao.getAllScreenshotsSortedByDateWhereOcrIsNotComplete(limit = 100, offset = 0, maxId = worksetMaxId)
+        val queue = dao.getAllScreenshotsSortedByDateWhereOcrIsNotComplete(
+            limit = 100,
+            offset = 0,
+            maxId = worksetMaxId
+        )
 
         assertEquals(listOf("/img/before.jpg"), queue.map { it.filePath })
     }

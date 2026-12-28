@@ -1,13 +1,13 @@
 package com.screenlake.recorder.utilities
 
 import android.graphics.Color
+import java.nio.ByteBuffer
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
-import java.nio.ByteBuffer
 
 /**
  * ImageReader rows can be wider than the screen. The padding must not end up in the saved

@@ -1,35 +1,35 @@
-//package com.screenlake.recorder.services
+// package com.screenlake.recorder.services
 //
-//import android.content.Context
-//import android.graphics.Bitmap
-//import android.graphics.PixelFormat
-//import android.hardware.display.VirtualDisplay
-//import android.media.ImageReader
-//import com.google.firebase.crashlytics.FirebaseCrashlytics
-//import com.screenlake.recorder.constants.ConstantSettings
-//import com.screenlake.data.model.AppInfo
-//import com.screenlake.recorder.database.Screenshot
-//import com.screenlake.recorder.database.User
-//import com.screenlake.recorder.repositories.GenOp
-//import com.screenlake.recorder.rest.RestAPI
-//import com.screenlake.recorder.screenshot.ScreenCollectorSvc
-//import com.screenlake.recorder.services.ScreenshotData.ScreenshotData
-//import com.screenlake.recorder.utilities.TimeUtility
-//import kotlinx.coroutines.Dispatchers
-//import kotlinx.coroutines.withContext
-//import timber.log.Timber
-//import java.io.File
-//import java.io.FileOutputStream
-//import java.lang.ref.WeakReference
-//import java.nio.ByteBuffer
-//import java.util.UUID
+// import android.content.Context
+// import android.graphics.Bitmap
+// import android.graphics.PixelFormat
+// import android.hardware.display.VirtualDisplay
+// import android.media.ImageReader
+// import com.google.firebase.crashlytics.FirebaseCrashlytics
+// import com.screenlake.recorder.constants.ConstantSettings
+// import com.screenlake.data.model.AppInfo
+// import com.screenlake.recorder.database.Screenshot
+// import com.screenlake.recorder.database.User
+// import com.screenlake.recorder.repositories.GenOp
+// import com.screenlake.recorder.rest.RestAPI
+// import com.screenlake.recorder.screenshot.ScreenCollectorSvc
+// import com.screenlake.recorder.services.ScreenshotData.ScreenshotData
+// import com.screenlake.recorder.utilities.TimeUtility
+// import kotlinx.coroutines.Dispatchers
+// import kotlinx.coroutines.withContext
+// import timber.log.Timber
+// import java.io.File
+// import java.io.FileOutputStream
+// import java.lang.ref.WeakReference
+// import java.nio.ByteBuffer
+// import java.util.UUID
 //
-//class ScreenshotManager(
+// class ScreenshotManager(
 //    private val context: Context,
 //    private val service: ScreenshotService,
 //    private val genOp: GenOp,
 //    private val notificationHelper: NotificationHelper
-//) {
+// ) {
 //
 //    private var virtualDisplayAttempts = 0
 //    private var outOfMemory = false
@@ -174,4 +174,4 @@
 //            // service.killService("Virtual display failed after retrying -> $e")
 //        }
 //    }
-//}
+// }

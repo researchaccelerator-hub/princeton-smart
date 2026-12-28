@@ -20,8 +20,10 @@ interface CognitoSessionAuthenticator {
  */
 enum class SignInOutcome {
     SIGNED_IN,
+
     /** Cognito rejected the stored credentials (wrong password, user gone, reset required). */
     REJECTED,
+
     /** Could not reach Cognito, timed out, throttled, or another error; try again later. */
     UNAVAILABLE;
 

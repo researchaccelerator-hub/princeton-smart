@@ -21,11 +21,11 @@ interface RestrictedAppDao {
      *
      * @param restrictedApp The RestrictedAppPersistent to be saved.
      */
-    suspend fun insertRestrictedApp(restrictedApp: RestrictedAppPersistentEntity){
+    suspend fun insertRestrictedApp(restrictedApp: RestrictedAppPersistentEntity) {
         val existingPackages = restrictedApp.packageName?.let { getRestrictedAppByPackageName(it).count() }
         val exists = existingPackages != null && existingPackages >= 1
 
-        if(!exists) {
+        if (!exists) {
             insert(restrictedApp)
         }
     }

@@ -10,6 +10,4 @@ import com.screenlake.data.database.entity.UserEntity
  * @property items The list of user items.
  */
 @Keep
-data class UserItem(
-    @Expose val items: List<UserEntity>
-)
+data class UserItem(@Expose val items: List<UserEntity>)

@@ -15,23 +15,23 @@ import androidx.lifecycle.lifecycleScope
 import androidx.navigation.fragment.findNavController
 import com.amplifyframework.auth.AuthException
 import com.amplifyframework.core.Amplify
-import com.screenlake.recorder.services.util.CognitoErrorHelper
 import com.screenlake.R
 import com.screenlake.data.database.dao.LogEventDao
-import com.screenlake.databinding.FragmentConfirmPasswordResetBinding
 import com.screenlake.data.database.entity.LogEventEntity
 import com.screenlake.data.repository.AmplifyRepository
+import com.screenlake.databinding.FragmentConfirmPasswordResetBinding
 import com.screenlake.recorder.authentication.CloudAuthentication
+import com.screenlake.recorder.services.util.CognitoErrorHelper
 import com.screenlake.recorder.services.util.ScreenshotData
 import com.screenlake.recorder.utilities.hideKeyboard
 import dagger.hilt.android.AndroidEntryPoint
+import java.util.regex.Pattern
+import javax.inject.Inject
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import timber.log.Timber
-import java.util.regex.Pattern
-import javax.inject.Inject
 
 @AndroidEntryPoint
 class RegisterConfirmPasswordResetFragment : Fragment() {
@@ -52,7 +52,6 @@ class RegisterConfirmPasswordResetFragment : Fragment() {
     private lateinit var password2: String
     private var isResetRequestSent = MutableLiveData<Boolean>()
     private var resetErrorMsg = MutableLiveData<String>()
-
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
@@ -108,26 +107,29 @@ class RegisterConfirmPasswordResetFragment : Fragment() {
             }
         }
 
-        isResetRequestSent.observe(viewLifecycleOwner, Observer {
-            if (it) {
-                lifecycleScope.launch {
-                    hideKeyboard()
-                    binding.confirmPasswordResetCodeNextReset.text = getString(R.string.success)
-                    delay(1500L)
-                    findNavController().navigate(R.id.loginFragment)
+        isResetRequestSent.observe(
+            viewLifecycleOwner,
+            Observer {
+                if (it) {
+                    lifecycleScope.launch {
+                        hideKeyboard()
+                        binding.confirmPasswordResetCodeNextReset.text = getString(R.string.success)
+                        delay(1500L)
+                        findNavController().navigate(R.id.loginFragment)
+                    }
                 }
             }
-        })
+        )
 
-        resetErrorMsg.observe(viewLifecycleOwner, Observer {
-            binding.confirmPasswordResetCodeReset.error = it
-        })
+        resetErrorMsg.observe(
+            viewLifecycleOwner,
+            Observer {
+                binding.confirmPasswordResetCodeReset.error = it
+            }
+        )
     }
 
-    override fun onCreateView(
-        inflater: LayoutInflater, container: ViewGroup?,
-        savedInstanceState: Bundle?
-    ): View? {
+    override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View? {
         _binding = FragmentConfirmPasswordResetBinding.inflate(inflater, container, false)
         return binding.root
     }
@@ -149,7 +151,9 @@ class RegisterConfirmPasswordResetFragment : Fragment() {
         ) { error: AuthException ->
             isResetRequestSent.postValue(false)
             resetErrorMsg.postValue(CognitoErrorHelper.getReadableMessage(appContext, error))
-            CoroutineScope(Dispatchers.Default).launch { saveLog("Exception", ScreenshotData.ocrCleanUp(error.stackTraceToString())) }
+            CoroutineScope(Dispatchers.Default).launch {
+                saveLog("Exception", ScreenshotData.ocrCleanUp(error.stackTraceToString()))
+            }
             Timber.tag("ResetPassword").d(error.toString())
         }
     }
@@ -171,12 +175,18 @@ class RegisterConfirmPasswordResetFragment : Fragment() {
         val special: Pattern = Pattern.compile("[@#\$%^&+!=]")
 
         if (!lowercase.matcher(password).find()) {
-            binding.registerConfirmPasswordFirstReset.setError(getText(R.string.password_must_include_a_lower_case), null)
+            binding.registerConfirmPasswordFirstReset.setError(
+                getText(R.string.password_must_include_a_lower_case),
+                null
+            )
             return false
         }
 
         if (!uppercase.matcher(password).find()) {
-            binding.registerConfirmPasswordFirstReset.setError(getText(R.string.password_must_include_a_upper_case), null)
+            binding.registerConfirmPasswordFirstReset.setError(
+                getText(R.string.password_must_include_a_upper_case),
+                null
+            )
             return false
         }
 
@@ -186,12 +196,18 @@ class RegisterConfirmPasswordResetFragment : Fragment() {
         }
 
         if (!special.matcher(password).find()) {
-            binding.registerConfirmPasswordFirstReset.setError(getText(R.string.password_must_include_a_special_character), null)
+            binding.registerConfirmPasswordFirstReset.setError(
+                getText(R.string.password_must_include_a_special_character),
+                null
+            )
             return false
         }
 
         if (password.length < 8) {
-            binding.registerConfirmPasswordFirstReset.setError(getText(R.string.password_must_be_8_characters_long), null)
+            binding.registerConfirmPasswordFirstReset.setError(
+                getText(R.string.password_must_be_8_characters_long),
+                null
+            )
             return false
         }
 

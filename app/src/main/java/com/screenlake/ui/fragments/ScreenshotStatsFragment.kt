@@ -8,14 +8,14 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.Button
 import android.widget.ScrollView
-import androidx.fragment.app.Fragment
-import androidx.lifecycle.lifecycleScope
-import androidx.recyclerview.widget.LinearLayoutManager
-import androidx.recyclerview.widget.RecyclerView
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.widget.SwitchCompat
+import androidx.fragment.app.Fragment
 import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.lifecycleScope
+import androidx.recyclerview.widget.LinearLayoutManager
+import androidx.recyclerview.widget.RecyclerView
 import androidx.room.Dao
 import androidx.room.Query
 import androidx.work.WorkInfo
@@ -34,15 +34,14 @@ import com.screenlake.recorder.utilities.BaseUtility
 import com.screenlake.recorder.utilities.TimeUtility
 import com.screenlake.recorder.viewmodels.WorkerProgressManager
 import dagger.hilt.android.AndroidEntryPoint
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import java.io.File
 import javax.inject.Inject
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @AndroidEntryPoint
 class ScreenshotStatsFragment : Fragment() {
-
 
     private lateinit var tvTotalCount: TextView
     private lateinit var tvRestrictedCount: TextView
@@ -64,15 +63,10 @@ class ScreenshotStatsFragment : Fragment() {
 
     @Inject
     lateinit var screenshotDao: ScreenshotDao
-    
-    override fun onCreateView(
-        inflater: LayoutInflater,
-        container: ViewGroup?,
-        savedInstanceState: Bundle?
-    ): View? {
-        return inflater.inflate(R.layout.fragment_screenshot_stats, container, false)
-    }
-    
+
+    override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View? =
+        inflater.inflate(R.layout.fragment_screenshot_stats, container, false)
+
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
 
@@ -171,7 +165,6 @@ class ScreenshotStatsFragment : Fragment() {
         // Set the text logs
         logsTextView.text = logs
 
-
         WorkerProgressManager.progressUpdates.observe(viewLifecycleOwner) { logString ->
             updateLogDisplay(logsTextView, logString)
         }
@@ -193,13 +186,21 @@ class ScreenshotStatsFragment : Fragment() {
             val ocrCompleteCount = screenshotDao.getOcrCompleteCount()
             val nullAppSegmentCount = screenshotDao.getNullAppSegmentCount()
             val appStats = screenshotDao.getScreenshotCountsByApp()
-            val lastOcrTime = if (ScreenshotService.lastOcrTime == 0L) "0" else TimeUtility.getFormattedHhMmSsForDisplay(ScreenshotService.lastOcrTime)
-
+            val lastOcrTime = if (ScreenshotService.lastOcrTime ==
+                0L
+            ) {
+                "0"
+            } else {
+                TimeUtility.getFormattedHhMmSsForDisplay(ScreenshotService.lastOcrTime)
+            }
 
             val result = appStats.map {
-                AppStat(BaseUtility.getAppNameFromPackage(this@ScreenshotStatsFragment.requireContext(), it.appPackage), it.count)
+                AppStat(
+                    BaseUtility.getAppNameFromPackage(this@ScreenshotStatsFragment.requireContext(), it.appPackage),
+                    it.count
+                )
             }
-            
+
             // Count files in internal storage
             val fileCount = withContext(Dispatchers.IO) {
                 countFilesInDirectory(requireContext().applicationContext.filesDir)
@@ -212,13 +213,19 @@ class ScreenshotStatsFragment : Fragment() {
             tvFileCount.text = getString(R.string.stats_files_internal, fileCount)
             tvOcrCompleteCount.text = getString(R.string.stats_ocr_completed, ocrCompleteCount)
             tvNullAppSegmentCount.text = getString(R.string.stats_no_app_segment, nullAppSegmentCount)
-            lastOcrTimeView.text = getString(R.string.stats_last_ocr, lastOcrTime, ScreenshotService.manualOcr.value.toString())
-            lastUploadTime.text = getString(R.string.stats_last_upload_time, TimeUtility.getFormattedHhMmSsForDisplay(ScreenshotService.lastUploadTime.value ?: 0))
-            lastUploadSuccess.text = getString(R.string.stats_last_upload_success, ScreenshotService.lastUploadSuccessful.value.toString())
+            lastOcrTimeView.text =
+                getString(R.string.stats_last_ocr, lastOcrTime, ScreenshotService.manualOcr.value.toString())
+            lastUploadTime.text =
+                getString(
+                    R.string.stats_last_upload_time,
+                    TimeUtility.getFormattedHhMmSsForDisplay(ScreenshotService.lastUploadTime.value ?: 0)
+                )
+            lastUploadSuccess.text =
+                getString(R.string.stats_last_upload_success, ScreenshotService.lastUploadSuccessful.value.toString())
             adapter.submitList(appStats)
         }
     }
-    
+
     /**
      * Recursively counts all files in a directory and its subdirectories
      */
@@ -241,12 +248,13 @@ class ScreenshotStatsFragment : Fragment() {
                     val lowerName = file.name.lowercase()
                     when {
                         // You can add more image extensions as needed
-                        lowerName.endsWith(".jpg")
-                                || lowerName.endsWith(".jpeg")
-                                || lowerName.endsWith(".png")
-                                || lowerName.endsWith(".gif") -> {
+                        lowerName.endsWith(".jpg") ||
+                            lowerName.endsWith(".jpeg") ||
+                            lowerName.endsWith(".png") ||
+                            lowerName.endsWith(".gif") -> {
                             imageCount++
                         }
+
                         lowerName.endsWith(".zip") -> {
                             zipCount++
                         }

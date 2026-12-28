@@ -1,13 +1,13 @@
 package com.screenlake.recorder.screenshot
 
-import com.screenlake.data.model.AppSegmentResult
+import com.screenlake.data.database.ScreenshotState
 import com.screenlake.data.database.entity.AccessibilityEventEntity
 import com.screenlake.data.database.entity.AppSegmentEntity
 import com.screenlake.data.database.entity.LogEventEntity
 import com.screenlake.data.database.entity.PackageEventEntity
-import com.screenlake.data.database.ScreenshotState
 import com.screenlake.data.database.entity.ScreenshotEntity
 import com.screenlake.data.database.entity.SessionEntity
+import com.screenlake.data.model.AppSegmentResult
 import com.screenlake.recorder.utilities.TimeUtility.getFormattedDate
 import com.screenlake.recorder.utilities.TimeUtility.getFormattedDay
 import com.screenlake.recorder.utilities.TimeUtility.getFormattedHhMmSs
@@ -32,7 +32,7 @@ object DataTransformation {
         "t_natural_day_ts",
         "state"
     )
-    fun createScreenshotCsv(screenshots: List<ScreenshotEntity>) : String {
+    fun createScreenshotCsv(screenshots: List<ScreenshotEntity>): String {
         val screenshotCsv = csvOf(
             screenshotHeaders,
             screenshots
@@ -51,14 +51,14 @@ object DataTransformation {
                 it.timestamp.toString(),
                 getFormattedHhMmSs(it.epochTimeStamp ?: 0L),
                 getFormattedDate(it.epochTimeStamp ?: 0L),
-                it.state.orEmpty(),
+                it.state.orEmpty()
             )
         }
         return screenshotCsv
     }
 
     // \"id_user\", \"type\", \"t_natural_utc_ts\", \"apk\", \"id_session\", \"id_interval\", \"text\"
-    fun createAccessibilityCSVs(accessibilityEvents: List<AccessibilityEventEntity>) : String {
+    fun createAccessibilityCSVs(accessibilityEvents: List<AccessibilityEventEntity>): String {
         val screenshotCsv = csvOf(
             listOf(
                 "id_user",
@@ -84,7 +84,7 @@ object DataTransformation {
         return screenshotCsv
     }
 
-    fun createSessionJson(session: List<SessionEntity>) : String {
+    fun createSessionJson(session: List<SessionEntity>): String {
         val sessionCsv = csvOf(
             listOf(
                 "id_user",
@@ -106,28 +106,28 @@ object DataTransformation {
             session
         ) {
             listOf(
-                    it.user.toString(),
-                    it.sessionStart.toString(),
-                    it.sessionEnd.toString(),
-                    it.sessionId.toString(),
-                    it.secondsSinceLastActive.toString(),
-                    it.sessionDuration.toString(),
-                    it.sessionCountPerDay.toString(),
-                    it.fps.toString(),
-                    it.panelId.toString(),
-                    it.tenantId.toString(),
-                    getFormattedHhMmSs(it.sessionStartEpoch ?: 0L),
-                    getFormattedDate(it.sessionStartEpoch ?: 0L),
-                    getFormattedHhMmSs(it.sessionEndEpoch ?: 0L),
-                    getFormattedDate(it.sessionEndEpoch ?: 0L),
-                    it.stopReason ?: "UNKNOWN"
+                it.user.toString(),
+                it.sessionStart.toString(),
+                it.sessionEnd.toString(),
+                it.sessionId.toString(),
+                it.secondsSinceLastActive.toString(),
+                it.sessionDuration.toString(),
+                it.sessionCountPerDay.toString(),
+                it.fps.toString(),
+                it.panelId.toString(),
+                it.tenantId.toString(),
+                getFormattedHhMmSs(it.sessionStartEpoch ?: 0L),
+                getFormattedDate(it.sessionStartEpoch ?: 0L),
+                getFormattedHhMmSs(it.sessionEndEpoch ?: 0L),
+                getFormattedDate(it.sessionEndEpoch ?: 0L),
+                it.stopReason ?: "UNKNOWN"
             )
         }
 
         return sessionCsv
     }
 
-    fun createAppSegmentCSV(session: List<AppSegmentEntity>) : String {
+    fun createAppSegmentCSV(session: List<AppSegmentEntity>): String {
         val sessionCsv = csvOf(
             listOf(
                 "apk",
@@ -162,51 +162,49 @@ object DataTransformation {
         return sessionCsv
     }
 
-    fun createPackageEventCSV(packageEvents: List<PackageEventEntity>): String {
-        return csvOf(
-            listOf(
-                "id_user",
-                "apk",
-                "app_name",
-                "event_type",
-                "t_unix_ts_ms",
-                "is_replacing"
-            ),
-            packageEvents
-        ) {
-            listOf(
-                it.user.toString(),
-                it.packageName.toString(),
-                it.appName.toString(),
-                it.eventType.toString(),
-                it.eventTime.toString(),
-                it.isReplacing.toString()
-            )
-        }
+    fun createPackageEventCSV(packageEvents: List<PackageEventEntity>): String = csvOf(
+        listOf(
+            "id_user",
+            "apk",
+            "app_name",
+            "event_type",
+            "t_unix_ts_ms",
+            "is_replacing"
+        ),
+        packageEvents
+    ) {
+        listOf(
+            it.user.toString(),
+            it.packageName.toString(),
+            it.appName.toString(),
+            it.eventType.toString(),
+            it.eventTime.toString(),
+            it.isReplacing.toString()
+        )
     }
 
-     fun getAndSaveLogs(logs: List<LogEventEntity>) : String{
+    fun getAndSaveLogs(logs: List<LogEventEntity>): String {
         val csv = csvOf(
-            listOf("event",
+            listOf(
+                "event",
                 "msg",
                 "user",
-                "timestamp"),
+                "timestamp"
+            ),
             logs
         ) {
-            listOf(it.event,
+            listOf(
+                it.event,
                 it.msg,
                 it.user,
-                it.timestamp.toString())
+                it.timestamp.toString()
+            )
         }
 
         return csv
     }
 
-    private fun <T> csvOf(
-        headers: List<String>,
-        data: List<T>,
-        itemBuilder: (T) -> List<String>
-    ) = buildString {
+    private fun <T> csvOf(headers: List<String>, data: List<T>, itemBuilder: (T) -> List<String>) = buildString {
         append(headers.joinToString(",") { "\"$it\"" })
         append("\n")
         data.forEach { item ->
@@ -241,27 +239,31 @@ object DataTransformation {
             }
             if (currentGroup == null || data.currentAppInUse != groupApp) {
                 // Start a new group
-                 if (currentGroup != null) {
+                if (currentGroup != null) {
                     val time1 = Instant.parse(currentGroup.first().timestamp)
                     val time2 = Instant.parse(currentGroup.last().timestamp)
                     val appSegmentId = UUID.randomUUID().toString()
                     val timeBetween = ChronoUnit.MILLIS.between(time1, time2)
-                     val duration = if (timeBetween == 0L) 3000L else timeBetween + 3000L
-                    groupedDataList.add(AppSegmentEntity(appTitle=segmentApp(currentGroup),
-                        appSegmentDuration = duration,
-                        appSegmentStart = time1.toEpochMilli(),
-                        appSegmentEnd = time2.toEpochMilli(),
-                        appSegmentId = appSegmentId,
-                        userId = currentGroup.first().user,
-                        sessionId = currentGroup.first().sessionId.toString()))
+                    val duration = if (timeBetween == 0L) 3000L else timeBetween + 3000L
+                    groupedDataList.add(
+                        AppSegmentEntity(
+                            appTitle = segmentApp(currentGroup),
+                            appSegmentDuration = duration,
+                            appSegmentStart = time1.toEpochMilli(),
+                            appSegmentEnd = time2.toEpochMilli(),
+                            appSegmentId = appSegmentId,
+                            userId = currentGroup.first().user,
+                            sessionId = currentGroup.first().sessionId.toString()
+                        )
+                    )
 
-                     currentGroup.forEach {
-                         it.appSegmentId = appSegmentId
-                         resultScreenshots.add(it)
-                     }
-                     currentGroup = mutableListOf(data)
-                }else{
-                     currentGroup = mutableListOf(data)
+                    currentGroup.forEach {
+                        it.appSegmentId = appSegmentId
+                        resultScreenshots.add(it)
+                    }
+                    currentGroup = mutableListOf(data)
+                } else {
+                    currentGroup = mutableListOf(data)
                 }
                 groupApp = data.currentAppInUse
                 groupHasCapture = !isMarker
@@ -270,7 +272,7 @@ object DataTransformation {
             }
         }
 
-        if (currentGroup != null && currentGroup.size > 0){
+        if (currentGroup != null && currentGroup.size > 0) {
             val time1 = Instant.parse(currentGroup.first().timestamp)
             val time2 = Instant.parse(currentGroup.last().timestamp)
             val timeBetween = ChronoUnit.MILLIS.between(time1, time2)
@@ -278,14 +280,17 @@ object DataTransformation {
             val duration = if (timeBetween == 0L) 3L else timeBetween
             val appSegmentId = UUID.randomUUID().toString()
 
-            groupedDataList.add(AppSegmentEntity(
-                appTitle=segmentApp(currentGroup),
-                appSegmentDuration = duration,
-                appSegmentStart = time1.toEpochMilli(),
-                appSegmentId = appSegmentId,
-                appSegmentEnd = time2.toEpochMilli(),
-                userId = currentGroup.first().user,
-                sessionId = currentGroup.first().sessionId.toString()))
+            groupedDataList.add(
+                AppSegmentEntity(
+                    appTitle = segmentApp(currentGroup),
+                    appSegmentDuration = duration,
+                    appSegmentStart = time1.toEpochMilli(),
+                    appSegmentId = appSegmentId,
+                    appSegmentEnd = time2.toEpochMilli(),
+                    userId = currentGroup.first().user,
+                    sessionId = currentGroup.first().sessionId.toString()
+                )
+            )
 
             currentGroup.forEach {
                 it.appSegmentId = appSegmentId
@@ -296,15 +301,53 @@ object DataTransformation {
         return AppSegmentResult(groupedDataList.toTypedArray(), resultScreenshots)
     }
 
-    fun addPrevAppDataToSegments(appSegmentData: AppSegmentResult) : AppSegmentResult {
+    fun addPrevAppDataToSegments(appSegmentData: AppSegmentResult): AppSegmentResult {
         for (i in appSegmentData.appSegments.size - 1 downTo 0) {
             val item = appSegmentData.appSegments[i]
 
-            item.appNext1 = if((i + 1) <= (appSegmentData.appSegments.size - 1)) getItemFromArrayOrScreenLocked(appSegmentData.appSegments, i + 1) else "NA"
-            item.appPrev1 = if((i - 1) >= 0) getItemFromArrayOrScreenLocked(appSegmentData.appSegments, i - 1) else "NA"
-            item.appPrev2 = if((i - 2) >= 0) getItemFromArrayOrScreenLocked(appSegmentData.appSegments, i - 2) else "NA"
-            item.appPrev3 = if((i - 3) >= 0) getItemFromArrayOrScreenLocked(appSegmentData.appSegments, i - 3) else "NA"
-            item.appPrev4 = if((i - 4) >= 0) getItemFromArrayOrScreenLocked(appSegmentData.appSegments, i - 4) else "NA"
+            item.appNext1 =
+                if ((i + 1) <=
+                    (appSegmentData.appSegments.size - 1)
+                ) {
+                    getItemFromArrayOrScreenLocked(
+                        appSegmentData.appSegments,
+                        i + 1
+                    )
+                } else {
+                    "NA"
+                }
+            item.appPrev1 = if ((i - 1) >= 0) {
+                getItemFromArrayOrScreenLocked(
+                    appSegmentData.appSegments,
+                    i - 1
+                )
+            } else {
+                "NA"
+            }
+            item.appPrev2 = if ((i - 2) >= 0) {
+                getItemFromArrayOrScreenLocked(
+                    appSegmentData.appSegments,
+                    i - 2
+                )
+            } else {
+                "NA"
+            }
+            item.appPrev3 = if ((i - 3) >= 0) {
+                getItemFromArrayOrScreenLocked(
+                    appSegmentData.appSegments,
+                    i - 3
+                )
+            } else {
+                "NA"
+            }
+            item.appPrev4 = if ((i - 4) >= 0) {
+                getItemFromArrayOrScreenLocked(
+                    appSegmentData.appSegments,
+                    i - 4
+                )
+            } else {
+                "NA"
+            }
 
             // Do something with the item
             println("Item at index $i: $item")
@@ -313,18 +356,17 @@ object DataTransformation {
         return appSegmentData
     }
 
-    fun getAppSegmentData(dataList: List<ScreenshotEntity>?) : AppSegmentResult? {
+    fun getAppSegmentData(dataList: List<ScreenshotEntity>?): AppSegmentResult? {
         val groupedDataList = dataList?.let { groupAndSortData(it) }
         return groupedDataList?.let { addPrevAppDataToSegments(it) }
     }
 
-    fun getItemFromArrayOrScreenLocked(array: Array<AppSegmentEntity>, index: Int): String? {
-        return if (index >= 0 && index < array.size && !array[index].appTitle.isNullOrEmpty()) {
+    fun getItemFromArrayOrScreenLocked(array: Array<AppSegmentEntity>, index: Int): String? =
+        if (index >= 0 && index < array.size && !array[index].appTitle.isNullOrEmpty()) {
             array[index].appTitle
         } else {
             "NA"
         }
-    }
 
     fun groupAccessibilityEventsAndScreenshots(
         accessibilityEvents: List<AccessibilityEventEntity>,
@@ -337,14 +379,14 @@ object DataTransformation {
             val startTime = sortedEvents.firstOrNull()?.eventTime
             val endTime = sortedEvents.lastOrNull()?.eventTime
 
-            if (startTime != null && endTime != null){
+            if (startTime != null && endTime != null) {
                 val screenshotsWithinInterval = screenshots.filter { screenshot ->
                     screenshot.epochTimeStamp in (startTime ?: 0L)..(endTime ?: Long.MAX_VALUE)
                 }
 
                 val firstScreenshot = screenshotsWithinInterval.firstOrNull()
 
-                if (firstScreenshot != null){
+                if (firstScreenshot != null) {
                     val firstScreenshotSessionId = firstScreenshot?.sessionId
 
                     events.forEach { event ->
@@ -357,10 +399,7 @@ object DataTransformation {
         return accessibilityEvents
     }
 
-    data class Comparison(
-        val screenshot: ScreenshotEntity,
-        val accessibilityEvent: AccessibilityEventEntity
-    )
+    data class Comparison(val screenshot: ScreenshotEntity, val accessibilityEvent: AccessibilityEventEntity)
 
     fun findMatchingScreenshotsAndEvents(
         time1: Long,
@@ -392,7 +431,9 @@ object DataTransformation {
         // Step 7: Log the results
         if (screenshots.size != accessibilityEvents.size) {
             // Log if the counts of screenshots and accessibility events do not match
-            println("Mismatch between screenshot count (${screenshots.size}) and accessibility event count (${accessibilityEvents.size})")
+            println(
+                "Mismatch between screenshot count (${screenshots.size}) and accessibility event count (${accessibilityEvents.size})"
+            )
         }
 
         if (unmatchedScreenshots.isNotEmpty()) {
@@ -409,7 +450,10 @@ object DataTransformation {
     }
 
     // Helper function to find the closest AccessibilityEvent to a given Screenshot
-    private fun findClosestEvent(screenshot: ScreenshotEntity, events: List<AccessibilityEventEntity>): AccessibilityEventEntity? {
+    private fun findClosestEvent(
+        screenshot: ScreenshotEntity,
+        events: List<AccessibilityEventEntity>
+    ): AccessibilityEventEntity? {
         var closestEvent: AccessibilityEventEntity? = null
         var minTimeDifference = Long.MAX_VALUE
 
@@ -424,5 +468,4 @@ object DataTransformation {
 
         return closestEvent
     }
-
 }

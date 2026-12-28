@@ -22,7 +22,7 @@ class NotificationHelper(private val context: Context) {
     private val notificationManager: NotificationManager =
         context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
 
-    fun createNotificationChannel(){
+    fun createNotificationChannel() {
         val channel = NotificationChannel(
             NOTIFICATION_CHANNEL_ID,
             context.getString(R.string.notif_channel_name),
@@ -70,7 +70,9 @@ class NotificationHelper(private val context: Context) {
 
         if (!canPost(ConstantSettings.NOTIFICATION_CHANNEL_ID)) return false
         return try {
-            NotificationManagerCompat.from(context).notify(ConstantSettings.CREDENTIAL_EXPIRED_NOTIFICATION_ID, builder.build())
+            NotificationManagerCompat.from(
+                context
+            ).notify(ConstantSettings.CREDENTIAL_EXPIRED_NOTIFICATION_ID, builder.build())
             true
         } catch (e: SecurityException) {
             // The permission was revoked after canPost(); the login screen shows the message instead.
@@ -86,7 +88,8 @@ class NotificationHelper(private val context: Context) {
         val manager = NotificationManagerCompat.from(context)
         if (!manager.areNotificationsEnabled()) return false
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-            ActivityCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+            ActivityCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) !=
+            PackageManager.PERMISSION_GRANTED
         ) {
             return false
         }
@@ -108,8 +111,7 @@ class NotificationHelper(private val context: Context) {
         NotificationManagerCompat.from(context).cancel(notificationId)
     }
 
-    fun getMainActivityPendingIntent() : PendingIntent {
-
+    fun getMainActivityPendingIntent(): PendingIntent {
         val intent = Intent(context, MainActivity::class.java).apply {
             action = ScreenshotService.ACTION_REQUEST_MEDIA_PROJECTION
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or

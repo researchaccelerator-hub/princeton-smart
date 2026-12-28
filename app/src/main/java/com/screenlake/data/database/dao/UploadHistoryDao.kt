@@ -15,13 +15,13 @@ interface UploadHistoryDao {
     suspend fun upsert(uploadHistory: UploadHistoryEntity)
 
     @Query("UPDATE upload_history_table SET total_uploaded = total_uploaded + :total_uploaded WHERE id = :id")
-    fun updateQuantity(id:Int, total_uploaded: Int)
+    fun updateQuantity(id: Int, total_uploaded: Int)
 
     /**
      * Get UploadHistory object
      */
     @Query("SELECT * FROM upload_history_table Limit 1")
-    suspend fun get() : UploadHistoryEntity
+    suspend fun get(): UploadHistoryEntity
 
     /**
      * Delete all.

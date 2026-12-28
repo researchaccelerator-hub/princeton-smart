@@ -9,7 +9,4 @@ import androidx.annotation.Keep
  * @property password The password.
  */
 @Keep
-class EmailPasswordData(
-    var email: String,
-    var password: String
-)
+class EmailPasswordData(var email: String, var password: String)

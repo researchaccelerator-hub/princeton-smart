@@ -44,7 +44,7 @@ class GeneralOperationsRepositoryBackgroundLogTest {
             uploadHistoryDao = mockk(relaxed = true),
             uploadDailyDao = mockk(relaxed = true),
             restrictedAppDao = mockk(relaxed = true),
-            packageEventDao = mockk(relaxed = true),
+            packageEventDao = mockk(relaxed = true)
         )
         repo.amplifyRepository = amplifyRepository
         return repo

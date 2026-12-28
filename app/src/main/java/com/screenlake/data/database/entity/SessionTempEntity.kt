@@ -23,21 +23,19 @@ class SessionTempEntity(
     var tenantId: String? = null,
     var stopReason: String? = "UNKNOWN"
 ) {
-    fun toSession() : SessionEntity {
-        return SessionEntity().also { sesh: SessionEntity ->
-            sesh.sessionStartEpoch = sessionStart?.toEpochMilli()
-            sesh.sessionEndEpoch = sessionEnd?.toEpochMilli()
-            sesh.user = user
-            sesh.sessionStart = sessionStart.toString()
-            sesh.sessionEnd = sessionEnd.toString()
-            sesh.sessionId = sessionId
-            sesh.secondsSinceLastActive = secondsSinceLastActive
-            sesh.sessionDuration = sessionDuration
-            sesh.sessionCountPerDay = sessionCountPerDay
-            sesh.fps = fps
-            sesh.panelId = panelId
-            sesh.tenantId = tenantId
-            sesh.stopReason = stopReason
-        }
+    fun toSession(): SessionEntity = SessionEntity().also { sesh: SessionEntity ->
+        sesh.sessionStartEpoch = sessionStart?.toEpochMilli()
+        sesh.sessionEndEpoch = sessionEnd?.toEpochMilli()
+        sesh.user = user
+        sesh.sessionStart = sessionStart.toString()
+        sesh.sessionEnd = sessionEnd.toString()
+        sesh.sessionId = sessionId
+        sesh.secondsSinceLastActive = secondsSinceLastActive
+        sesh.sessionDuration = sessionDuration
+        sesh.sessionCountPerDay = sessionCountPerDay
+        sesh.fps = fps
+        sesh.panelId = panelId
+        sesh.tenantId = tenantId
+        sesh.stopReason = stopReason
     }
 }

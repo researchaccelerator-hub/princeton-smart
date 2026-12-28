@@ -8,13 +8,13 @@ import com.screenlake.data.repository.GeneralOperationsRepository
 import com.screenlake.recorder.upload.Util
 import io.mockk.coVerify
 import io.mockk.mockk
+import java.io.File
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import java.io.File
 
 /**
  * A fresh login only ever creates a bare UserEntity with just an email -- the invite code
@@ -47,7 +47,7 @@ class RealUploadHandlerPanelistGuardTest {
         tenantId = "acme_tenant",
         tenantName = "Acme",
         panelId = "panel_9",
-        panelName = "Acme Panel",
+        panelName = "Acme Panel"
     )
 
     @Test

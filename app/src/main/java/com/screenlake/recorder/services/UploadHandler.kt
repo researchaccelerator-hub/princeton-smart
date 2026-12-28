@@ -25,10 +25,13 @@ interface UploadHandler {
  */
 enum class UploadResult {
     SUCCESS,
+
     /** Offline, timeout, throttling or a server error: keep the file and retry later. */
     TRANSIENT_FAILURE,
+
     /** AWS rejected the identity even after a silent re-login. */
     AUTHENTICATION_FAILURE,
+
     /** Retrying will not help yet (bad setup, missing invite code or panel). */
     CONFIGURATION_FAILURE
 }

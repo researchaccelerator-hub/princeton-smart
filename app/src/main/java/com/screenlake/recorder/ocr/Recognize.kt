@@ -11,17 +11,17 @@ import com.screenlake.recorder.constants.ConstantSettings
 import com.screenlake.recorder.services.ScreenshotService
 import com.screenlake.recorder.services.util.ScreenshotData
 import com.screenlake.recorder.utilities.record
+import java.io.File
+import java.util.*
+import javax.inject.Inject
+import javax.inject.Singleton
+import kotlin.io.path.Path
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import timber.log.Timber
-import java.io.File
-import java.util.*
-import javax.inject.Inject
-import javax.inject.Singleton
-import kotlin.io.path.Path
 
 @Singleton
 class Recognize @Inject constructor(
@@ -50,20 +50,28 @@ class Recognize @Inject constructor(
      * @param engineMode The engine mode to be used by Tesseract.
      */
     fun initTesseract(dataPath: String, language: String, engineMode: Int) {
-        Timber.tag(TAG).d("Initializing Tesseract with: dataPath = [$dataPath], language = [$language], engineMode = [$engineMode]")
+        Timber.tag(
+            TAG
+        ).d("Initializing Tesseract with: dataPath = [$dataPath], language = [$language], engineMode = [$engineMode]")
         try {
             // Initialize TessBaseAPI
             this.tessApi = TessBaseAPI()
 
             this.isInitialized = tessApi.init(dataPath, language, engineMode)
-            tessApi.setVariable("tessedit_char_whitelist", "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz/' '")
+            tessApi.setVariable(
+                "tessedit_char_whitelist",
+                "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz/' '"
+            )
             tessApi.setVariable("user_defined_dpi", "300")
             stopped = false
         } catch (e: IllegalArgumentException) {
             this.isInitialized = false
 
             CoroutineScope(Dispatchers.IO).launch {
-                generalOperationsRepository.saveLog("INIT_TESSERACT", "OCR failed with message -> ${e.message} stacktrace -> ${e.stackTraceToString()}.")
+                generalOperationsRepository.saveLog(
+                    "INIT_TESSERACT",
+                    "OCR failed with message -> ${e.message} stacktrace -> ${e.stackTraceToString()}."
+                )
             }
 
             Timber.tag(TAG).d("Cannot initialize Tesseract: $e")
@@ -90,7 +98,8 @@ class Recognize @Inject constructor(
 
             // Run the OCR in a controlled context
             return try {
-                withTimeoutOrNull(30000) { // 30 second timeout
+                withTimeoutOrNull(30000) {
+                    // 30 second timeout
                     try {
                         insideTesseract = true
                         val bitmap = BitmapFactory.decodeFile(screenshot.filePath)
@@ -98,7 +107,7 @@ class Recognize @Inject constructor(
                         val startTime = SystemClock.uptimeMillis()
 
                         // This is where most crashes happen
-                       tessApi.getHOCRText(0)
+                        tessApi.getHOCRText(0)
                         val regexCleanup1 = tessApi.utF8Text
                         insideTesseract = false
 

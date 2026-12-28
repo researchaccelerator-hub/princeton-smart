@@ -58,7 +58,7 @@ data class AccessibilityEventEntity(
     var r1: Int? = -1,
     var r2: Int? = -1,
     var r3: Int? = -1,
-    var r4: Int? = -1,
+    var r4: Int? = -1
 ) {
 
     @PrimaryKey(autoGenerate = true)

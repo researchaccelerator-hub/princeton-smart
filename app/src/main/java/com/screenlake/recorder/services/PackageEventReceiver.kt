@@ -8,11 +8,11 @@ import com.screenlake.data.enums.PackageEventType
 import com.screenlake.data.repository.GeneralOperationsRepository
 import com.screenlake.recorder.constants.ResearchConfig
 import dagger.hilt.android.AndroidEntryPoint
+import javax.inject.Inject
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import timber.log.Timber
-import javax.inject.Inject
 
 /**
  * BroadcastReceiver that listens for app install/uninstall/replace events
@@ -72,12 +72,10 @@ class PackageEventReceiver : BroadcastReceiver() {
      * Best-effort app label lookup. May legitimately fail for PACKAGE_REMOVED, since the
      * package can already be fully uninstalled by the time this runs.
      */
-    private fun lookUpAppName(context: Context, packageName: String): String? {
-        return try {
-            val appInfo = context.packageManager.getApplicationInfo(packageName, 0)
-            context.packageManager.getApplicationLabel(appInfo).toString()
-        } catch (ex: PackageManager.NameNotFoundException) {
-            null
-        }
+    private fun lookUpAppName(context: Context, packageName: String): String? = try {
+        val appInfo = context.packageManager.getApplicationInfo(packageName, 0)
+        context.packageManager.getApplicationLabel(appInfo).toString()
+    } catch (ex: PackageManager.NameNotFoundException) {
+        null
     }
 }

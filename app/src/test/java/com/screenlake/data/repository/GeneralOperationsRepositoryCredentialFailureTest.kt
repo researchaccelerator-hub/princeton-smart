@@ -45,7 +45,7 @@ class GeneralOperationsRepositoryCredentialFailureTest {
             uploadHistoryDao = mockk<UploadHistoryDao>(relaxed = true),
             uploadDailyDao = mockk<UploadDailyDao>(relaxed = true),
             restrictedAppDao = mockk<RestrictedAppDao>(relaxed = true),
-            packageEventDao = mockk<PackageEventDao>(relaxed = true),
+            packageEventDao = mockk<PackageEventDao>(relaxed = true)
         )
     }
 

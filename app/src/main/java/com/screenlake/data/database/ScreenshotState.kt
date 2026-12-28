@@ -7,8 +7,10 @@ package com.screenlake.data.database
 object ScreenshotState {
     /** A screenshot was captured. */
     const val NORMAL = "Normal"
+
     /** The foreground app is restricted, so no image was captured. */
     const val RESTRICTED = "Restricted"
+
     /** Screenshots are turned off for the study, so no image was captured. Counts as a capture row. */
     const val SCREENSHOTS_DISABLED = "ScreenshotsDisabled"
 

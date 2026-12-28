@@ -9,6 +9,4 @@ import com.google.gson.annotations.Expose
  * @property items The list of user existence items.
  */
 @Keep
-data class UserExistItem(
-    @Expose val items: List<UserExist>
-)
+data class UserExistItem(@Expose val items: List<UserExist>)

@@ -25,7 +25,8 @@ import org.robolectric.annotation.Config
 class DisabledRowsZipEligibilityTest {
 
     private val db = Room.inMemoryDatabaseBuilder(
-        ApplicationProvider.getApplicationContext(), ScreenshotDatabase::class.java
+        ApplicationProvider.getApplicationContext(),
+        ScreenshotDatabase::class.java
     ).allowMainThreadQueries().build()
     private val dao = db.getScreenshotDao()
     private val app = AppInfo("com.example.app", "Example")
@@ -58,7 +59,12 @@ class DisabledRowsZipEligibilityTest {
     @Test
     fun `a row without the OCR complete flag would never be exported`() = runBlocking {
         // Documents the original bug: the same row minus isOcrComplete is invisible to the zip.
-        dao.insertScreenshot(disabledRow().apply { isOcrComplete = false; appSegmentId = "seg-1" })
+        dao.insertScreenshot(
+            disabledRow().apply {
+                isOcrComplete = false
+                appSegmentId = "seg-1"
+            }
+        )
 
         assertEquals(0, dao.getOcrCompleteOrRestrictedCount())
         assertEquals(0, dao.getScreenshotsBatchByTime(0L, 10).size)

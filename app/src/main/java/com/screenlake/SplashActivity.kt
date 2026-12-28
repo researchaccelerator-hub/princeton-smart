@@ -5,19 +5,18 @@ import android.os.Build
 import android.os.Bundle
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.app.AppCompatDelegate
+import androidx.lifecycle.lifecycleScope
 import com.screenlake.recorder.authentication.CloudAuthentication
 import com.screenlake.recorder.services.WorkerStarter
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 @AndroidEntryPoint
 class SplashActivity : AppCompatActivity() {
     /** Duration of wait  */
-    private val SPLASH_DISPLAY_LENGTH = 2000
+    private val splashDisplayLengthMs = 2000L
 
     @Inject
     lateinit var cloudAuthentication: CloudAuthentication
@@ -42,8 +41,8 @@ class SplashActivity : AppCompatActivity() {
             // Show custom splash screen for pre-Android 12
             setContentView(R.layout.fragment_splash_screen)
             // Proceed to MainActivity after a delay
-            CoroutineScope(Dispatchers.Main).launch {
-                delay(SPLASH_DISPLAY_LENGTH.toLong()) // 3 seconds
+            lifecycleScope.launch {
+                delay(splashDisplayLengthMs)
                 startActivity(Intent(this@SplashActivity, MainActivity::class.java))
                 finish()
             }

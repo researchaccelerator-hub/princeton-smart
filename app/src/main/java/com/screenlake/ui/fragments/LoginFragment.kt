@@ -46,8 +46,6 @@ import com.screenlake.recorder.viewmodels.UserViewModel
 import dagger.hilt.android.AndroidEntryPoint
 import java.lang.ref.WeakReference
 import javax.inject.Inject
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import timber.log.Timber
 
@@ -211,12 +209,7 @@ class LoginFragment : Fragment() {
                 signIn(email, password)
             } catch (e: Exception) {
                 isSubmitted = false
-                CoroutineScope(Dispatchers.IO).launch {
-                    saveLog(
-                        "Exception",
-                        e.stackTraceToString()
-                    )
-                }
+                generalOperationsRepository.saveLogInBackground("Exception", e.stackTraceToString())
                 FirebaseCrashlytics.getInstance().recordException(e)
                 Toast.makeText(
                     activity,

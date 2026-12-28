@@ -15,11 +15,13 @@ class AuthRecoveryManager @Inject constructor(
 ) {
     private val mutex = Mutex()
 
-    suspend fun attemptSilentReauth(context: Context): Boolean =
-        attemptSilentReauthWithOutcome(context) == SignInOutcome.SIGNED_IN
-
-    /** Like [attemptSilentReauth], but says whether a failure was a rejection or Cognito being unreachable. */
-    suspend fun attemptSilentReauthWithOutcome(context: Context): SignInOutcome = mutex.withLock {
+    /**
+     * Signs both SDKs in again with the stored credentials. The result says whether a failure was
+     * a rejection ([SignInOutcome.REJECTED], including no stored credentials) or Cognito being
+     * unreachable ([SignInOutcome.UNAVAILABLE]), so an offline phone is never treated as a wrong
+     * password.
+     */
+    suspend fun attemptSilentReauth(context: Context): SignInOutcome = mutex.withLock {
         val creds = encryptedCredentialsStore.getStoredCredentials(WeakReference(context))
         if (creds.email.isBlank() || creds.password.isBlank()) {
             Timber.tag(TAG).w("No stored credentials available for silent reauth.")

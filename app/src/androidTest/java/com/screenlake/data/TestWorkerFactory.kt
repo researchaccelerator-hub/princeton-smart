@@ -16,25 +16,26 @@ class TestWorkerFactory(
         appContext: Context,
         workerClassName: String,
         workerParameters: WorkerParameters
-    ): ListenableWorker? {
-        return when (workerClassName) {
-            ZipFileWorker::class.java.name ->
-                ZipFileWorker(appContext, workerParameters, generalOperationsRepository)
-            UploadWorker::class.java.name ->
-                UploadWorker(
-                    appContext,
-                    workerParameters,
-                    uploadHandler = TestUploadHandler(generalOperationsRepository, isNetworkConnected),
-                    generalOperationsRepository,
-                )
-            ExceptionThrowingUploadHandler::class.java.name ->
-                UploadWorker(
-                    appContext,
-                    workerParameters,
-                    uploadHandler = ExceptionThrowingUploadHandler(),
-                    generalOperationsRepository,
-                )
-            else -> null
-        }
+    ): ListenableWorker? = when (workerClassName) {
+        ZipFileWorker::class.java.name ->
+            ZipFileWorker(appContext, workerParameters, generalOperationsRepository)
+
+        UploadWorker::class.java.name ->
+            UploadWorker(
+                appContext,
+                workerParameters,
+                uploadHandler = TestUploadHandler(generalOperationsRepository, isNetworkConnected),
+                generalOperationsRepository
+            )
+
+        ExceptionThrowingUploadHandler::class.java.name ->
+            UploadWorker(
+                appContext,
+                workerParameters,
+                uploadHandler = ExceptionThrowingUploadHandler(),
+                generalOperationsRepository
+            )
+
+        else -> null
     }
 }

@@ -21,8 +21,8 @@ import com.screenlake.data.repository.GeneralOperationsRepository
 import com.screenlake.recorder.constants.ResearchConfig
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
-import timber.log.Timber
 import java.util.concurrent.TimeUnit
+import timber.log.Timber
 
 /*
  * Recording-interruption watchdog.
@@ -58,8 +58,7 @@ object RecordingState {
     @JvmStatic
     var serviceAliveInProcess = false
 
-    private fun prefs(c: Context) =
-        c.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+    private fun prefs(c: Context) = c.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
     /** Fresh screen-sharing consent received: recording is now expected to keep running. */
     fun markStarted(c: Context) {
@@ -91,12 +90,10 @@ object RecordingState {
     fun isExpected(c: Context) = prefs(c).getBoolean(KEY_EXPECTED, false)
 
     internal fun exitInfoCheckedAt(c: Context) = prefs(c).getLong(KEY_EXIT_CHECKED, 0L)
-    internal fun setExitInfoCheckedAt(c: Context, ms: Long) =
-        prefs(c).edit().putLong(KEY_EXIT_CHECKED, ms).apply()
+    internal fun setExitInfoCheckedAt(c: Context, ms: Long) = prefs(c).edit().putLong(KEY_EXIT_CHECKED, ms).apply()
 
     internal fun lastNotifiedAt(c: Context) = prefs(c).getLong(KEY_LAST_NOTIFIED, 0L)
-    internal fun setLastNotifiedAt(c: Context, ms: Long) =
-        prefs(c).edit().putLong(KEY_LAST_NOTIFIED, ms).apply()
+    internal fun setLastNotifiedAt(c: Context, ms: Long) = prefs(c).edit().putLong(KEY_LAST_NOTIFIED, ms).apply()
 }
 
 object RecordingInterruptionNotifier {
@@ -118,8 +115,11 @@ object RecordingInterruptionNotifier {
         if (!NotificationManagerCompat.from(ctx).areNotificationsEnabled()) return false
 
         val text = ctx.getString(
-            if (ResearchConfig.SCREENSHOTS_ENABLED) com.screenlake.R.string.notif_watchdog_body_screenshots
-            else com.screenlake.R.string.notif_watchdog_body_accessibility
+            if (ResearchConfig.SCREENSHOTS_ENABLED) {
+                com.screenlake.R.string.notif_watchdog_body_screenshots
+            } else {
+                com.screenlake.R.string.notif_watchdog_body_accessibility
+            }
         )
         val notification = NotificationCompat.Builder(ctx, CHANNEL_ID)
             .setSmallIcon(R.drawable.logo_just_square_small)

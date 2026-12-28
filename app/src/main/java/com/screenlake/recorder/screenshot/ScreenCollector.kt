@@ -13,19 +13,17 @@ import com.screenlake.recorder.constants.ConstantSettings.ZIPPING
 import com.screenlake.recorder.services.ScreenshotService
 import com.screenlake.recorder.services.util.ScreenshotData
 import com.screenlake.recorder.utilities.*
-import kotlinx.coroutines.*
-import timber.log.Timber
 import java.io.File
 import java.io.FileWriter
 import java.text.SimpleDateFormat
 import java.util.*
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.coroutines.*
+import timber.log.Timber
 
 @Singleton
-class ScreenCollector @Inject constructor(
-    private var context: Context,
-) {
+class ScreenCollector @Inject constructor(private var context: Context) {
     @Inject
     lateinit var generalOperationsRepository: GeneralOperationsRepository
     var zipsToUpload: List<ScreenshotZipEntity>? = mutableListOf()
@@ -91,17 +89,24 @@ class ScreenCollector @Inject constructor(
             if (!screenshots.isNullOrEmpty()) {
                 val accessibilityEvents = generalOperationsRepository.getASEvents()
                 if (!accessibilityEvents.isNullOrEmpty()) {
-                    val modifiedASEvents = DataTransformation.groupAccessibilityEventsAndScreenshots(accessibilityEvents, screenshots)
+                    val modifiedASEvents = DataTransformation.groupAccessibilityEventsAndScreenshots(
+                        accessibilityEvents,
+                        screenshots
+                    )
                     val accessibilityEventsCSVs = DataTransformation.createAccessibilityCSVs(modifiedASEvents)
-                    val accessibilityEventsCSVsFile = "app_accessibility_data_csv_${zipFileId}.csv"
-                    writeFileOnInternalStorage(this@ScreenCollector.context, accessibilityEventsCSVsFile, accessibilityEventsCSVs)
+                    val accessibilityEventsCSVsFile = "app_accessibility_data_csv_$zipFileId.csv"
+                    writeFileOnInternalStorage(
+                        this@ScreenCollector.context,
+                        accessibilityEventsCSVsFile,
+                        accessibilityEventsCSVs
+                    )
                     toZip.add(File(path, accessibilityEventsCSVsFile))
 
                     generalOperationsRepository.deleteAccessibilityEvents(accessibilityEvents.mapNotNull { it.id })
                 }
 
                 val screenshotCsv = DataTransformation.createScreenshotCsv(screenshots)
-                val screenshotCSVFile = "screenshot_data_csv_${zipFileId}.csv"
+                val screenshotCSVFile = "screenshot_data_csv_$zipFileId.csv"
                 writeFileOnInternalStorage(this@ScreenCollector.context, screenshotCSVFile, screenshotCsv)
                 toZip.add(File(path, screenshotCSVFile))
 
@@ -115,7 +120,7 @@ class ScreenCollector @Inject constructor(
 
                 if (!sessions.isNullOrEmpty()) {
                     val sessionCsv = DataTransformation.createSessionJson(sessions)
-                    val sessionCSVFile = "session_data_csv_${zipFileId}.csv"
+                    val sessionCSVFile = "session_data_csv_$zipFileId.csv"
                     writeFileOnInternalStorage(this@ScreenCollector.context, sessionCSVFile, sessionCsv)
                     toZip.add(File(path, sessionCSVFile))
                 }
@@ -125,7 +130,7 @@ class ScreenCollector @Inject constructor(
 
                 if (!appSegments.isNullOrEmpty()) {
                     val appSegmentCsv = DataTransformation.createAppSegmentCSV(appSegments)
-                    val appSegmentCSVFile = "app_segment_data_csv_${zipFileId}.csv"
+                    val appSegmentCSVFile = "app_segment_data_csv_$zipFileId.csv"
                     writeFileOnInternalStorage(this@ScreenCollector.context, appSegmentCSVFile, appSegmentCsv)
                     toZip.add(File(path, appSegmentCSVFile))
 
@@ -163,7 +168,9 @@ class ScreenCollector @Inject constructor(
 
                 notUploaded()
             } else {
-                Timber.tag(TAG_ZipUpScreenShots).w("Found $screenshotCount screenshots which is less than $offset, skipping...")
+                Timber.tag(
+                    TAG_ZipUpScreenShots
+                ).w("Found $screenshotCount screenshots which is less than $offset, skipping...")
             }
         }
     }
@@ -243,7 +250,12 @@ class ScreenCollector @Inject constructor(
      * @param sBody The file content.
      * @param append Whether to append to the file.
      */
-    private fun writeFileOnInternalStorage(context: Context, sFileName: String, sBody: String?, append: Boolean = false) {
+    private fun writeFileOnInternalStorage(
+        context: Context,
+        sFileName: String,
+        sBody: String?,
+        append: Boolean = false
+    ) {
         val dir = File(context.filesDir.path)
         if (!dir.exists()) {
             dir.mkdir()
@@ -257,7 +269,9 @@ class ScreenCollector @Inject constructor(
             writer.flush()
             writer.close()
         } catch (e: Exception) {
-            CoroutineScope(Dispatchers.IO).launch { generalOperationsRepository.saveLog("Exception", ScreenshotData.ocrCleanUp(e.stackTraceToString())) }
+            CoroutineScope(Dispatchers.IO).launch {
+                generalOperationsRepository.saveLog("Exception", ScreenshotData.ocrCleanUp(e.stackTraceToString()))
+            }
             e.printStackTrace()
         }
     }
@@ -268,7 +282,10 @@ class ScreenCollector @Inject constructor(
      * @param firstWifiSession Whether it is the first WiFi session.
      */
     suspend fun uploadZipFilesAsync(firstWifiSession: Boolean) {
-        zipsToUpload = withContext(Dispatchers.Default) { generalOperationsRepository.getZipsToUpload() }?.take(10)?.toMutableList()
+        zipsToUpload =
+            withContext(Dispatchers.Default) {
+                generalOperationsRepository.getZipsToUpload()
+            }?.take(10)?.toMutableList()
         userObj = withContext(Dispatchers.Default) { generalOperationsRepository.getUser() }
 
         val dir = File(context.filesDir.path)

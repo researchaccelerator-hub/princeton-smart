@@ -4,6 +4,7 @@ import com.screenlake.BuildConfig
 
 object ConstantSettings {
     const val IS_PRODUCTION = true
+
     // Increment this whenever any CSV column is added, renamed, or removed in any exported file.
     const val DATA_SCHEMA_VERSION = 4
     const val ACTION_START_OR_RESUME_SERVICE = "ACTION_START_OR_RESUME_SERVICE"
@@ -17,6 +18,7 @@ object ConstantSettings {
     const val UPLOAD_FAILED = "UPLOAD_FAILED"
     const val UPLOAD_CREDENTIAL_FAILURE = "UPLOAD_CREDENTIAL_FAILURE"
     const val CREDENTIAL_EXPIRED_NOTIFICATION_ID = 3
+
     /** Shown while an upload runs as a foreground job; separate from the sign-in notice above. */
     const val UPLOAD_NOTIFICATION_ID = 1340
     const val CREDENTIAL_FAILURE_NOTIFICATION_THRESHOLD = 6
@@ -33,7 +35,6 @@ object ConstantSettings {
     const val SERVICE_STOP = "SERVICE_STOP"
     const val SAFE_LAUNCH_CANCELLATION = "SAFE_LAUNCH_CANCELLATION"
     const val SAFE_LAUNCH = "SERVICE_STOP"
-
 
     val SCREENSHOT_MAPPING = mutableMapOf(
         0.1 to 10000L,
@@ -67,32 +68,26 @@ object ConstantSettings {
     private const val CHECK_CREDENTIAL = 10800000
     private const val PERCENT_USED_LIMIT = 95.0
 
-    fun getPercentUsedLimitInterval() : Double = ResearchConfig.STORAGE_PRESSURE_THRESHOLD_PERCENT
+    fun getPercentUsedLimitInterval(): Double = ResearchConfig.STORAGE_PRESSURE_THRESHOLD_PERCENT
 
-    fun getBatch(testing: Boolean = false) : Int {
-        return if(testing){
-            1
-        }else if(isDebug()){
-            DEBUG_BATCH_SIZE
-        }else{
-            BATCH_SIZE
-        }
+    fun getBatch(testing: Boolean = false): Int = if (testing) {
+        1
+    } else if (isDebug()) {
+        DEBUG_BATCH_SIZE
+    } else {
+        BATCH_SIZE
     }
 
-    fun getMetricInterval() : Long {
-        return if(isDebug()){
-            DEBUG_METRIC_INTERVAL
-        }else{
-            METRIC_INTERVAL
-        }
+    fun getMetricInterval(): Long = if (isDebug()) {
+        DEBUG_METRIC_INTERVAL
+    } else {
+        METRIC_INTERVAL
     }
 
-    fun getCredentialInterval() : Int {
-        return if(isDebug()){
-            DEBUG_CHECK_CREDENTIAL
-        }else{
-            CHECK_CREDENTIAL
-        }
+    fun getCredentialInterval(): Int = if (isDebug()) {
+        DEBUG_CHECK_CREDENTIAL
+    } else {
+        CHECK_CREDENTIAL
     }
 
     //    private fun isDebug() = BuildConfig.DEBUG&& BuildConfig.BUILD_TYPE == "debug"
@@ -514,5 +509,6 @@ object ConstantSettings {
         "wibmo.com.wibmoAuthApp",
         "world.thoughtfull.user",
         "xyz.rtrvr.pillo",
-        "zapsolutions.strike")
+        "zapsolutions.strike"
+    )
 }

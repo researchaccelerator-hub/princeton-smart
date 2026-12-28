@@ -5,6 +5,7 @@ import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
+import java.io.File
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -12,7 +13,6 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import java.io.File
 
 /**
  * A phone on schema 2 (SMART 1.50.x, or a copy of SMART forked from it) must keep screenshots
@@ -53,7 +53,9 @@ class Migration2To4Test {
                 assertEquals("/data/pending.zip", cursor.getString(0))
             }
 
-            sqlite.execSQL("INSERT INTO package_event (packageName, eventType, isReplacing) VALUES ('com.example', 'INSTALLED', 0)")
+            sqlite.execSQL(
+                "INSERT INTO package_event (packageName, eventType, isReplacing) VALUES ('com.example', 'INSTALLED', 0)"
+            )
             sqlite.query("SELECT COUNT(*) FROM package_event").use { cursor ->
                 cursor.moveToFirst()
                 assertEquals(1, cursor.getInt(0))

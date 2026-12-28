@@ -14,9 +14,9 @@ import androidx.lifecycle.MutableLiveData
 import androidx.lifecycle.Observer
 import androidx.navigation.fragment.findNavController
 import com.amplifyframework.core.Amplify
-import com.screenlake.recorder.services.util.CognitoErrorHelper
 import com.screenlake.R
 import com.screenlake.databinding.FragmentEnterEmailPasswordResetBinding
+import com.screenlake.recorder.services.util.CognitoErrorHelper
 import com.screenlake.recorder.utilities.HardwareChecks
 import dagger.hilt.android.AndroidEntryPoint
 import timber.log.Timber
@@ -63,22 +63,25 @@ class ResetPasswordForEmailFragment : Fragment() {
             }
         }
 
-        isResetRequestSent.observe(viewLifecycleOwner, Observer {
-            if (it) {
-                hideKeyboard()
-                findNavController().navigate(R.id.registerConfirmPasswordResetFragment)
+        isResetRequestSent.observe(
+            viewLifecycleOwner,
+            Observer {
+                if (it) {
+                    hideKeyboard()
+                    findNavController().navigate(R.id.registerConfirmPasswordResetFragment)
+                }
             }
-        })
+        )
 
-        resetErrorMsg.observe(viewLifecycleOwner, Observer {
-            binding.resetPasswordEmailText.error = it
-        })
+        resetErrorMsg.observe(
+            viewLifecycleOwner,
+            Observer {
+                binding.resetPasswordEmailText.error = it
+            }
+        )
     }
 
-    override fun onCreateView(
-        inflater: LayoutInflater, container: ViewGroup?,
-        savedInstanceState: Bundle?
-    ): View? {
+    override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View? {
         _binding = FragmentEnterEmailPasswordResetBinding.inflate(inflater, container, false)
         return binding.root
     }
@@ -88,17 +91,18 @@ class ResetPasswordForEmailFragment : Fragment() {
         _binding = null
     }
 
-    private fun resetPasswordRequest(username: String){
+    private fun resetPasswordRequest(username: String) {
         val appContext = requireContext().applicationContext
-        Amplify.Auth.resetPassword(username,
+        Amplify.Auth.resetPassword(
+            username,
             {
                 isResetRequestSent.postValue(true)
-                Timber.tag("ResetPassword").d( "Password reset OK: $it")
+                Timber.tag("ResetPassword").d("Password reset OK: $it")
             },
             {
                 isResetRequestSent.postValue(false)
                 resetErrorMsg.postValue(CognitoErrorHelper.getReadableMessage(appContext, it))
-                Timber.tag("ResetPassword").d( "Password reset failed $it")
+                Timber.tag("ResetPassword").d("Password reset failed $it")
             }
         )
     }

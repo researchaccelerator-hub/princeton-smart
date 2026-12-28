@@ -1,13 +1,13 @@
 package com.screenlake.recorder.utilities
 
+import java.util.Locale
+import java.util.TimeZone
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
-import java.util.Locale
-import java.util.TimeZone
 
 /**
  * Timestamps written to uploaded data, file names and the database must not change with the
@@ -43,8 +43,14 @@ class TimeUtilityLocaleTest {
         assertEquals("Tue", TimeUtility.getFormattedDay(instant))
         assertEquals("22:13:20", TimeUtility.getFormattedHhMmSs(instant))
         assertEquals("11/14/2023", TimeUtility.getFormattedDate(instant))
-        assertTrue(TimeUtility.getCurrentTimeForSQL().matches(Regex("[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2}")))
-        assertTrue(TimeUtility.getFormattedScreenCaptureTime().matches(Regex("[0-9]{4}_[0-9]{2}_[0-9]{2}_[0-9]{2}_[0-9]{2}_[0-9]{2}_[0-9]{3}")))
+        assertTrue(
+            TimeUtility.getCurrentTimeForSQL().matches(Regex("[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2}"))
+        )
+        assertTrue(
+            TimeUtility.getFormattedScreenCaptureTime().matches(
+                Regex("[0-9]{4}_[0-9]{2}_[0-9]{2}_[0-9]{2}_[0-9]{2}_[0-9]{2}_[0-9]{3}")
+            )
+        )
         assertEquals(1_700_000_000L, TimeUtility.convertToEpochTime("2023-11-14T22:13:20.000Z"))
         assertTrue(TimeUtility.validateUTCString("2023-11-14T22:13:20.000Z"))
     }

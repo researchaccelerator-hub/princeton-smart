@@ -7,11 +7,11 @@ import androidx.work.CoroutineWorker
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkerParameters
 import com.screenlake.BuildConfig
-import com.screenlake.recorder.constants.ConstantSettings
 import com.screenlake.data.database.entity.ScreenshotEntity
 import com.screenlake.data.database.entity.ScreenshotZipEntity
 import com.screenlake.data.database.entity.UserEntity
 import com.screenlake.data.repository.GeneralOperationsRepository
+import com.screenlake.recorder.constants.ConstantSettings
 import com.screenlake.recorder.constants.ResearchConfig
 import com.screenlake.recorder.screenshot.DataTransformation
 import com.screenlake.recorder.utilities.TimeUtility
@@ -21,16 +21,16 @@ import com.screenlake.recorder.utilities.withLogging
 import com.screenlake.recorder.viewmodels.WorkerProgressManager
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
+import java.io.File
+import java.io.FileWriter
+import java.util.*
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.withContext
 import timber.log.Timber
-import java.io.File
-import java.io.FileWriter
-import java.util.*
-import java.util.concurrent.TimeUnit
 
 /**
  * A worker class that handles zipping up screenshots and related data for processing.
@@ -60,12 +60,11 @@ class ZipFileWorker @AssistedInject constructor(
          * the meantime are not left for the hourly zip. Zipping needs no network, so a queued
          * zip never stalls.
          */
-        fun enqueueThenUpload(context: Context) =
-            OnDemandWork.request(context, ZIP_ON_DEMAND_WORK) {
-                OneTimeWorkRequestBuilder<ZipFileWorker>()
-                    .setBackoffCriteria(BackoffPolicy.LINEAR, 10, TimeUnit.SECONDS)
-                    .build()
-            }
+        fun enqueueThenUpload(context: Context) = OnDemandWork.request(context, ZIP_ON_DEMAND_WORK) {
+            OneTimeWorkRequestBuilder<ZipFileWorker>()
+                .setBackoffCriteria(BackoffPolicy.LINEAR, 10, TimeUnit.SECONDS)
+                .build()
+        }
     }
 
     /**
@@ -87,7 +86,7 @@ class ZipFileWorker @AssistedInject constructor(
             runId = UUID.randomUUID().toString()
             if (isRunning) {
                 Timber.tag(TAG).w("zipUpScreenshots already running.")
-                generalOperationsRepository.saveLog("runId $runId","zipUpScreenshots already running.")
+                generalOperationsRepository.saveLog("runId $runId", "zipUpScreenshots already running.")
                 Result.success()
             } else {
                 isRunning = true
@@ -154,7 +153,12 @@ class ZipFileWorker @AssistedInject constructor(
 
                 val screenshots = generalOperationsRepository.getPaginateScreenshotsById(0L, lastProcessedId, limit)
 
-                generalOperationsRepository.saveLog("<< $runId >>Zip file id: $zipFileId, files [${screenshots.map { id }.joinToString(separator = ", ")}]", "")
+                generalOperationsRepository.saveLog(
+                    "<< $runId >>Zip file id: $zipFileId, files [${screenshots.map {
+                        id
+                    }.joinToString(separator = ", ")}]",
+                    ""
+                )
 
                 if (screenshots.isNotEmpty()) {
                     val log1 = "<< $runId >>Zip file id: $zipFileId, Processing batch of ${screenshots.size} screenshots (lastId: ${lastProcessedId ?: "null"})"
@@ -195,7 +199,9 @@ class ZipFileWorker @AssistedInject constructor(
                 }
             }
         } else {
-            Timber.tag(TAG).w("Found $screenshotCount screenshots which is less than ${ConstantSettings.getBatch()}, skipping...")
+            Timber.tag(
+                TAG
+            ).w("Found $screenshotCount screenshots which is less than ${ConstantSettings.getBatch()}, skipping...")
         }
     }
 
@@ -203,7 +209,11 @@ class ZipFileWorker @AssistedInject constructor(
         for (screenshot in screenshots) {
             if (screenshot.fileName.toString().isEmpty()) return
             if (ScreenshotService.screenshotZipDuplicateTracker.contains(screenshot.fileName.toString())) {
-                CoroutineScope(Dispatchers.IO).launch { generalOperationsRepository.saveLog("<< $runId >>Zip file id: $zipFileId: Duplicate screenshot found: ${screenshot.fileName}") }
+                CoroutineScope(Dispatchers.IO).launch {
+                    generalOperationsRepository.saveLog(
+                        "<< $runId >>Zip file id: $zipFileId: Duplicate screenshot found: ${screenshot.fileName}"
+                    )
+                }
             } else {
                 ScreenshotService.screenshotZipDuplicateTracker.add(screenshot.fileName.toString())
             }
@@ -231,13 +241,15 @@ class ZipFileWorker @AssistedInject constructor(
      * @param limit The limit for database retrieval.
      * @return A list of screenshots to be processed.
      */
-    private suspend fun getScreenshots(screenshotsStart: List<ScreenshotEntity>, offset: Int, limit: Int): List<ScreenshotEntity> {
-        return if (screenshotsStart.isNotEmpty()) {
-            screenshotsStart
-        } else {
-            withContext(Dispatchers.IO) {
-                generalOperationsRepository.getAllScreenshotsSortedByDateWhereOcrIsComplete(limit, offset)
-            }
+    private suspend fun getScreenshots(
+        screenshotsStart: List<ScreenshotEntity>,
+        offset: Int,
+        limit: Int
+    ): List<ScreenshotEntity> = if (screenshotsStart.isNotEmpty()) {
+        screenshotsStart
+    } else {
+        withContext(Dispatchers.IO) {
+            generalOperationsRepository.getAllScreenshotsSortedByDateWhereOcrIsComplete(limit, offset)
         }
     }
 
@@ -257,9 +269,12 @@ class ZipFileWorker @AssistedInject constructor(
     ) {
         val accessibilityEvents = generalOperationsRepository.getASEvents()
         if (accessibilityEvents.isNotEmpty()) {
-            val modifiedASEvents = DataTransformation.groupAccessibilityEventsAndScreenshots(accessibilityEvents, screenshots)
+            val modifiedASEvents = DataTransformation.groupAccessibilityEventsAndScreenshots(
+                accessibilityEvents,
+                screenshots
+            )
             val accessibilityEventsCSVs = DataTransformation.createAccessibilityCSVs(modifiedASEvents)
-            val accessibilityEventsCSVsFile = "app_accessibility_data_csv_${zipFileId}.csv"
+            val accessibilityEventsCSVsFile = "app_accessibility_data_csv_$zipFileId.csv"
             writeFileOnInternalStorage(accessibilityEventsCSVsFile, accessibilityEventsCSVs, path)
             csvFiles.add(File(path, accessibilityEventsCSVsFile))
             generalOperationsRepository.deleteAccessibilityEvents(accessibilityEvents.mapNotNull { it.id })
@@ -285,7 +300,7 @@ class ZipFileWorker @AssistedInject constructor(
         screenshots.forEach { it.zipFileId = "image_zip_${zipFileId}_${screenshots.size}.zip" }
 
         val screenshotCsv = DataTransformation.createScreenshotCsv(screenshots)
-        val screenshotCSVFile = "screenshot_data_csv_${zipFileId}.csv"
+        val screenshotCSVFile = "screenshot_data_csv_$zipFileId.csv"
         writeFileOnInternalStorage(screenshotCSVFile, screenshotCsv, path)
         csvFiles.add(File(path, screenshotCSVFile))
 
@@ -321,7 +336,7 @@ class ZipFileWorker @AssistedInject constructor(
         val sessions = withContext(Dispatchers.IO) { generalOperationsRepository.getSessionsById(sessionIds) }
         if (!sessions.isNullOrEmpty()) {
             val sessionCsv = DataTransformation.createSessionJson(sessions)
-            val sessionCSVFile = "session_data_csv_${zipFileId}.csv"
+            val sessionCSVFile = "session_data_csv_$zipFileId.csv"
             writeFileOnInternalStorage(sessionCSVFile, sessionCsv, path)
             csvFiles.add(File(path, sessionCSVFile))
             generalOperationsRepository.deleteSessionsId(sessions.mapNotNull { it.id }.toList())
@@ -346,7 +361,7 @@ class ZipFileWorker @AssistedInject constructor(
         val appSegments = generalOperationsRepository.getAppSegmentsBySessionId(uniqueSessions)
         if (appSegments.isNotEmpty()) {
             val appSegmentCsv = DataTransformation.createAppSegmentCSV(appSegments)
-            val appSegmentCSVFile = "app_segment_data_csv_${zipFileId}.csv"
+            val appSegmentCSVFile = "app_segment_data_csv_$zipFileId.csv"
             writeFileOnInternalStorage(appSegmentCSVFile, appSegmentCsv, path)
             csvFiles.add(File(path, appSegmentCSVFile))
             generalOperationsRepository.deleteAppSegments(appSegments.map { it.id.toString() })
@@ -374,7 +389,7 @@ class ZipFileWorker @AssistedInject constructor(
         val csvFiles = mutableListOf<File>()
 
         val packageEventCsv = DataTransformation.createPackageEventCSV(packageEvents)
-        val packageEventCsvFile = "package_event_data_csv_${zipFileId}.csv"
+        val packageEventCsvFile = "package_event_data_csv_$zipFileId.csv"
         writeFileOnInternalStorage(packageEventCsvFile, packageEventCsv, path)
         csvFiles.add(File(path, packageEventCsvFile))
 
@@ -391,9 +406,13 @@ class ZipFileWorker @AssistedInject constructor(
         val nowMs = System.currentTimeMillis()
         val csv = buildString {
             append("\"app_version\",\"schema_version\",\"zip_id\",\"recorded_at_epoch_ms\",\"recorded_at_utc\"\n")
-            append("\"${BuildConfig.VERSION_NAME}\",\"${ConstantSettings.DATA_SCHEMA_VERSION}\",\"$zipFileId\",\"$nowMs\",\"${TimeUtility.getFormattedDate(nowMs)}\"\n")
+            append(
+                "\"${BuildConfig.VERSION_NAME}\",\"${ConstantSettings.DATA_SCHEMA_VERSION}\",\"$zipFileId\",\"$nowMs\",\"${TimeUtility.getFormattedDate(
+                    nowMs
+                )}\"\n"
+            )
         }
-        val fileName = "manifest_${zipFileId}.csv"
+        val fileName = "manifest_$zipFileId.csv"
         writeFileOnInternalStorage(fileName, csv, path)
         return File(path, fileName)
     }
@@ -406,7 +425,7 @@ class ZipFileWorker @AssistedInject constructor(
      * @param zipFileId The unique identifier for the zip file.
      */
     private fun createCsvZipFile(csvFiles: List<File>, path: String, zipFileId: UUID) {
-        val zipFile = File(path, "csv_zip_${zipFileId}.zip")
+        val zipFile = File(path, "csv_zip_$zipFileId.zip")
         ZipFile().zip(zipFile, csvFiles)
 
         val zipObj = ScreenshotZipEntity().apply {
@@ -437,7 +456,7 @@ class ZipFileWorker @AssistedInject constructor(
      * @param screenshotCount The number of screenshots included in the zip.
      */
     private fun createImageZipFile(imageFiles: List<File>, path: String, zipFileId: UUID, screenshotCount: Int) {
-        val zipFile = File(path, "image_zip_${zipFileId}_${screenshotCount}.zip")
+        val zipFile = File(path, "image_zip_${zipFileId}_$screenshotCount.zip")
         ZipFile().zip(zipFile, imageFiles)
 
         val zipObj = ScreenshotZipEntity().apply {

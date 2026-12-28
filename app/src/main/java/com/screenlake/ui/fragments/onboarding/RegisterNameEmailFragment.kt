@@ -11,25 +11,25 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.view.inputmethod.InputMethodManager
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
 import androidx.navigation.fragment.findNavController
 import com.screenlake.R
 import com.screenlake.data.database.dao.LogEventDao
-import com.screenlake.databinding.FragmentNameEmailRegisterBinding
 import com.screenlake.data.database.entity.LogEventEntity
 import com.screenlake.data.repository.AmplifyRepository
+import com.screenlake.databinding.FragmentNameEmailRegisterBinding
 import com.screenlake.recorder.authentication.CloudAuthentication
 import com.screenlake.recorder.authentication.UserExistsCheck
 import com.screenlake.recorder.constants.ResearchConfig
 import com.screenlake.recorder.utilities.HardwareChecks
 import com.screenlake.recorder.utilities.InviteCode
-import androidx.core.view.ViewCompat
-import androidx.core.view.WindowInsetsCompat
 import dagger.hilt.android.AndroidEntryPoint
-import kotlinx.coroutines.launch
 import java.util.*
 import javax.inject.Inject
+import kotlinx.coroutines.launch
 
 @AndroidEntryPoint
 class RegisterNameEmailFragment : Fragment() {
@@ -74,7 +74,7 @@ class RegisterNameEmailFragment : Fragment() {
         }
 
         val htmlText = getString(R.string.agreement_text)
-        binding.termsAndPrivacy.text = Html.fromHtml(htmlText , Html.FROM_HTML_MODE_COMPACT)
+        binding.termsAndPrivacy.text = Html.fromHtml(htmlText, Html.FROM_HTML_MODE_COMPACT)
         binding.termsAndPrivacy.movementMethod = LinkMovementMethod.getInstance()
 
 //        binding.registerNameEmailFragmentTerms.setOnClickListener {
@@ -105,13 +105,13 @@ class RegisterNameEmailFragment : Fragment() {
                     email = enteredEmail()
 
                     val enteredCode = binding.loginPanelConfirmationlFragmentEmail.text?.toString()?.trim()
-                    if(enteredCode.isNullOrBlank()) {
+                    if (enteredCode.isNullOrBlank()) {
                         binding.loginPanelConfirmationlFragmentEmail.error =
                             getString(R.string.confirmation_code_cannot_be_empty)
                         return@launch
                     }
 
-                    if(!InviteCode.isValid(enteredCode)) {
+                    if (!InviteCode.isValid(enteredCode)) {
                         binding.loginPanelConfirmationlFragmentEmail.error =
                             getString(R.string.code_invalid)
                         return@launch
@@ -142,7 +142,6 @@ class RegisterNameEmailFragment : Fragment() {
                 binding.registerNameEmailFragmentNext.text = getText(R.string.next)
             }
         }
-
     }
 
     private fun enteredEmail(): String =
@@ -174,7 +173,7 @@ class RegisterNameEmailFragment : Fragment() {
     }
 
     private fun emailConfirmed(email: String) {
-        if(email.isNullOrBlank()){
+        if (email.isNullOrBlank()) {
             binding.registerNameEmailFragmentEmail.error = getString(R.string.must_not_be_empty)
         } else {
             amplifyRepository.email = email
@@ -182,10 +181,7 @@ class RegisterNameEmailFragment : Fragment() {
         }
     }
 
-    override fun onCreateView(
-        inflater: LayoutInflater, container: ViewGroup?,
-        savedInstanceState: Bundle?
-    ): View? {
+    override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View? {
         _binding = FragmentNameEmailRegisterBinding.inflate(inflater, container, false)
         return binding.root
     }
@@ -204,7 +200,7 @@ class RegisterNameEmailFragment : Fragment() {
         inputMethodManager.hideSoftInputFromWindow(view.windowToken, 0)
     }
 
-    private suspend fun saveLog(event:String, msg: String = "") {
+    private suspend fun saveLog(event: String, msg: String = "") {
         logEventDao.saveException(
             LogEventEntity(
                 event,

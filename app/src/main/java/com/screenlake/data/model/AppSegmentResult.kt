@@ -9,10 +9,7 @@ import com.screenlake.data.database.entity.ScreenshotEntity
  * @property appSegments An array of app segment data.
  * @property screenshots A list of screenshots associated with the app segments.
  */
-data class AppSegmentResult(
-    var appSegments: Array<AppSegmentEntity>,
-    var screenshots: List<ScreenshotEntity>
-) {
+data class AppSegmentResult(var appSegments: Array<AppSegmentEntity>, var screenshots: List<ScreenshotEntity>) {
     /**
      * Checks if this object is equal to another object.
      *

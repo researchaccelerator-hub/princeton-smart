@@ -1,9 +1,9 @@
 package com.screenlake.recorder.viewmodels
 
 import androidx.lifecycle.ViewModel
+import com.screenlake.data.database.entity.UserEntity
 import com.screenlake.data.repository.GeneralOperationsRepository
 import com.screenlake.data.repository.UserRepository
-import com.screenlake.data.database.entity.UserEntity
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 
@@ -13,13 +13,9 @@ class UserViewModel @Inject constructor(
     private val generalOperationsRepository: GeneralOperationsRepository
 ) : ViewModel() {
 
-    suspend fun userExist() : Boolean {
-        return userRepository.userExist()
-    }
+    suspend fun userExist(): Boolean = userRepository.userExist()
 
-    suspend fun getUser() : UserEntity {
-        return userRepository.getUser()
-    }
+    suspend fun getUser(): UserEntity = userRepository.getUser()
 
     /**
      * Inserting a user here always represents either a fresh login or a fresh registration --

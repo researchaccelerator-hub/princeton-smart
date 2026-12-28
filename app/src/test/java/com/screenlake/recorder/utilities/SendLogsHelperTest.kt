@@ -44,7 +44,11 @@ class SendLogsHelperTest {
         assertTrue(contents.contains("Device:"))
         assertTrue(contents.contains("I/TagA: hello from the buffer"))
         // The prefix is the app_name brand string reduced to letters and digits, so a fork's name works too.
-        val prefix = Regex.escape(context.getString(R.string.app_name).filter { it.isLetterOrDigit() }.ifEmpty { "app" })
+        val prefix = Regex.escape(
+            context.getString(R.string.app_name).filter {
+                it.isLetterOrDigit()
+            }.ifEmpty { "app" }
+        )
         assertTrue(file.name.matches(Regex("""${prefix}_\d{8}_\d{6}_logs\.txt""")))
     }
 

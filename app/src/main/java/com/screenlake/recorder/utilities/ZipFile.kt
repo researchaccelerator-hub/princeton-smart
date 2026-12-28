@@ -18,7 +18,7 @@ class ZipFile {
         try {
             val data = ByteArray(bufferSize)
             for (file in files) {
-                if(file.exists()) {
+                if (file.exists()) {
                     val fileInputStream = FileInputStream(file)
                     origin = BufferedInputStream(fileInputStream, bufferSize)
                     val filePath = file.absolutePath
@@ -31,7 +31,6 @@ class ZipFile {
                         }
                     } finally {
                         origin.close()
-
                     }
                 }
             }
@@ -57,14 +56,18 @@ class ZipFile {
     }
 
     private fun unzip(inStream: ZipInputStream, location: File) {
-        if (location.exists() && !location.isDirectory)
+        if (location.exists() && !location.isDirectory) {
             throw IllegalStateException("Location file must be directory or not exist")
+        }
 
         if (!location.isDirectory) location.mkdirs()
 
         val locationPath = location.absolutePath.let {
-            if (!it.endsWith(File.separator)) "$it${File.separator}"
-            else it
+            if (!it.endsWith(File.separator)) {
+                "$it${File.separator}"
+            } else {
+                it
+            }
         }
         val locationCanonicalPath = location.canonicalPath
 

@@ -1,19 +1,18 @@
 package com.screenlake.recorder.behavior.behaviors.handlers
 
-import com.screenlake.recorder.constants.ConstantSettings
 import com.screenlake.data.database.entity.AccessibilityEventEntity
 import com.screenlake.data.enums.BehavioralEvents
 import com.screenlake.data.repository.GeneralOperationsRepository
+import com.screenlake.recorder.constants.ConstantSettings
 import com.screenlake.recorder.services.ScreenshotService
 import com.screenlake.recorder.services.util.ScreenshotData
-import timber.log.Timber
 import javax.inject.Inject
 import javax.inject.Singleton
+import timber.log.Timber
 
 @Singleton
-class SelectedEventHandler @Inject constructor(
-    private val generalOperationsRepository: GeneralOperationsRepository
-) : EventHandler {
+class SelectedEventHandler @Inject constructor(private val generalOperationsRepository: GeneralOperationsRepository) :
+    EventHandler {
 
     override fun canHandleEvent(event: AccessibilityEventEntity): Boolean {
         // Check if the event involves text seen on the screen
@@ -25,19 +24,18 @@ class SelectedEventHandler @Inject constructor(
     override fun handleEvent(event: AccessibilityEventEntity) {
         // Handle the text seen event
         // Perform specific actions or processing for text seen on the screen
-        when(event.behavorType) {
+        when (event.behavorType) {
             BehavioralEvents.CLICKED_EVENT -> selectedEvent(event)
-            else -> {
 
+            else -> {
             }
         }
     }
 
     private fun selectedEvent(accessibilityEventConverted: AccessibilityEventEntity) {
-        if (accessibilityEventConverted?.text?.trim()?.isNotEmpty() == true
-            && accessibilityEventConverted.text != "[]"
+        if (accessibilityEventConverted?.text?.trim()?.isNotEmpty() == true &&
+            accessibilityEventConverted.text != "[]"
         ) {
-
             val isRestrictedApp = ScreenshotService.isRestrictedApp(accessibilityEventConverted.packageName)
 
             if (isRestrictedApp) return

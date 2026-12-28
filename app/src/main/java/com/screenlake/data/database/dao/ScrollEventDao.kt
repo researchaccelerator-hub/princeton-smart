@@ -4,8 +4,8 @@ import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
-import com.screenlake.data.model.GroupedScrollTotal
 import com.screenlake.data.database.entity.ScrollEventSegmentEntity
+import com.screenlake.data.model.GroupedScrollTotal
 
 @Dao
 interface ScrollEventDao {
@@ -36,6 +36,8 @@ interface ScrollEventDao {
     /**
      * Get total of scroll grouped by apk.
      */
-    @Query("SELECT apk, SUM(scrollTotal) AS total FROM scroll_event_segment_table WHERE timestamp >= :hoursBefore GROUP BY apk")
+    @Query(
+        "SELECT apk, SUM(scrollTotal) AS total FROM scroll_event_segment_table WHERE timestamp >= :hoursBefore GROUP BY apk"
+    )
     suspend fun getGroupedScrollTotals(hoursBefore: Long): List<GroupedScrollTotal>
 }

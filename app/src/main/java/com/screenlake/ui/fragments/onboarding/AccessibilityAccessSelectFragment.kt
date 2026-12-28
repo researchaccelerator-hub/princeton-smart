@@ -28,10 +28,7 @@ class AccessibilityAccessSelectFragment : Fragment() {
 
     private var accessGranted = false
 
-    override fun onCreateView(
-        inflater: LayoutInflater, container: ViewGroup?,
-        savedInstanceState: Bundle?
-    ): View {
+    override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View {
         binding = FragmentAccessibilityAccessSelectBinding.inflate(inflater, container, false)
         return binding.root
     }
@@ -56,7 +53,9 @@ class AccessibilityAccessSelectFragment : Fragment() {
             } else {
                 MaterialAlertDialogBuilder(requireContext())
                     .setTitle(getString(R.string.screenlake))
-                    .setMessage(getString(R.string.for_screenlake_to_work_properly_we_need_you_to_accept_accessibility_settings))
+                    .setMessage(
+                        getString(R.string.for_screenlake_to_work_properly_we_need_you_to_accept_accessibility_settings)
+                    )
                     .setIcon(R.drawable.logo_just_square_small)
                     .setPositiveButton(getString(R.string.agree)) { _, _ ->
                         startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
@@ -80,16 +79,16 @@ class AccessibilityAccessSelectFragment : Fragment() {
             if (accessGranted) getText(R.string.next) else getString(R.string.grant_access)
     }
 
-    private fun isAccessibilityServiceEnabled(
-        context: Context,
-        service: Class<out AccessibilityService?>
-    ): Boolean {
+    private fun isAccessibilityServiceEnabled(context: Context, service: Class<out AccessibilityService?>): Boolean {
         val am = context.getSystemService(Context.ACCESSIBILITY_SERVICE) as AccessibilityManager
         val enabledServices = am.getEnabledAccessibilityServiceList(AccessibilityServiceInfo.FEEDBACK_ALL_MASK)
         for (enabledService in enabledServices) {
             val enabledServiceInfo: ServiceInfo = enabledService.resolveInfo.serviceInfo
             if (enabledServiceInfo.packageName == context.packageName &&
-                enabledServiceInfo.name == service.name) return true
+                enabledServiceInfo.name == service.name
+            ) {
+                return true
+            }
         }
         return false
     }

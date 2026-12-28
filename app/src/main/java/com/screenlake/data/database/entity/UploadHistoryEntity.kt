@@ -16,4 +16,3 @@ data class UploadHistoryEntity(
     @PrimaryKey(autoGenerate = true)
     var id: Int? = null
 }
-

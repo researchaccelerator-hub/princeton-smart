@@ -7,13 +7,13 @@ import com.screenlake.data.database.entity.AccessibilityEventEntity
 import com.screenlake.data.repository.GeneralOperationsRepository
 import com.screenlake.recorder.utilities.TimeUtility
 import dagger.hilt.android.AndroidEntryPoint
+import java.time.Instant
+import java.util.*
+import javax.inject.Inject
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import timber.log.Timber
-import java.time.Instant
-import java.util.*
-import javax.inject.Inject
 
 /**
  * BroadcastReceiver that handles system touch events, specifically when the screen turns off or the user

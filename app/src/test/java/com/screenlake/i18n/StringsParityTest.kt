@@ -1,12 +1,12 @@
 package com.screenlake.i18n
 
+import java.io.File
+import javax.xml.parsers.DocumentBuilderFactory
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
-import java.io.File
-import javax.xml.parsers.DocumentBuilderFactory
 
 /**
  * Guards translations. Every language folder (values-es, values-zh-rTW, ...) must contain every
@@ -85,7 +85,11 @@ class StringsParityTest {
 
     @Test
     fun aLanguageWithOnePluralFormMatchesAnEnglishPlural() {
-        val base = res("g/values", """<plurals name="n"><item quantity="one">%d file</item><item quantity="other">%d files</item></plurals>""")
+        val base =
+            res(
+                "g/values",
+                """<plurals name="n"><item quantity="one">%d file</item><item quantity="other">%d files</item></plurals>"""
+            )
         val loc = res("g/values-zh-rTW", """<plurals name="n"><item quantity="other">%d 個檔案</item></plurals>""")
         assertEquals(emptyList<String>(), StringsParity.check(base, loc))
     }
@@ -96,15 +100,28 @@ class StringsParityTest {
         File(base, "strings.xml").writeText("<resources><string name=\"a\">A</string></resources>")
         File(base, "brand.xml").writeText("<resources><string name=\"b\">B</string></resources>")
         val loc = temp.newFolder("h", "values-es")
-        File(loc, "all.xml").writeText("<resources><string name=\"a\">A</string><string name=\"b\">B</string></resources>")
+        File(
+            loc,
+            "all.xml"
+        ).writeText("<resources><string name=\"a\">A</string><string name=\"b\">B</string></resources>")
         assertEquals(emptyList<String>(), StringsParity.check(base, loc))
     }
 
     @Test
     fun onlyLanguageFoldersAreChecked() {
         val resDir = temp.newFolder("i")
-        listOf("values", "values-night", "values-land", "values-w600dp", "values-v23", "values-es", "values-zh-rTW").forEach {
-            val d = File(resDir, it); d.mkdirs(); File(d, "strings.xml").writeText("<resources/>")
+        listOf(
+            "values",
+            "values-night",
+            "values-land",
+            "values-w600dp",
+            "values-v23",
+            "values-es",
+            "values-zh-rTW"
+        ).forEach {
+            val d = File(resDir, it)
+            d.mkdirs()
+            File(d, "strings.xml").writeText("<resources/>")
         }
         assertEquals(listOf("values-es", "values-zh-rTW"), StringsParity.localeDirs(resDir).map { it.name }.sorted())
     }

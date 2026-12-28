@@ -18,7 +18,7 @@ interface AppSegmentDao {
      * Get AppSegment object
      */
     @Query("SELECT * FROM app_segment_table WHERE sessionId in (:sessionIds)")
-    suspend fun getAppSegmentsBySessionId(sessionIds: List<String>) : List<AppSegmentEntity>
+    suspend fun getAppSegmentsBySessionId(sessionIds: List<String>): List<AppSegmentEntity>
 
     @Query("delete from app_segment_table where id in (:appSegmentId)")
     fun deleteAppSegments(appSegmentId: List<String>)

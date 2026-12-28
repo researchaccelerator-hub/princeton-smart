@@ -2,16 +2,20 @@ package com.screenlake.recorder.upload
 
 import com.amazonaws.AmazonClientException
 import com.amazonaws.AmazonServiceException
+import java.net.UnknownHostException
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.net.UnknownHostException
 
 /** Only a real credential rejection may count toward signing a participant out. */
 class UploadFailureClassifierTest {
 
     private fun service(code: String, status: Int, type: AmazonServiceException.ErrorType) =
-        AmazonServiceException("x").apply { errorCode = code; statusCode = status; errorType = type }
+        AmazonServiceException("x").apply {
+            errorCode = code
+            statusCode = status
+            errorType = type
+        }
 
     @Test
     fun `a rejected token is an authentication failure`() {

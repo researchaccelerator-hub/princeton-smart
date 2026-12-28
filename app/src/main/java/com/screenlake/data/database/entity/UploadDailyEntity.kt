@@ -14,4 +14,3 @@ data class UploadDailyEntity(
     var todayUploads: Int = 0,
     var timestamp: String? = null
 )
-

@@ -22,9 +22,7 @@ object Assets {
      * @param context The application context.
      * @return The absolute path to the Tesseract data directory.
      */
-    fun getTessDataPath(context: Context): String {
-        return context.filesDir.absolutePath
-    }
+    fun getTessDataPath(context: Context): String = context.filesDir.absolutePath
 
     /**
      * The language to be used by Tesseract.

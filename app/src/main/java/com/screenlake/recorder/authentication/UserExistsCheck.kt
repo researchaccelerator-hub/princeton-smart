@@ -3,13 +3,13 @@ package com.screenlake.recorder.authentication
 import com.google.gson.GsonBuilder
 import com.screenlake.data.model.UserExistItem
 import com.screenlake.recorder.constants.ResearchConfig
+import java.io.IOException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import timber.log.Timber
-import java.io.IOException
 
 /**
  * Optional check, before sign-up, that an email is not already registered with the study's own

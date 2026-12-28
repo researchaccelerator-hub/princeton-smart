@@ -17,17 +17,16 @@ import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
 import com.screenlake.BuildConfig
 import com.screenlake.data.database.dao.RestrictedAppDao
+import com.screenlake.data.database.entity.RestrictedAppPersistentEntity
+import com.screenlake.data.model.RestrictedApp
 import com.screenlake.databinding.FragmentRestrictedAppsBinding
 import com.screenlake.recorder.adapters.RestrictedAppAdapter
-import com.screenlake.data.model.RestrictedApp
-import com.screenlake.data.database.entity.RestrictedAppPersistentEntity
 import com.screenlake.recorder.services.ScreenshotService
 import com.screenlake.recorder.utilities.BaseUtility.toRestrictedApp
-
 import com.screenlake.recorder.viewmodels.RestrictedAppViewModel
 import dagger.hilt.android.AndroidEntryPoint
-import kotlinx.coroutines.launch
 import javax.inject.Inject
+import kotlinx.coroutines.launch
 
 @AndroidEntryPoint
 class RestrictedAppFragment : Fragment() {
@@ -47,10 +46,7 @@ class RestrictedAppFragment : Fragment() {
 
     var notRestricted = mutableListOf<RestrictedApp>()
 
-    override fun onCreateView(
-        inflater: LayoutInflater, container: ViewGroup?,
-        savedInstanceState: Bundle?
-    ): View {
+    override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View {
         binding = FragmentRestrictedAppsBinding.inflate(inflater, container, false)
         return binding.root
     }
@@ -60,7 +56,7 @@ class RestrictedAppFragment : Fragment() {
 
         val recyclerView = binding.listViewRestricted
         adapter = RestrictedAppAdapter { model ->
-            //The click action you want to perform.
+            // The click action you want to perform.
             model.isUserRestricted = !model.isUserRestricted
             updateAdapter(model)
             updateRestrictedApp(model)
@@ -121,14 +117,11 @@ class RestrictedAppFragment : Fragment() {
     }
 
     @SuppressLint("UseCompatLoadingForDrawables")
-    fun getInstalledAppIcon(context: Context, appName: String): Drawable? {
-        return try {
-            val icon: Drawable = context.packageManager.getApplicationIcon(appName)
-            icon
-        } catch (ne: PackageManager.NameNotFoundException) {
-
-            null
-        }
+    fun getInstalledAppIcon(context: Context, appName: String): Drawable? = try {
+        val icon: Drawable = context.packageManager.getApplicationIcon(appName)
+        icon
+    } catch (ne: PackageManager.NameNotFoundException) {
+        null
     }
 
     private fun RestrictedApp.getIcon(): RestrictedApp? {
@@ -141,16 +134,14 @@ class RestrictedAppFragment : Fragment() {
         return null
     }
 
-    fun RestrictedAppPersistentEntity.convert(): RestrictedApp {
-        return RestrictedApp(
-            this.packageName,
-            name = this.appName,
-            isUserRestricted = this.isUserRestricted,
-            authOverride = this.authOverride,
-            isAuthRestricted = this.isAuthRestricted,
-            id = this.id
-        )
-    }
+    fun RestrictedAppPersistentEntity.convert(): RestrictedApp = RestrictedApp(
+        this.packageName,
+        name = this.appName,
+        isUserRestricted = this.isUserRestricted,
+        authOverride = this.authOverride,
+        isAuthRestricted = this.isAuthRestricted,
+        id = this.id
+    )
 
     @SuppressLint("QueryPermissionsNeeded")
     fun Activity.getInstalledApps(): List<ApplicationInfo> {
@@ -177,7 +168,9 @@ class RestrictedAppFragment : Fragment() {
     }
 
     private fun addRestrictedApps(restrictedApps: List<RestrictedApp>) {
-        ScreenshotService.restrictedApps.postValue(restrictedApps.mapNotNull { it.packageName }
-            .toHashSet())
+        ScreenshotService.restrictedApps.postValue(
+            restrictedApps.mapNotNull { it.packageName }
+                .toHashSet()
+        )
     }
 }

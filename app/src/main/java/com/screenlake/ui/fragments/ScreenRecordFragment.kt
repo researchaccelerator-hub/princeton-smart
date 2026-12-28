@@ -40,21 +40,20 @@ import androidx.work.WorkManager
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.screenlake.MainActivity
 import com.screenlake.R
-import com.screenlake.recorder.constants.ResearchConfig
-import com.screenlake.recorder.utilities.InviteCode
 import com.screenlake.data.database.dao.LogEventDao
 import com.screenlake.data.database.dao.UserDao
-import com.screenlake.databinding.FragmentScreenRecordBinding
-import com.screenlake.recorder.authentication.CloudAuthentication
-import com.screenlake.recorder.constants.ConstantSettings.ACTION_PAUSE_SERVICE
-import com.screenlake.recorder.constants.ConstantSettings.ACTION_SHOW_RECORDING_FRAGMENT_IMM_RECORD
-import com.screenlake.recorder.constants.ConstantSettings.RECORD_TRIGGERED
 import com.screenlake.data.database.entity.LogEventEntity
 import com.screenlake.data.database.entity.ScreenshotZipEntity
 import com.screenlake.data.repository.AmplifyRepository
 import com.screenlake.data.repository.GeneralOperationsRepository
+import com.screenlake.databinding.FragmentScreenRecordBinding
 import com.screenlake.di.DatabaseModule
+import com.screenlake.recorder.authentication.CloudAuthentication
+import com.screenlake.recorder.constants.ConstantSettings.ACTION_PAUSE_SERVICE
+import com.screenlake.recorder.constants.ConstantSettings.ACTION_SHOW_RECORDING_FRAGMENT_IMM_RECORD
 import com.screenlake.recorder.constants.ConstantSettings.ACTION_STOP_SERVICE
+import com.screenlake.recorder.constants.ConstantSettings.RECORD_TRIGGERED
+import com.screenlake.recorder.constants.ResearchConfig
 import com.screenlake.recorder.screenshot.ScreenCollector
 import com.screenlake.recorder.services.RecordingState
 import com.screenlake.recorder.services.ScreenshotService
@@ -65,14 +64,15 @@ import com.screenlake.recorder.services.UploadWorker
 import com.screenlake.recorder.services.ZipFileWorker
 import com.screenlake.recorder.utilities.AssetUtils
 import com.screenlake.recorder.utilities.HardwareChecks
+import com.screenlake.recorder.utilities.InviteCode
 import com.screenlake.recorder.utilities.TimeUtility
 import com.screenlake.recorder.viewmodels.MainViewModel
 import dagger.hilt.android.AndroidEntryPoint
+import java.lang.ref.WeakReference
+import java.util.Locale
+import javax.inject.Inject
 import kotlinx.coroutines.*
 import timber.log.Timber
-import java.lang.ref.WeakReference
-import javax.inject.Inject
-import java.util.Locale
 
 @AndroidEntryPoint
 class ScreenRecordFragment : Fragment(R.layout.fragment_screen_record) {
@@ -159,7 +159,7 @@ class ScreenRecordFragment : Fragment(R.layout.fragment_screen_record) {
     }
 
     private fun startServiceRecordingCoroutine() {
-        //if the user cancelled screen cast permission projection will be null
+        // if the user cancelled screen cast permission projection will be null
         if (projection != null) {
             updateMediaProjectionInService(projection!!)
             ScreenshotService.isRunning.value = true
@@ -167,7 +167,6 @@ class ScreenRecordFragment : Fragment(R.layout.fragment_screen_record) {
             lifecycleScope.launch { saveLog(RECORD_TRIGGERED, "true") }
         }
     }
-
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -178,11 +177,7 @@ class ScreenRecordFragment : Fragment(R.layout.fragment_screen_record) {
         }
     }
 
-    override fun onCreateView(
-        inflater: LayoutInflater,
-        container: ViewGroup?,
-        savedInstanceState: Bundle?
-    ): View? {
+    override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View? {
         val view = inflater.inflate(R.layout.fragment_screen_record, container, false)
         return view
     }
@@ -261,7 +256,9 @@ class ScreenRecordFragment : Fragment(R.layout.fragment_screen_record) {
             startAccessibilityOnlyService()
             return
         }
-        val mediaProjectionManager = requireContext().getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
+        val mediaProjectionManager = requireContext().getSystemService(
+            Context.MEDIA_PROJECTION_SERVICE
+        ) as MediaProjectionManager
         // Shares MainActivity's gate so only one consent dialog can be open.
         if (!ScreenshotService.isMediaProjectionPromptInFlight.compareAndSet(false, true)) {
             Timber.d("Screen capture consent dialog already open")
@@ -387,11 +384,7 @@ class ScreenRecordFragment : Fragment(R.layout.fragment_screen_record) {
         binding.boxTwoBar.layoutParams = barParamsSize2
     }
 
-
-    private fun isAccessibilityServiceEnabled(
-        context: Context,
-        service: Class<out AccessibilityService?>
-    ): Boolean {
+    private fun isAccessibilityServiceEnabled(context: Context, service: Class<out AccessibilityService?>): Boolean {
         val am = context.getSystemService(Context.ACCESSIBILITY_SERVICE) as AccessibilityManager
         val enabledServices =
             am.getEnabledAccessibilityServiceList(AccessibilityServiceInfo.FEEDBACK_ALL_MASK)
@@ -400,7 +393,9 @@ class ScreenRecordFragment : Fragment(R.layout.fragment_screen_record) {
             if (enabledServiceInfo.packageName.equals(context.packageName) && enabledServiceInfo.name.equals(
                     service.name
                 )
-            ) return true
+            ) {
+                return true
+            }
         }
         return false
     }
@@ -435,14 +430,12 @@ class ScreenRecordFragment : Fragment(R.layout.fragment_screen_record) {
         }
     }
 
-    private fun checkConnectionStatus(): Boolean {
-        return if (HardwareChecks.isConnected(requireContext())) {
-            MainActivity.isWifiConnected.postValue(true)
-            true
-        } else {
-            MainActivity.isWifiConnected.postValue(false)
-            false
-        }
+    private fun checkConnectionStatus(): Boolean = if (HardwareChecks.isConnected(requireContext())) {
+        MainActivity.isWifiConnected.postValue(true)
+        true
+    } else {
+        MainActivity.isWifiConnected.postValue(false)
+        false
     }
 
     private fun wifiUIChange(isConnected: Boolean) {
@@ -509,75 +502,105 @@ class ScreenRecordFragment : Fragment(R.layout.fragment_screen_record) {
     private fun subscribeToObservers() {
         val backgroundColorTransition = binding.loginFragmentRecordBack.background as TransitionDrawable
 
-        ScreenshotService.isRunning.observe(viewLifecycleOwner, Observer {
-            updateRecording(it)
-            binding.apply {
-                if (it) {
-                    innerImage.setBackgroundResource(R.drawable.stop_button)
-                    explainerText.text = getString(R.string.recording)
-                    if (innerImage.tag == "record_main") {
-                        backgroundColorTransition.startTransition(CHANGE_BACKGROUND_ANIMATION_TIME)
+        ScreenshotService.isRunning.observe(
+            viewLifecycleOwner,
+            Observer {
+                updateRecording(it)
+                binding.apply {
+                    if (it) {
+                        innerImage.setBackgroundResource(R.drawable.stop_button)
+                        explainerText.text = getString(R.string.recording)
+                        if (innerImage.tag == "record_main") {
+                            backgroundColorTransition.startTransition(CHANGE_BACKGROUND_ANIMATION_TIME)
+                        }
+                        innerImage.tag = "stop_main"
+                        buttonExplainerText.text = ""
+                    } else {
+                        innerImage.setBackgroundResource(R.drawable.record_main)
+                        explainerText.text = getString(R.string.not_recording)
+                        if (innerImage.tag == "stop_main") {
+                            backgroundColorTransition.reverseTransition(CHANGE_BACKGROUND_ANIMATION_TIME)
+                        }
+                        innerImage.tag = "record_main"
                     }
-                    innerImage.tag = "stop_main"
-                    buttonExplainerText.text = ""
-                } else {
-                    innerImage.setBackgroundResource(R.drawable.record_main)
-                    explainerText.text = getString(R.string.not_recording)
-                    if (innerImage.tag == "stop_main") {
-                        backgroundColorTransition.reverseTransition(CHANGE_BACKGROUND_ANIMATION_TIME)
-                    }
-                    innerImage.tag = "record_main"
                 }
             }
-        })
+        )
 
-        ScreenshotService.manualUploadPercentComplete.observe(viewLifecycleOwner, Observer {
-            binding.determinateBar.progress = it.toInt()
-        })
-
-        ScreenshotService.uploadTotal.observe(viewLifecycleOwner, Observer {
-            binding.textBoxOne.text = String.format(Locale.getDefault(), "%d", it)
-        })
-
-        ScreenshotService.uploadedThisWeek.observe(viewLifecycleOwner, Observer {
-            binding.textBoxThree.text = String.format(Locale.getDefault(), "%d", it)
-        })
-
-        ScreenshotService.notUploaded.observe(viewLifecycleOwner, Observer {
-            binding.textBoxTwo.text = String.format(Locale.getDefault(), "%d", it)
-        })
-
-        ScreenshotService.uploadCountMsg.observe(viewLifecycleOwner, Observer {
-            binding.tvUpdates.text = String.format(Locale.getDefault(), "%d", it)
-        })
-
-        ScreenshotService.isPaused.observe(viewLifecycleOwner, Observer {
-            if (it) {
-                clearButtonExplainerText()
-                changePauseToCancel()
-            } else {
-                clearButtonExplainerText()
-                changeCancelToPause()
+        ScreenshotService.manualUploadPercentComplete.observe(
+            viewLifecycleOwner,
+            Observer {
+                binding.determinateBar.progress = it.toInt()
             }
-        })
+        )
 
-        ScreenshotService.pausedTimer.observe(viewLifecycleOwner, Observer {
-            binding.explainerText.text = it
-        })
-
-        MainActivity.isWifiConnected.observe(viewLifecycleOwner, Observer {
-            wifiUIChange(it)
-        })
-
-        MainActivity.isLoggedIn.observe(viewLifecycleOwner, Observer {
-            if (!it && MainActivity.isLoggedOut.value == true) {
-                cloudAuthentication.signOut(MainActivity.isLoggedOut)
-                // A stopped service no longer exists; sending it a Stop would create one just to
-                // stop it. The sign-out itself already cleared the recording state.
-                if (RecordingState.serviceAliveInProcess) stopRecording(signOut = true)
-                findNavController().navigate(R.id.loginFragment)
+        ScreenshotService.uploadTotal.observe(
+            viewLifecycleOwner,
+            Observer {
+                binding.textBoxOne.text = String.format(Locale.getDefault(), "%d", it)
             }
-        })
+        )
+
+        ScreenshotService.uploadedThisWeek.observe(
+            viewLifecycleOwner,
+            Observer {
+                binding.textBoxThree.text = String.format(Locale.getDefault(), "%d", it)
+            }
+        )
+
+        ScreenshotService.notUploaded.observe(
+            viewLifecycleOwner,
+            Observer {
+                binding.textBoxTwo.text = String.format(Locale.getDefault(), "%d", it)
+            }
+        )
+
+        ScreenshotService.uploadCountMsg.observe(
+            viewLifecycleOwner,
+            Observer {
+                binding.tvUpdates.text = String.format(Locale.getDefault(), "%d", it)
+            }
+        )
+
+        ScreenshotService.isPaused.observe(
+            viewLifecycleOwner,
+            Observer {
+                if (it) {
+                    clearButtonExplainerText()
+                    changePauseToCancel()
+                } else {
+                    clearButtonExplainerText()
+                    changeCancelToPause()
+                }
+            }
+        )
+
+        ScreenshotService.pausedTimer.observe(
+            viewLifecycleOwner,
+            Observer {
+                binding.explainerText.text = it
+            }
+        )
+
+        MainActivity.isWifiConnected.observe(
+            viewLifecycleOwner,
+            Observer {
+                wifiUIChange(it)
+            }
+        )
+
+        MainActivity.isLoggedIn.observe(
+            viewLifecycleOwner,
+            Observer {
+                if (!it && MainActivity.isLoggedOut.value == true) {
+                    cloudAuthentication.signOut(MainActivity.isLoggedOut)
+                    // A stopped service no longer exists; sending it a Stop would create one just to
+                    // stop it. The sign-out itself already cleared the recording state.
+                    if (RecordingState.serviceAliveInProcess) stopRecording(signOut = true)
+                    findNavController().navigate(R.id.loginFragment)
+                }
+            }
+        )
     }
 
     @SuppressLint("ClickableViewAccessibility")
@@ -605,7 +628,13 @@ class ScreenRecordFragment : Fragment(R.layout.fragment_screen_record) {
             },
             textUpdateAction = {
                 binding.buttonExplainerText.text =
-                    if (binding.screenRecordFragmentPause.tag == "play_main") "" else getString(R.string.record_hold_to_record)
+                    if (binding.screenRecordFragmentPause.tag ==
+                        "play_main"
+                    ) {
+                        ""
+                    } else {
+                        getString(R.string.record_hold_to_record)
+                    }
             }
         )
     }
@@ -639,7 +668,13 @@ class ScreenRecordFragment : Fragment(R.layout.fragment_screen_record) {
             },
             textUpdateAction = {
                 binding.buttonExplainerText.text =
-                    if (binding.screenRecordFragmentPause.tag == "play_main") getString(R.string.record_hold_to_cancel) else getString(R.string.record_hold_to_pause)
+                    if (binding.screenRecordFragmentPause.tag ==
+                        "play_main"
+                    ) {
+                        getString(R.string.record_hold_to_cancel)
+                    } else {
+                        getString(R.string.record_hold_to_pause)
+                    }
             }
         )
     }
@@ -679,7 +714,7 @@ class ScreenRecordFragment : Fragment(R.layout.fragment_screen_record) {
         }
     }
 
-    private fun enlargeButton(image: ImageView){
+    private fun enlargeButton(image: ImageView) {
         animator.duration = holdDelayMillis
         animator.addUpdateListener { animation ->
             image.scaleX = animation.animatedValue as Float
@@ -691,7 +726,7 @@ class ScreenRecordFragment : Fragment(R.layout.fragment_screen_record) {
         animator.start()
     }
 
-    private fun enlargeButtonPause(image: ImageView){
+    private fun enlargeButtonPause(image: ImageView) {
         animPause.duration = holdDelayMillis
         animPause.addUpdateListener { animation ->
             image.setScaleX(animation.animatedValue as Float)
@@ -702,9 +737,7 @@ class ScreenRecordFragment : Fragment(R.layout.fragment_screen_record) {
         animPause.start()
     }
 
-
     private fun toggleRecording() {
-
         lifecycleScope.launch {
             val user = userDao.getUser()
             if (user.emailHash.isNullOrEmpty()) {
@@ -723,34 +756,31 @@ class ScreenRecordFragment : Fragment(R.layout.fragment_screen_record) {
         }
     }
 
-    private fun hasPackageUsageStatsPermissions(): Boolean {
-        return try {
-            val packageManager: PackageManager =
-                (context?.packageManager ?: activity) as PackageManager
-            val applicationInfo =
-                context?.let { packageManager.getApplicationInfo(it.packageName, 0) }
-            val appOpsManager = context?.getSystemService(Context.APP_OPS_SERVICE) as AppOpsManager?
-            var mode = 0
-            if (applicationInfo != null) {
-                mode = appOpsManager!!.checkOpNoThrow(
-                    AppOpsManager.OPSTR_GET_USAGE_STATS,
-                    applicationInfo.uid, applicationInfo.packageName
-                )
-            }
-            mode == AppOpsManager.MODE_ALLOWED
-        } catch (e: PackageManager.NameNotFoundException) {
-            false
+    private fun hasPackageUsageStatsPermissions(): Boolean = try {
+        val packageManager: PackageManager =
+            (context?.packageManager ?: activity) as PackageManager
+        val applicationInfo =
+            context?.let { packageManager.getApplicationInfo(it.packageName, 0) }
+        val appOpsManager = context?.getSystemService(Context.APP_OPS_SERVICE) as AppOpsManager?
+        var mode = 0
+        if (applicationInfo != null) {
+            mode = appOpsManager!!.checkOpNoThrow(
+                AppOpsManager.OPSTR_GET_USAGE_STATS,
+                applicationInfo.uid,
+                applicationInfo.packageName
+            )
         }
+        mode == AppOpsManager.MODE_ALLOWED
+    } catch (e: PackageManager.NameNotFoundException) {
+        false
     }
 
-    private fun hasAllPermissionsAccepted(): Boolean {
-        return (hasPackageUsageStatsPermissions())
-    }
+    private fun hasAllPermissionsAccepted(): Boolean = (hasPackageUsageStatsPermissions())
 
     private fun startRecording() {
         if (hasAllPermissionsAccepted()) {
-            //sendCommandToRecordService(ACTION_START_OR_RESUME_SERVICE)
-            //user must allow casting'
+            // sendCommandToRecordService(ACTION_START_OR_RESUME_SERVICE)
+            // user must allow casting'
             // requestScreenCastPermissions()
             requestScreenCapture()
 //            //blocking dialog to wait for user to accept cast permissions
@@ -758,18 +788,19 @@ class ScreenRecordFragment : Fragment(R.layout.fragment_screen_record) {
     }
 
     private fun requestPackageUsageStatsPermissions() {
-
         if (!hasPackageUsageStatsPermissions()) {
             val dialog = packageDialog(
-                getString(R.string.for_screenlake_to_work_properly_you_must_manually_permit_usage_access_this_is_so_we_can_stop_recording_data_sensitive_apps_for_privacy_reasons),
+                getString(
+                    R.string.for_screenlake_to_work_properly_you_must_manually_permit_usage_access_this_is_so_we_can_stop_recording_data_sensitive_apps_for_privacy_reasons
+                ),
                 Settings.ACTION_USAGE_ACCESS_SETTINGS
             )
             dialog.show()
         }
     }
 
-    private fun packageDialog(message: String, action: String): androidx.appcompat.app.AlertDialog {
-        return MaterialAlertDialogBuilder(requireContext())
+    private fun packageDialog(message: String, action: String): androidx.appcompat.app.AlertDialog =
+        MaterialAlertDialogBuilder(requireContext())
             .setTitle(getString(R.string.screenlake))
             .setMessage((message))
             .setIcon(R.drawable.logo_just_square_small)
@@ -778,12 +809,10 @@ class ScreenRecordFragment : Fragment(R.layout.fragment_screen_record) {
                 val intent = Intent(action)
                 startActivity(intent)
             }
-
             .setNegativeButton(getString(R.string.not_now)) { dialogInterface, _ ->
                 dialogInterface.cancel()
             }
             .create()
-    }
 
     private fun triggerVibrateRecordOptions() {
         val vibe = activity?.getSystemService(Context.VIBRATOR_SERVICE) as Vibrator
@@ -813,7 +842,6 @@ class ScreenRecordFragment : Fragment(R.layout.fragment_screen_record) {
         ScreenshotService.manualOcr.postValue(true)
     }
 
-
     private suspend fun saveLog(event: String, msg: String) {
         logEventDao.saveException(
             LogEventEntity(event, msg, amplifyRepository.email)
@@ -837,9 +865,12 @@ class ScreenRecordFragment : Fragment(R.layout.fragment_screen_record) {
             .setPositiveButton(R.string.common_continue) { dialog, _ ->
                 val inviteCode = codeEditText.text.toString()
                 if (inviteCode.isNotEmpty()) {
-
                     if (!InviteCode.isValid(inviteCode)) {
-                        Toast.makeText(context, getString(R.string.invalid_invite_code_toast, ResearchConfig.INVITE_CODE_LENGTH), Toast.LENGTH_SHORT).show()
+                        Toast.makeText(
+                            context,
+                            getString(R.string.invalid_invite_code_toast, ResearchConfig.INVITE_CODE_LENGTH),
+                            Toast.LENGTH_SHORT
+                        ).show()
                     } else {
                         // Process the invite code
                         lifecycleScope.launch {
@@ -851,7 +882,11 @@ class ScreenRecordFragment : Fragment(R.layout.fragment_screen_record) {
                             if (view != null) showConfirmationCode()
                         }
 
-                        Toast.makeText(context, getString(R.string.record_invite_code_toast, inviteCode), Toast.LENGTH_SHORT).show()
+                        Toast.makeText(
+                            context,
+                            getString(R.string.record_invite_code_toast, inviteCode),
+                            Toast.LENGTH_SHORT
+                        ).show()
                         dialog.dismiss()
                     }
                 } else {
@@ -864,7 +899,6 @@ class ScreenRecordFragment : Fragment(R.layout.fragment_screen_record) {
             }
             .setView(dialogView)
 
-
         // Show the dialog
         builder.create().show()
     }
@@ -872,8 +906,6 @@ class ScreenRecordFragment : Fragment(R.layout.fragment_screen_record) {
     companion object {
         private const val CHANGE_BACKGROUND_ANIMATION_TIME = 350
 
-        fun newInstance(): ScreenRecordFragment {
-            return ScreenRecordFragment()
-        }
+        fun newInstance(): ScreenRecordFragment = ScreenRecordFragment()
     }
 }

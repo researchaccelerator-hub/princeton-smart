@@ -17,7 +17,7 @@ object UploadFailureClassifier {
         "InvalidAccessKeyId",
         "SignatureDoesNotMatch",
         "AccessDenied",
-        "TokenRefreshRequired",
+        "TokenRefreshRequired"
     )
 
     /** A network problem anywhere in the cause chain: retry later, credentials are not at fault. */
@@ -35,7 +35,7 @@ object UploadFailureClassifier {
         "Throttling",
         "RequestLimitExceeded",
         "SlowDown",
-        "LimitExceededException",
+        "LimitExceededException"
     )
 
     /**
@@ -44,8 +44,10 @@ object UploadFailureClassifier {
      */
     fun isServerFailure(error: Throwable): Boolean = causes(error).any {
         it is AmazonServiceException &&
-            (it.errorType == AmazonServiceException.ErrorType.Service || it.statusCode == 429 ||
-                it.errorCode in THROTTLING_ERROR_CODES)
+            (
+                it.errorType == AmazonServiceException.ErrorType.Service || it.statusCode == 429 ||
+                    it.errorCode in THROTTLING_ERROR_CODES
+                )
     }
 
     private fun causes(error: Throwable): Sequence<Throwable> =

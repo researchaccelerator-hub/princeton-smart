@@ -40,18 +40,16 @@ object DatabaseModule {
 
     @Provides
     @Singleton
-    fun provideDatabase(@ApplicationContext context: Context): ScreenshotDatabase {
-        return Room.databaseBuilder(
-            context = context,
-            klass = ScreenshotDatabase::class.java,
-            name = ScreenshotDatabase.DATABASE_NAME
-        )
-            // Keeps pending data from schema 2 (1.50.x) and later. Schema 1 has no migration
-            // path and is still recreated.
-            .addMigrations(MIGRATION_2_3, MIGRATION_3_4)
-            .fallbackToDestructiveMigration()
-            .build()
-    }
+    fun provideDatabase(@ApplicationContext context: Context): ScreenshotDatabase = Room.databaseBuilder(
+        context = context,
+        klass = ScreenshotDatabase::class.java,
+        name = ScreenshotDatabase.DATABASE_NAME
+    )
+        // Keeps pending data from schema 2 (1.50.x) and later. Schema 1 has no migration
+        // path and is still recreated.
+        .addMigrations(MIGRATION_2_3, MIGRATION_3_4)
+        .fallbackToDestructiveMigration()
+        .build()
 
     @Provides
     fun provideUploadHandler(
@@ -59,9 +57,7 @@ object DatabaseModule {
         awsService: AwsService,
         generalOperationsRepository: GeneralOperationsRepository,
         util: Util
-    ): UploadHandler {
-        return RealUploadHandler(context, awsService, generalOperationsRepository, util)
-    }
+    ): UploadHandler = RealUploadHandler(context, awsService, generalOperationsRepository, util)
 
     // Fixes a pre-existing gap from Task 3 of the AC-1043 plan: CognitoSessionAuthenticator
     // (interface) and RealCognitoSessionAuthenticator (impl) were added without ever wiring a
@@ -69,82 +65,51 @@ object DatabaseModule {
     // until this task, so the AuthRecoveryManager -> CognitoSessionAuthenticator chain was never
     // actually resolved by the DI graph before now.
     @Provides
-    fun provideCognitoSessionAuthenticator(impl: RealCognitoSessionAuthenticator): CognitoSessionAuthenticator {
-        return impl
-    }
+    fun provideCognitoSessionAuthenticator(impl: RealCognitoSessionAuthenticator): CognitoSessionAuthenticator = impl
 
     @Provides
-    fun provideRestrictedAppDao(database: ScreenshotDatabase): RestrictedAppDao {
-        return database.getRestrictedAppDao()
-    }
+    fun provideRestrictedAppDao(database: ScreenshotDatabase): RestrictedAppDao = database.getRestrictedAppDao()
 
     @Provides
-    fun provideSettingsDao(database: ScreenshotDatabase): SettingsDao {
-        return database.getSettingsDao()
-    }
+    fun provideSettingsDao(database: ScreenshotDatabase): SettingsDao = database.getSettingsDao()
 
     @Provides
-    fun provideScreenshotDao(database: ScreenshotDatabase): ScreenshotDao {
-        return database.getScreenshotDao()
-    }
+    fun provideScreenshotDao(database: ScreenshotDatabase): ScreenshotDao = database.getScreenshotDao()
 
     @Provides
-    fun provideScreenshotZipDao(database: ScreenshotDatabase): ScreenshotZipDao {
-        return database.getScreenshotZipDao()
-    }
+    fun provideScreenshotZipDao(database: ScreenshotDatabase): ScreenshotZipDao = database.getScreenshotZipDao()
 
     @Provides
-    fun provideUserDao(database: ScreenshotDatabase): UserDao {
-        return database.getUserDao()
-    }
+    fun provideUserDao(database: ScreenshotDatabase): UserDao = database.getUserDao()
 
     @Provides
-    fun provideLogEventDao(database: ScreenshotDatabase): LogEventDao {
-        return database.getLogEventDao()
-    }
+    fun provideLogEventDao(database: ScreenshotDatabase): LogEventDao = database.getLogEventDao()
 
     @Provides
-    fun provideScrollEventDao(database: ScreenshotDatabase): ScrollEventDao {
-        return database.getScrollEventDao()
-    }
+    fun provideScrollEventDao(database: ScreenshotDatabase): ScrollEventDao = database.getScrollEventDao()
 
     @Provides
-    fun provideAccessibilityEventDao(database: ScreenshotDatabase): AccessibilityEventDao {
-        return database.getAccessibilityEventDao()
-    }
+    fun provideAccessibilityEventDao(database: ScreenshotDatabase): AccessibilityEventDao =
+        database.getAccessibilityEventDao()
 
     @Provides
-    fun provideAppSegmentDao(database: ScreenshotDatabase): AppSegmentDao {
-        return database.getAppSegmentDao()
-    }
+    fun provideAppSegmentDao(database: ScreenshotDatabase): AppSegmentDao = database.getAppSegmentDao()
 
     @Provides
-    fun providePanelDao(database: ScreenshotDatabase): PanelDao {
-        return database.getPanelDao()
-    }
+    fun providePanelDao(database: ScreenshotDatabase): PanelDao = database.getPanelDao()
 
     @Provides
-    fun provideSessionDao(database: ScreenshotDatabase): SessionDao {
-        return database.getSessionDao()
-    }
+    fun provideSessionDao(database: ScreenshotDatabase): SessionDao = database.getSessionDao()
 
     @Provides
-    fun provideUploadHistoryDao(database: ScreenshotDatabase): UploadHistoryDao {
-        return database.getUploadHistoryDao()
-    }
+    fun provideUploadHistoryDao(database: ScreenshotDatabase): UploadHistoryDao = database.getUploadHistoryDao()
 
     @Provides
-    fun provideUploadDailyDao(database: ScreenshotDatabase): UploadDailyDao {
-        return database.getUploadDailyDao()
-    }
+    fun provideUploadDailyDao(database: ScreenshotDatabase): UploadDailyDao = database.getUploadDailyDao()
 
     @Provides
-    fun provideTopicSeenDao(database: ScreenshotDatabase): TopicSeenDao {
-        return database.getTopicSeenDao()
-    }
+    fun provideTopicSeenDao(database: ScreenshotDatabase): TopicSeenDao = database.getTopicSeenDao()
 
     @Provides
-    fun providePackageEventDao(database: ScreenshotDatabase): PackageEventDao {
-        return database.getPackageEventDao()
-    }
+    fun providePackageEventDao(database: ScreenshotDatabase): PackageEventDao = database.getPackageEventDao()
 }

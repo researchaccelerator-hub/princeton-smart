@@ -6,7 +6,7 @@ import com.screenlake.data.database.entity.ScreenshotZipEntity
 @Dao
 interface ScreenshotZipDao {
 
-    //database interaction, uses coroutines
+    // database interaction, uses coroutines
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     fun insertZipObj(zipObj: ScreenshotZipEntity)
 
@@ -55,6 +55,7 @@ interface ScreenshotZipDao {
 
     @Query("DELETE FROM screenshot_zip_table")
     suspend fun nukeTable()
+
     //
     @Query("SELECT COUNT(id) FROM screenshot_zip_table")
     suspend fun getCount(): Int

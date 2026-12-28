@@ -9,6 +9,4 @@ import com.google.gson.annotations.Expose
  * @property items The list of mobile status items.
  */
 @Keep
-data class MobileStatusItem(
-    @Expose val items: List<MobileStatus>
-)
+data class MobileStatusItem(@Expose val items: List<MobileStatus>)

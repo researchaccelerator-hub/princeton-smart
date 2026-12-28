@@ -10,14 +10,14 @@ import com.screenlake.data.database.entity.UserEntity
 import com.screenlake.data.repository.GeneralOperationsRepository
 import com.screenlake.di.DatabaseModule
 import com.screenlake.recorder.ocr.Recognize
+import io.mockk.mockk
+import java.io.File
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import timber.log.Timber
-import java.io.File
-import io.mockk.mockk
 
 /**
  * Instrumented test class for testing the Recognize OCR functionality.
@@ -52,7 +52,7 @@ class RecognizeInstrumentedTest {
         // Copy Tesseract trained data and test image to internal storage
         tessDataDir = DataHelper.copyAssetToInternalStorage(appContext, "eng.traineddata")
         DataHelper.copyAssetToInternalStorage(appContext, "img.png")
-        
+
         var user = UserEntity()
 
         runBlocking {
@@ -86,7 +86,6 @@ class RecognizeInstrumentedTest {
     @Test
     fun testProcessImage() {
         runBlocking {
-
             // Create a temporary image file for testing
             val tempImageFile = File(appContext.filesDir, "img.png")
 

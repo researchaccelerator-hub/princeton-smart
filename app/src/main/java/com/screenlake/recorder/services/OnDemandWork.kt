@@ -5,8 +5,8 @@ import androidx.work.ExistingWorkPolicy
 import androidx.work.OneTimeWorkRequest
 import androidx.work.WorkInfo
 import androidx.work.WorkManager
-import timber.log.Timber
 import java.util.concurrent.Executors
+import timber.log.Timber
 
 /**
  * Requests for the on-demand zip and upload jobs. Each job has at most one run in progress and

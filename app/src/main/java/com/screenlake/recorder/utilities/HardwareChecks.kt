@@ -3,18 +3,18 @@ package com.screenlake.recorder.utilities
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
-import androidx.core.content.ContextCompat
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.os.BatteryManager
 import android.os.Environment
 import android.os.StatFs
+import androidx.core.content.ContextCompat
 import com.screenlake.MainActivity
 import com.screenlake.recorder.services.ScreenshotService
+import java.lang.ref.WeakReference
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import timber.log.Timber
-import java.lang.ref.WeakReference
 
 object HardwareChecks {
     private const val TAG = "HardwareChecks"
@@ -40,8 +40,8 @@ object HardwareChecks {
         val plugged = intent?.getIntExtra(BatteryManager.EXTRA_PLUGGED, -1)
 
         val result = plugged == BatteryManager.BATTERY_PLUGGED_AC ||
-                plugged == BatteryManager.BATTERY_PLUGGED_USB ||
-                plugged == BatteryManager.BATTERY_PLUGGED_WIRELESS
+            plugged == BatteryManager.BATTERY_PLUGGED_USB ||
+            plugged == BatteryManager.BATTERY_PLUGGED_WIRELESS
 
         ScreenshotService.isPowerConnected.postValue(result)
         return result
@@ -66,6 +66,7 @@ object HardwareChecks {
                     Timber.tag("Internet").d("NetworkCapabilities.TRANSPORT_WIFI")
                     return true
                 }
+
                 capabilities.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) -> {
                     MainActivity.isWifiConnected.postValue(true)
                     Timber.tag("Internet").d("NetworkCapabilities.TRANSPORT_WIFI")
@@ -97,6 +98,7 @@ object HardwareChecks {
                     MainActivity.isWifiConnected.postValue(isOnline)
                     return@withContext isOnline
                 }
+
                 capabilities.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) -> {
                     Timber.tag("Internet").d("NetworkCapabilities.TRANSPORT_WIFI")
                     val isOnline = isOnline()

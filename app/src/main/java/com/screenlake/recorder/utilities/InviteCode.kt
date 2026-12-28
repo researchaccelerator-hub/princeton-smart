@@ -10,6 +10,5 @@ object InviteCode {
         code.length == length && code.all { it in '0'..'9' }
 
     /** Stops a code field from taking more characters than a code has. */
-    fun lengthFilter(length: Int = ResearchConfig.INVITE_CODE_LENGTH): InputFilter =
-        InputFilter.LengthFilter(length)
+    fun lengthFilter(length: Int = ResearchConfig.INVITE_CODE_LENGTH): InputFilter = InputFilter.LengthFilter(length)
 }

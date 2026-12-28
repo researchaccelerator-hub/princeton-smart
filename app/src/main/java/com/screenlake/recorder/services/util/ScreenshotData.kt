@@ -1,10 +1,10 @@
 package com.screenlake.recorder.services.util
 
-import com.screenlake.recorder.constants.ConstantSettings
-import com.screenlake.data.model.AppInfo
+import com.screenlake.data.database.ScreenshotState
 import com.screenlake.data.database.entity.ScreenshotEntity
 import com.screenlake.data.database.entity.UserEntity
-import com.screenlake.data.database.ScreenshotState
+import com.screenlake.data.model.AppInfo
+import com.screenlake.recorder.constants.ConstantSettings
 import com.screenlake.recorder.services.ScreenshotService
 import com.screenlake.recorder.services.ScreenshotService.Companion.appNameVsPackageName
 import com.screenlake.recorder.services.ScreenshotService.Companion.lastCaptureTime

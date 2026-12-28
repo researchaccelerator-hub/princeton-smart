@@ -180,7 +180,8 @@ object TimeUtility {
      *
      * @return The current UTC timestamp in epoch seconds.
      */
-    fun getCurrentTimestampEpoch(): Long = Calendar.getInstance(TimeZone.getTimeZone("UTC")).time.toInstant().epochSecond
+    fun getCurrentTimestampEpoch(): Long =
+        Calendar.getInstance(TimeZone.getTimeZone("UTC")).time.toInstant().epochSecond
 
     /**
      * Retrieves the current UTC timestamp in epoch milliseconds.
@@ -189,7 +190,8 @@ object TimeUtility {
      *
      * @return The current UTC timestamp in epoch milliseconds.
      */
-    fun getCurrentTimestampEpochMillis(): Long = Calendar.getInstance(TimeZone.getTimeZone("UTC")).time.toInstant().toEpochMilli()
+    fun getCurrentTimestampEpochMillis(): Long =
+        Calendar.getInstance(TimeZone.getTimeZone("UTC")).time.toInstant().toEpochMilli()
 
     /**
      * Retrieves the current timestamp based on the default device timezone as a Date object.

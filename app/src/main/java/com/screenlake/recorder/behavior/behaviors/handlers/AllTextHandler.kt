@@ -3,49 +3,43 @@ package com.screenlake.recorder.behavior.behaviors.handlers
 import android.graphics.Rect
 import android.view.accessibility.AccessibilityNodeInfo
 import android.webkit.URLUtil
-import com.screenlake.recorder.constants.ConstantSettings
 import com.screenlake.data.database.entity.AccessibilityEventEntity
 import com.screenlake.data.enums.BehavioralEvents
 import com.screenlake.data.repository.GeneralOperationsRepository
+import com.screenlake.recorder.constants.ConstantSettings
 import com.screenlake.recorder.services.ScreenshotService
-import com.screenlake.recorder.services.util.ScreenshotData
 import com.screenlake.recorder.services.TouchAccessibilityService
+import com.screenlake.recorder.services.util.ScreenshotData
 import com.screenlake.recorder.utilities.TimeUtility
+import java.util.*
+import javax.inject.Inject
+import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import timber.log.Timber
-import java.util.*
-import javax.inject.Inject
-import javax.inject.Singleton
 
 @Singleton
-class AllTextHandler @Inject constructor(
-    private val generalOperationsRepository: GeneralOperationsRepository
-) : EventHandler {
-    private var previousKey = "";
+class AllTextHandler @Inject constructor(private val generalOperationsRepository: GeneralOperationsRepository) :
+    EventHandler {
+    private var previousKey = ""
 
-    override fun canHandleEvent(event: AccessibilityEventEntity): Boolean {
-        return when(event.behavorType) {
-            BehavioralEvents.SESSION_OVER -> true
-            else -> false
-        }
+    override fun canHandleEvent(event: AccessibilityEventEntity): Boolean = when (event.behavorType) {
+        BehavioralEvents.SESSION_OVER -> true
+        else -> false
     }
 
     override fun handleEvent(event: AccessibilityEventEntity) {
-        when(event.behavorType) {
+        when (event.behavorType) {
             BehavioralEvents.SESSION_OVER -> {
-
             }
-            else -> {
 
+            else -> {
             }
         }
     }
 
-    override fun canHandleEvent(event: AccessibilityNodeInfo): Boolean {
-        return true
-    }
+    override fun canHandleEvent(event: AccessibilityNodeInfo): Boolean = true
 
     override fun handleEvent(event: AccessibilityNodeInfo) {
         extractTextFromRoot(event)
@@ -102,7 +96,13 @@ class AllTextHandler @Inject constructor(
         }
     }
 
-    private fun traverseNode(node: AccessibilityNodeInfo, result:MutableList<AccessibilityEventEntity>, resultText:MutableList<String>, maxBot:Int, maxRight:Int) {
+    private fun traverseNode(
+        node: AccessibilityNodeInfo,
+        result: MutableList<AccessibilityEventEntity>,
+        resultText: MutableList<String>,
+        maxBot: Int,
+        maxRight: Int
+    ) {
         if (node.childCount == 0) {
             // Leaf node, retrieve text
             val text = node.text
@@ -110,10 +110,10 @@ class AllTextHandler @Inject constructor(
             if (!text.isNullOrEmpty()) {
                 // Do something with the text
                 // println(">>> ${node.toString()} <<<")
-                if(text.contains(".com") && node.className.contains("android.widget.EditText")){
+                if (text.contains(".com") && node.className.contains("android.widget.EditText")) {
                     println("***** ${URLUtil.isValidUrl("http://" + text.toString())} **** $text ****")
                     val currentUrl = text.toString()
-                    if (currentUrl != TouchAccessibilityService.prevUrl && URLUtil.isValidUrl("http://" + currentUrl)){
+                    if (currentUrl != TouchAccessibilityService.prevUrl && URLUtil.isValidUrl("http://" + currentUrl)) {
                         save(
                             AccessibilityEventEntity(
                                 user = ScreenshotService.user.emailHash,
@@ -127,34 +127,35 @@ class AllTextHandler @Inject constructor(
                         )
                         TouchAccessibilityService.prevUrl = currentUrl
                     }
-
                 }
                 val rect = android.graphics.Rect()
                 node.getBoundsInScreen(rect)
 
-                if ((rect.left in 0..maxRight)
-                    && (rect.top in 0..maxBot)
-                    && (rect.right in 0..maxBot)
-                    && (rect.bottom in 0..maxBot)){
+                if ((rect.left in 0..maxRight) &&
+                    (rect.top in 0..maxBot) &&
+                    (rect.right in 0..maxBot) &&
+                    (rect.bottom in 0..maxBot)
+                ) {
                     val combined = text.toString() + "\n"
-                    if (node.className?.contains("android.widget.Image") == true){
-                        if (TouchAccessibilityService.prevMeta != text.toString()){
-                            result.add(AccessibilityEventEntity().apply {
-                                this.user = ScreenshotService.user.emailHash
-                                this.eventType = "IMAGE_METADATA"
-                                this.text = text.toString()
-                                this.eventTime = currentTime
-                                this.packageName = node.packageName.toString()
-                                this.accessibilitySessionId =
-                                    TouchAccessibilityService.appAccessibilitySessionId
-                                this.appIntervalId = TouchAccessibilityService.appIntervalId
-                            })
+                    if (node.className?.contains("android.widget.Image") == true) {
+                        if (TouchAccessibilityService.prevMeta != text.toString()) {
+                            result.add(
+                                AccessibilityEventEntity().apply {
+                                    this.user = ScreenshotService.user.emailHash
+                                    this.eventType = "IMAGE_METADATA"
+                                    this.text = text.toString()
+                                    this.eventTime = currentTime
+                                    this.packageName = node.packageName.toString()
+                                    this.accessibilitySessionId =
+                                        TouchAccessibilityService.appAccessibilitySessionId
+                                    this.appIntervalId = TouchAccessibilityService.appIntervalId
+                                }
+                            )
                             TouchAccessibilityService.prevMeta = text.toString()
                         }
-                    }else{
+                    } else {
                         resultText.add(combined)
                     }
-
                 }
             }
         } else {
@@ -168,7 +169,6 @@ class AllTextHandler @Inject constructor(
             }
         }
     }
-
 
     fun save(accessibilityEvent: AccessibilityEventEntity) {
         generalOperationsRepository.save(accessibilityEvent)

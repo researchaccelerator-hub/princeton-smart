@@ -60,7 +60,7 @@ interface LogEventDao {
      *
      * @param log The LogEvent to be saved.
      */
-    suspend fun saveException(log: LogEventEntity){
+    suspend fun saveException(log: LogEventEntity) {
         log.msg = ScreenshotData.ocrCleanUp(log.msg)
         save(log)
     }
@@ -70,7 +70,7 @@ interface LogEventDao {
      *
      * @param log The LogEvent to be saved.
      */
-    fun saveExceptionSync(log: LogEventEntity){
+    fun saveExceptionSync(log: LogEventEntity) {
         log.msg = ScreenshotData.ocrCleanUp(log.msg)
         saveSync(log)
     }

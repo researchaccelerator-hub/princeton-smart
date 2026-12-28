@@ -1,32 +1,32 @@
 // Currently disabled, OCR moved to ScreenshotService.
 
-//package com.screenlake.recorder.services
+// package com.screenlake.recorder.services
 //
-//import android.app.Service
-//import android.app.job.JobParameters
-//import android.app.job.JobService
-//import android.content.Context
-//import android.content.Intent
-//import android.os.IBinder
-//import androidx.hilt.work.HiltWorker
-//import androidx.work.CoroutineWorker
-//import androidx.work.WorkerParameters
-//import com.googlecode.tesseract.android.TessBaseAPI
-//import com.screenlake.data.database.entity.ScreenshotEntity
-//import com.screenlake.data.repository.GeneralOperationsRepository
-//import com.screenlake.recorder.ocr.Assets
-//import com.screenlake.recorder.ocr.Recognize
-//import com.screenlake.recorder.utilities.record
-//import com.screenlake.recorder.viewmodels.WorkerProgressManager
-//import dagger.assisted.Assisted
-//import dagger.assisted.AssistedInject
-//import dagger.hilt.android.AndroidEntryPoint
-//import jakarta.inject.Inject
-//import kotlinx.coroutines.*
-//import timber.log.Timber
+// import android.app.Service
+// import android.app.job.JobParameters
+// import android.app.job.JobService
+// import android.content.Context
+// import android.content.Intent
+// import android.os.IBinder
+// import androidx.hilt.work.HiltWorker
+// import androidx.work.CoroutineWorker
+// import androidx.work.WorkerParameters
+// import com.googlecode.tesseract.android.TessBaseAPI
+// import com.screenlake.data.database.entity.ScreenshotEntity
+// import com.screenlake.data.repository.GeneralOperationsRepository
+// import com.screenlake.recorder.ocr.Assets
+// import com.screenlake.recorder.ocr.Recognize
+// import com.screenlake.recorder.utilities.record
+// import com.screenlake.recorder.viewmodels.WorkerProgressManager
+// import dagger.assisted.Assisted
+// import dagger.assisted.AssistedInject
+// import dagger.hilt.android.AndroidEntryPoint
+// import jakarta.inject.Inject
+// import kotlinx.coroutines.*
+// import timber.log.Timber
 //
-//@AndroidEntryPoint
-//class OcrWorker : JobService() {
+// @AndroidEntryPoint
+// class OcrWorker : JobService() {
 //
 //    @Inject
 //    lateinit var generalOperationsRepository: GeneralOperationsRepository
@@ -44,13 +44,13 @@
 //        Timber.tag(TAG).d("OCR Worker has started.")
 //        try {
 //
-////            // Run the OCR process in a background thread
-////            beginOcr()
+// //            // Run the OCR process in a background thread
+// //            beginOcr()
 //
 //            val test = getScreenshotsForOcr(10, 0)
 //            Timber.tag(TAG).d("Test: ${test.size}")
 //
-////            recognize?.stop()
+// //            recognize?.stop()
 //            Timber.tag(TAG).d("OCR Worker has finished.")
 //        } catch (ex: Exception) {
 //            handleException(ex)
@@ -199,4 +199,4 @@
 //    override fun onBind(intent: Intent?): IBinder? {
 //        TODO("Not yet implemented")
 //    }
-//}
+// }

@@ -44,4 +44,3 @@ data class UserEntity(
         const val PANEL_ID = "general_1"
     }
 }
-

@@ -7,7 +7,6 @@ import java.io.BufferedReader
 import java.io.File
 import java.io.InputStreamReader
 
-
 object DataHelper {
 //    fun main() {
 //        // Sample NRC VAD dictionary stored as a string
@@ -47,9 +46,7 @@ object DataHelper {
         return nrcVadMap
     }
 
-    fun getAppSegmentData(context: Context) : List<AppSegmentEntity> {
-        return parseCSVFile(context,"app_segment_data.csv")
-    }
+    fun getAppSegmentData(context: Context): List<AppSegmentEntity> = parseCSVFile(context, "app_segment_data.csv")
     fun parseCSVFile(context: Context, fileName: String): List<AppSegmentEntity> {
         val appSegmentDataList = mutableListOf<AppSegmentEntity>()
 
@@ -80,22 +77,20 @@ object DataHelper {
         return appSegmentDataList
     }
 
-    fun mapCSVRowToAppSegmentData(columns: List<String>): AppSegmentEntity {
-        return AppSegmentEntity(
-            appTitle = columns[0],
-            appSegmentStart = columns[1].toLong(),
-            appSegmentEnd = columns[2].toLong(),
-            appSegmentDuration = columns[3].toLong(),
-            sessionId = columns[4],
-            appPrev1 = columns[5],
-            appSegmentId = columns[6],
-            appPrev2 = columns[7],
-            appPrev3 = columns[8],
-            appPrev4 = columns[9],
-            appNext1 = columns[10],
-            userId = columns[11]
-        )
-    }
+    fun mapCSVRowToAppSegmentData(columns: List<String>): AppSegmentEntity = AppSegmentEntity(
+        appTitle = columns[0],
+        appSegmentStart = columns[1].toLong(),
+        appSegmentEnd = columns[2].toLong(),
+        appSegmentDuration = columns[3].toLong(),
+        sessionId = columns[4],
+        appPrev1 = columns[5],
+        appSegmentId = columns[6],
+        appPrev2 = columns[7],
+        appPrev3 = columns[8],
+        appPrev4 = columns[9],
+        appNext1 = columns[10],
+        userId = columns[11]
+    )
 
     /**
      * Copies an asset file to the internal storage directory.

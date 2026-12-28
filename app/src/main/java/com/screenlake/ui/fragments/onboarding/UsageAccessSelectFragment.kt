@@ -27,10 +27,7 @@ class UsageAccessSelectFragment : Fragment() {
 
     private var accessGranted = false
 
-    override fun onCreateView(
-        inflater: LayoutInflater, container: ViewGroup?,
-        savedInstanceState: Bundle?
-    ): View? {
+    override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View? {
         _binding = FragmentUsuageAccessSelectBinding.inflate(inflater, container, false)
         return binding.root
     }
@@ -73,7 +70,11 @@ class UsageAccessSelectFragment : Fragment() {
     private fun showUsageAccessDialog() {
         MaterialAlertDialogBuilder(requireContext())
             .setTitle(getString(R.string.screenlake))
-            .setMessage(getString(R.string.for_screenlake_to_work_properly_you_must_manually_permit_usage_access_this_is_so_we_can_stop_recording_data_sensitive_apps_for_privacy_reasons))
+            .setMessage(
+                getString(
+                    R.string.for_screenlake_to_work_properly_you_must_manually_permit_usage_access_this_is_so_we_can_stop_recording_data_sensitive_apps_for_privacy_reasons
+                )
+            )
             .setIcon(R.drawable.logo_just_square_small)
             .setPositiveButton(getString(R.string.ok)) { _, _ ->
                 val intent = Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS).apply {
@@ -87,24 +88,23 @@ class UsageAccessSelectFragment : Fragment() {
             .show()
     }
 
-    private fun hasPackageUsageStatsPermissions(): Boolean {
-        return try {
-            val packageManager: PackageManager =
-                (context?.packageManager ?: activity) as PackageManager
-            val applicationInfo =
-                context?.let { packageManager.getApplicationInfo(it.packageName, 0) }
-            val appOpsManager = context?.getSystemService(Context.APP_OPS_SERVICE) as AppOpsManager?
-            var mode = 0
-            if (applicationInfo != null && appOpsManager != null) {
-                mode = appOpsManager.checkOpNoThrow(
-                    AppOpsManager.OPSTR_GET_USAGE_STATS,
-                    applicationInfo.uid, applicationInfo.packageName
-                )
-            }
-            mode == AppOpsManager.MODE_ALLOWED
-        } catch (e: PackageManager.NameNotFoundException) {
-            false
+    private fun hasPackageUsageStatsPermissions(): Boolean = try {
+        val packageManager: PackageManager =
+            (context?.packageManager ?: activity) as PackageManager
+        val applicationInfo =
+            context?.let { packageManager.getApplicationInfo(it.packageName, 0) }
+        val appOpsManager = context?.getSystemService(Context.APP_OPS_SERVICE) as AppOpsManager?
+        var mode = 0
+        if (applicationInfo != null && appOpsManager != null) {
+            mode = appOpsManager.checkOpNoThrow(
+                AppOpsManager.OPSTR_GET_USAGE_STATS,
+                applicationInfo.uid,
+                applicationInfo.packageName
+            )
         }
+        mode == AppOpsManager.MODE_ALLOWED
+    } catch (e: PackageManager.NameNotFoundException) {
+        false
     }
 
     override fun onDestroyView() {

@@ -1,29 +1,29 @@
 package com.screenlake.ui.fragments.onboarding
 
 import android.os.Bundle
-import androidx.fragment.app.Fragment
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.fragment.app.Fragment
 import androidx.lifecycle.MutableLiveData
 import androidx.lifecycle.lifecycleScope
 import androidx.navigation.fragment.findNavController
 import com.amplifyframework.auth.AuthException
 import com.amplifyframework.core.Amplify
-import com.screenlake.recorder.services.util.CognitoErrorHelper
 import com.screenlake.MainActivity
 import com.screenlake.R
 import com.screenlake.data.repository.AmplifyRepository
 import com.screenlake.databinding.FragmentRegisterConfirmEmailBinding
 import com.screenlake.recorder.authentication.CloudAuthentication
 import com.screenlake.recorder.constants.ConstantSettings
-import androidx.core.view.ViewCompat
-import androidx.core.view.WindowInsetsCompat
+import com.screenlake.recorder.services.util.CognitoErrorHelper
 import com.screenlake.recorder.utilities.hideKeyboard
 import dagger.hilt.android.AndroidEntryPoint
+import javax.inject.Inject
 import kotlinx.coroutines.*
 import timber.log.Timber
-import javax.inject.Inject
 
 @AndroidEntryPoint
 class RegisterConfirmEmailFragment : Fragment() {
@@ -34,8 +34,8 @@ class RegisterConfirmEmailFragment : Fragment() {
     @Inject
     lateinit var cloudAuthentication: CloudAuthentication
 
-    private var isConfirmed  = MutableLiveData<Boolean>()
-    private var errorMsg  = MutableLiveData<String>()
+    private var isConfirmed = MutableLiveData<Boolean>()
+    private var errorMsg = MutableLiveData<String>()
     private lateinit var binding: FragmentRegisterConfirmEmailBinding
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
@@ -52,15 +52,15 @@ class RegisterConfirmEmailFragment : Fragment() {
 
         binding.registerConfirmCodeNext.setOnClickListener {
             val code = binding.registerNameEmailFragmentCode.text?.toString()?.trim()
-            if(!code.isNullOrBlank()){
+            if (!code.isNullOrBlank()) {
                 hideKeyboard()
-                if (ConstantSettings.IS_PRODUCTION){
+                if (ConstantSettings.IS_PRODUCTION) {
                     confirmSignUp(code)
-                }else{
+                } else {
                     isConfirmed.postValue(true)
                 }
                 binding.registerConfirmCodeNext.text = getString(R.string.confirming)
-            }else{
+            } else {
                 binding.registerNameEmailFragmentCode.error =
                     getString(R.string.confirmation_failed_badly_formatted_code)
             }
@@ -79,14 +79,14 @@ class RegisterConfirmEmailFragment : Fragment() {
         }
 
         isConfirmed.observe(viewLifecycleOwner) {
-            if (it){
+            if (it) {
                 lifecycleScope.launch {
                     binding.registerConfirmCodeNext.text = getString(R.string.confirmed)
                     delay(1500)
 
                     findNavController().navigate(R.id.registerLoadingFragment)
                 }
-            }else{
+            } else {
                 binding.registerConfirmCodeNext.text = getString(R.string.confirm_cap)
                 binding.registerNameEmailFragmentCode.error = errorMsg.value
             }
@@ -110,23 +110,22 @@ class RegisterConfirmEmailFragment : Fragment() {
 
     fun confirmSignUp(confirmationCode: String) {
         val appContext = requireContext().applicationContext
-        Amplify.Auth.confirmSignUp(amplifyRepository.email, confirmationCode,
+        Amplify.Auth.confirmSignUp(
+            amplifyRepository.email,
+            confirmationCode,
             {
                 Timber.d("Confirmed sign up: $it")
                 isConfirmed.postValue(true)
             },
             {
-                Timber.e("Failed to confirm sign up: $it" )
+                Timber.e("Failed to confirm sign up: $it")
                 errorMsg.postValue(CognitoErrorHelper.getReadableMessage(appContext, it))
                 isConfirmed.postValue(false)
             }
         )
     }
 
-    override fun onCreateView(
-        inflater: LayoutInflater, container: ViewGroup?,
-        savedInstanceState: Bundle?
-    ): View {
+    override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View {
         binding = FragmentRegisterConfirmEmailBinding.inflate(inflater, container, false)
         return binding.root
     }

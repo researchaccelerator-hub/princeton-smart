@@ -14,13 +14,14 @@ data class ScrollEventSegmentEntity(
     var intervalId: String,
     var apk: String,
     var scrollDeltaXTotal: Int? = -1,
-    var scrollDeltaYTotal: Int? = -1,
+    var scrollDeltaYTotal: Int? = -1
 ) {
     var scrollTotal: Int? = scrollDeltaXTotal?.let { xTotal ->
         scrollDeltaYTotal?.let { yTotal ->
             xTotal + yTotal
         }
     }
+
     @PrimaryKey(autoGenerate = true)
     var id: Int? = null
 }

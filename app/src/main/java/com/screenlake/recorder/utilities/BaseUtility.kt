@@ -18,19 +18,17 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.fragment.app.Fragment
 import com.google.firebase.crashlytics.FirebaseCrashlytics
-import com.screenlake.recorder.constants.ConstantSettings
-import com.screenlake.data.model.AppInfo
-import com.screenlake.data.database.entity.RestrictedAppPersistentEntity
 import com.screenlake.R
+import com.screenlake.data.database.entity.RestrictedAppPersistentEntity
+import com.screenlake.data.model.AppInfo
+import com.screenlake.recorder.constants.ConstantSettings
 import com.screenlake.recorder.services.TouchAccessibilityService
-import timber.log.Timber
 import java.io.ByteArrayOutputStream
 import java.util.*
+import timber.log.Timber
 
 object BaseUtility {
-    fun isAndroidFifteen() : Boolean {
-        return Build.VERSION.SDK_INT > Build.VERSION_CODES.UPSIDE_DOWN_CAKE
-    }
+    fun isAndroidFifteen(): Boolean = Build.VERSION.SDK_INT > Build.VERSION_CODES.UPSIDE_DOWN_CAKE
 
     fun getInstalledApps(context: Context): List<ApplicationInfo> {
         val pm: PackageManager = context.packageManager
@@ -38,14 +36,14 @@ object BaseUtility {
     }
 
     // TODO: Not always giving the right answer.
-    fun getForegroundTaskPackageName(context: Context) : AppInfo {
+    fun getForegroundTaskPackageName(context: Context): AppInfo {
         val appInfo = AppInfo()
         val usm = context.getSystemService(Context.USAGE_STATS_SERVICE) as UsageStatsManager
         val time = System.currentTimeMillis()
         val packageName = TouchAccessibilityService.getLatestPackage(15_000)
             ?: getLastForegroundPackageName(usm, time)
         val appList =
-            usm.queryUsageStats(UsageStatsManager.INTERVAL_DAILY, time - 1000*1000, time)
+            usm.queryUsageStats(UsageStatsManager.INTERVAL_DAILY, time - 1000 * 1000, time)
         if (!packageName.isNullOrEmpty()) {
             appInfo.apk = packageName
             silence {
@@ -80,8 +78,10 @@ object BaseUtility {
 
         while (events.hasNextEvent()) {
             events.getNextEvent(event)
-            if ((event.eventType == UsageEvents.Event.MOVE_TO_FOREGROUND ||
-                        event.eventType == UsageEvents.Event.ACTIVITY_RESUMED) &&
+            if ((
+                    event.eventType == UsageEvents.Event.MOVE_TO_FOREGROUND ||
+                        event.eventType == UsageEvents.Event.ACTIVITY_RESUMED
+                    ) &&
                 isValidForegroundPackage(event.packageName)
             ) {
                 packageName = event.packageName
@@ -91,9 +91,8 @@ object BaseUtility {
         return packageName
     }
 
-    private fun isValidForegroundPackage(packageName: String?): Boolean {
-        return !packageName.isNullOrBlank() && packageName != "android"
-    }
+    private fun isValidForegroundPackage(packageName: String?): Boolean =
+        !packageName.isNullOrBlank() && packageName != "android"
 
     fun getAppNameFromPackage(context: Context, packageName: String): String {
         val packageManager = context.packageManager
@@ -118,15 +117,13 @@ object BaseUtility {
         inputMethodManager.hideSoftInputFromWindow(view.windowToken, 0)
     }
 
-    fun ApplicationInfo.toRestrictedApp(appName: String) : RestrictedAppPersistentEntity {
-        return RestrictedAppPersistentEntity(
-            appName = appName,
-            this.packageName,
-            isUserRestricted = false,
-            authOverride = false,
-            isAuthRestricted = false
-        )
-    }
+    fun ApplicationInfo.toRestrictedApp(appName: String): RestrictedAppPersistentEntity = RestrictedAppPersistentEntity(
+        appName = appName,
+        this.packageName,
+        isUserRestricted = false,
+        authOverride = false,
+        isAuthRestricted = false
+    )
 
     fun getDeviceName(): String? {
         val manufacturer = Build.MANUFACTURER
@@ -139,7 +136,6 @@ object BaseUtility {
             capitalize(manufacturer) + " " + model
         }
     }
-
 
     private fun capitalize(s: String?): String {
         if (s.isNullOrEmpty()) {
@@ -163,9 +159,7 @@ fun Context.hideKeyboard(view: View) {
     inputMethodManager.hideSoftInputFromWindow(view.windowToken, 0)
 }
 
-fun String.toBase64(): String? {
-    return Base64.getEncoder().encodeToString(this.toByteArray())
-}
+fun String.toBase64(): String? = Base64.getEncoder().encodeToString(this.toByteArray())
 
 inline fun silence(body: () -> Unit) {
     try {
@@ -179,6 +173,5 @@ fun Exception.record() {
     try {
         FirebaseCrashlytics.getInstance().recordException(this)
     } catch (ex: Exception) {
-
     }
 }

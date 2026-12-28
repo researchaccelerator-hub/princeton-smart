@@ -2,10 +2,10 @@ package com.screenlake.recorder.screenshot
 
 import com.screenlake.data.database.ScreenshotState
 import com.screenlake.data.database.entity.ScreenshotEntity
+import java.time.Instant
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.time.Instant
 
 /**
  * State marker rows are recorded with whatever app is in front at that moment (often the
@@ -22,7 +22,7 @@ class AppSegmentMarkerTest {
             row(2, "com.android.launcher", ScreenshotState.PAUSE_END),
             row(3, "com.example.news"),
             row(4, "com.example.chat"),
-            row(5, "com.android.launcher", ScreenshotState.SCREEN_LOCKED),
+            row(5, "com.android.launcher", ScreenshotState.SCREEN_LOCKED)
         )
 
         val result = DataTransformation.groupAndSortData(rows)
@@ -37,7 +37,7 @@ class AppSegmentMarkerTest {
     fun `a session that starts with a marker is named after its first capture`() {
         val rows = listOf(
             row(0, "com.android.launcher", ScreenshotState.SCREEN_UNLOCKED),
-            row(1, "com.example.news"),
+            row(1, "com.example.news")
         )
 
         val result = DataTransformation.groupAndSortData(rows)

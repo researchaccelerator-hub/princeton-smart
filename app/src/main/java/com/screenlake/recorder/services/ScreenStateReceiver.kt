@@ -14,11 +14,11 @@ import com.screenlake.data.repository.GeneralOperationsRepository
 import com.screenlake.recorder.services.ScreenshotService.Companion.CHANNEL_ID
 import com.screenlake.recorder.services.ScreenshotService.Companion.RESTART_NOTIFICATION_ID
 import dagger.hilt.android.AndroidEntryPoint
+import javax.inject.Inject
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import timber.log.Timber
-import javax.inject.Inject
 
 @AndroidEntryPoint
 class ScreenStateReceiver(private val callback: ScreenStateCallback) : BroadcastReceiver() {
@@ -45,10 +45,12 @@ class ScreenStateReceiver(private val callback: ScreenStateCallback) : Broadcast
                     ScreenshotService.isActionScreenOff.postValue(false)
                 }
             }
+
             Intent.ACTION_SCREEN_ON -> {
                 Log.d(TAG, "Screen ON")
                 callback.onScreenOn()
             }
+
             Intent.ACTION_USER_PRESENT -> {
                 Log.d(TAG, "Screen UNLOCKED")
                 callback.onScreenUnlocked()

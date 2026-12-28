@@ -24,8 +24,10 @@ object CaptureSettings {
     fun foregroundServiceType(sdk: Int, screenshotsEnabled: Boolean): Int? = when {
         screenshotsEnabled && sdk >= Build.VERSION_CODES.Q ->
             ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION
+
         !screenshotsEnabled && sdk >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE ->
             ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
+
         else -> null
     }
 }

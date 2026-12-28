@@ -4,14 +4,14 @@ import android.app.job.JobParameters
 import android.app.job.JobService
 import android.content.Context
 import com.google.firebase.crashlytics.FirebaseCrashlytics
-import com.screenlake.recorder.authentication.CloudAuthentication
 import com.screenlake.data.database.entity.ScreenshotEntity
 import com.screenlake.data.repository.GeneralOperationsRepository
+import com.screenlake.recorder.authentication.CloudAuthentication
 import com.screenlake.recorder.services.util.ScreenshotData
 import dagger.hilt.android.AndroidEntryPoint
+import javax.inject.Inject
 import kotlinx.coroutines.*
 import timber.log.Timber
-import javax.inject.Inject
 
 @AndroidEntryPoint
 class ScreenCollectorService : JobService() {
@@ -32,7 +32,9 @@ class ScreenCollectorService : JobService() {
 
     private val handler = CoroutineExceptionHandler { _, exception ->
         Timber.tag(TAG_ScreenCollectorSvc).d("ScreenCollector Service ExceptionHandler got ${exception.stackTrace}")
-        CoroutineScope(Dispatchers.IO).launch { generalOperationsRepository.saveLog("Exception", ScreenshotData.ocrCleanUp(exception.stackTraceToString())) }
+        CoroutineScope(Dispatchers.IO).launch {
+            generalOperationsRepository.saveLog("Exception", ScreenshotData.ocrCleanUp(exception.stackTraceToString()))
+        }
         FirebaseCrashlytics.getInstance().recordException(exception)
     }
 

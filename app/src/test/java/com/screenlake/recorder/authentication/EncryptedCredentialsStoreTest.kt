@@ -10,15 +10,15 @@ import io.mockk.mockkStatic
 import io.mockk.slot
 import io.mockk.unmockkStatic
 import io.mockk.verify
+import java.lang.ref.WeakReference
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import kotlin.concurrent.thread
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Before
 import org.junit.Test
-import java.lang.ref.WeakReference
-import java.util.concurrent.CountDownLatch
-import java.util.concurrent.TimeUnit
-import kotlin.concurrent.thread
 
 /**
  * Registration writes credentials via [EncryptedCredentialsStore.storeCredentials];
@@ -259,6 +259,5 @@ class EncryptedCredentialsStoreTest {
         assertEquals("pw", fakeBackingMap["password"])
     }
 
-    private fun corruptKeysetError() =
-        java.io.IOException("Protocol message contained an invalid tag (zero).")
+    private fun corruptKeysetError() = java.io.IOException("Protocol message contained an invalid tag (zero).")
 }

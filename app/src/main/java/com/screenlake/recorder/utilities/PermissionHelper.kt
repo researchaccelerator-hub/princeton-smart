@@ -32,15 +32,16 @@ object PermissionHelper {
             ) == PackageManager.PERMISSION_GRANTED -> {
                 // Permission granted
             }
+
             activity.shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS) -> {
                 // Explain to the user why you need the permission
                 activity.requestNotificationPermission()
             }
+
             else -> {
                 // Directly ask for the permission
                 activity.requestNotificationPermission()
             }
         }
     }
-
 }

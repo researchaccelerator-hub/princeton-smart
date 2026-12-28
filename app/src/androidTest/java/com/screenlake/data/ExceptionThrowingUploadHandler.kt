@@ -6,7 +6,7 @@ import com.screenlake.recorder.services.UploadHandler
 import com.screenlake.recorder.services.UploadResult
 import java.io.File
 
-class ExceptionThrowingUploadHandler() : UploadHandler {
+class ExceptionThrowingUploadHandler : UploadHandler {
 
     override suspend fun uploadFile(
         file: File,
@@ -20,7 +20,5 @@ class ExceptionThrowingUploadHandler() : UploadHandler {
         return UploadResult.CONFIGURATION_FAILURE
     }
 
-    override suspend fun isNetworkConnected(): Boolean {
-        return true
-    }
+    override suspend fun isNetworkConnected(): Boolean = true
 }

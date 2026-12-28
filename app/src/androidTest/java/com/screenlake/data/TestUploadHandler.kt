@@ -6,9 +6,9 @@ import com.screenlake.data.repository.GeneralOperationsRepository
 import com.screenlake.recorder.services.UploadHandler
 import com.screenlake.recorder.services.UploadResult
 import com.screenlake.recorder.services.UploadWorker
+import java.io.File
 import kotlinx.coroutines.delay
 import timber.log.Timber
-import java.io.File
 
 // TestUploadHandler implementation
 class TestUploadHandler(
@@ -43,7 +43,5 @@ class TestUploadHandler(
         return UploadResult.TRANSIENT_FAILURE
     }
 
-    override suspend fun isNetworkConnected(): Boolean {
-        return isNetworkConnected
-    }
+    override suspend fun isNetworkConnected(): Boolean = isNetworkConnected
 }

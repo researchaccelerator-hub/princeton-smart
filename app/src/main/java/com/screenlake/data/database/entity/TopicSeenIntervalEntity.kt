@@ -16,8 +16,8 @@ data class TopicSeenIntervalEntity(
     var accessibilitySessionId: String? = null,
     var intervalId: String,
     var sentiment: String,
-    var sentimentScore: Double,
-){
+    var sentimentScore: Double
+) {
     @PrimaryKey(autoGenerate = true)
     var id: Int? = null
 }

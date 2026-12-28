@@ -42,8 +42,14 @@ class ForegroundAppTrackingTest {
     fun `windows that are not activities do not replace the foreground app`() {
         TouchAccessibilityService.updateLatestPackage(context, windowEvent(BANK, "$BANK.MainActivity"))
 
-        TouchAccessibilityService.updateLatestPackage(context, windowEvent("com.android.systemui", "android.widget.FrameLayout"))
-        TouchAccessibilityService.updateLatestPackage(context, windowEvent("com.google.android.inputmethod.latin", "android.inputmethodservice.SoftInputWindow"))
+        TouchAccessibilityService.updateLatestPackage(
+            context,
+            windowEvent("com.android.systemui", "android.widget.FrameLayout")
+        )
+        TouchAccessibilityService.updateLatestPackage(
+            context,
+            windowEvent("com.google.android.inputmethod.latin", "android.inputmethodservice.SoftInputWindow")
+        )
         TouchAccessibilityService.updateLatestPackage(context, windowEvent("android", "android.app.AlertDialog"))
 
         assertEquals(BANK, TouchAccessibilityService.getLatestPackage(60_000))

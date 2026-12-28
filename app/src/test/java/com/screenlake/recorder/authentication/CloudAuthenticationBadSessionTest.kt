@@ -14,12 +14,14 @@ class CloudAuthenticationBadSessionTest {
 
     private val amplifyRepository = mockk<AmplifyRepository>()
     private val encryptedCredentialsStore = mockk<EncryptedCredentialsStore>()
-    private val cloudAuthentication = CloudAuthentication(amplifyRepository, encryptedCredentialsStore, mockk(relaxed = true))
+    private val cloudAuthentication =
+        CloudAuthentication(amplifyRepository, encryptedCredentialsStore, mockk(relaxed = true))
 
     private fun sessionMock(isSignedIn: Boolean, awsCredentialsError: AuthException?): AWSCognitoAuthSession {
         val session = mockk<AWSCognitoAuthSession>()
         every { session.isSignedIn } returns isSignedIn
-        val awsCredentialsResult = mockk<com.amplifyframework.auth.result.AuthSessionResult<com.amazonaws.auth.AWSCredentials>>()
+        val awsCredentialsResult =
+            mockk<com.amplifyframework.auth.result.AuthSessionResult<com.amazonaws.auth.AWSCredentials>>()
         every { awsCredentialsResult.error } returns awsCredentialsError
         every { session.awsCredentials } returns awsCredentialsResult
         val userSubResult = mockk<com.amplifyframework.auth.result.AuthSessionResult<String>>()
@@ -32,7 +34,9 @@ class CloudAuthenticationBadSessionTest {
     fun `calls onBadSession when signed out`() {
         val onSuccessSlot = slot<(AuthSession) -> Unit>()
         every { amplifyRepository.fetchAuthSession(capture(onSuccessSlot), any()) } answers {
-            onSuccessSlot.captured(sessionMock(isSignedIn = false, awsCredentialsError = AuthException.SignedOutException()))
+            onSuccessSlot.captured(
+                sessionMock(isSignedIn = false, awsCredentialsError = AuthException.SignedOutException())
+            )
         }
 
         var badSessionCalled = false

@@ -18,6 +18,7 @@ import com.screenlake.data.repository.GeneralOperationsRepository
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.mockk
+import java.io.File
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -28,7 +29,6 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import java.io.File
 
 /**
  * Uploads and zips go through one on-demand job each, so a run must not drop work: it retries
@@ -143,14 +143,13 @@ class UploadWorkerRunTest {
         return ScreenshotZipEntity(file = file.path).also { it.id = id }
     }
 
-    private fun worker(): UploadWorker =
-        TestListenableWorkerBuilder<UploadWorker>(context)
-            .setWorkerFactory(object : WorkerFactory() {
-                override fun createWorker(
-                    appContext: Context,
-                    workerClassName: String,
-                    workerParameters: WorkerParameters
-                ): ListenableWorker = UploadWorker(appContext, workerParameters, handler, repository)
-            })
-            .build()
+    private fun worker(): UploadWorker = TestListenableWorkerBuilder<UploadWorker>(context)
+        .setWorkerFactory(object : WorkerFactory() {
+            override fun createWorker(
+                appContext: Context,
+                workerClassName: String,
+                workerParameters: WorkerParameters
+            ): ListenableWorker = UploadWorker(appContext, workerParameters, handler, repository)
+        })
+        .build()
 }

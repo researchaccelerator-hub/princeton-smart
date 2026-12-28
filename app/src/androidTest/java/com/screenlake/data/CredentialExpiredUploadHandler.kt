@@ -19,7 +19,5 @@ class CredentialExpiredUploadHandler : UploadHandler {
         return UploadResult.AUTHENTICATION_FAILURE
     }
 
-    override suspend fun isNetworkConnected(): Boolean {
-        return true
-    }
+    override suspend fun isNetworkConnected(): Boolean = true
 }

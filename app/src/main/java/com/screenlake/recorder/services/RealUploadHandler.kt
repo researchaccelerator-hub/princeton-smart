@@ -2,11 +2,11 @@ package com.screenlake.recorder.services
 
 import android.content.Context
 import androidx.lifecycle.MutableLiveData
-import com.screenlake.data.repository.AwsService
-import com.screenlake.recorder.constants.ConstantSettings
 import com.screenlake.data.database.entity.ScreenshotZipEntity
 import com.screenlake.data.database.entity.UserEntity
+import com.screenlake.data.repository.AwsService
 import com.screenlake.data.repository.GeneralOperationsRepository
+import com.screenlake.recorder.constants.ConstantSettings
 import com.screenlake.recorder.services.util.ScreenshotData
 import com.screenlake.recorder.upload.AwsConfigurationException
 import com.screenlake.recorder.upload.AwsTransientException
@@ -15,6 +15,11 @@ import com.screenlake.recorder.upload.UploadFailureClassifier
 import com.screenlake.recorder.upload.Util
 import com.screenlake.recorder.utilities.HardwareChecks
 import com.screenlake.recorder.viewmodels.WorkerProgressManager
+import java.io.File
+import java.lang.ref.WeakReference
+import java.util.UUID
+import javax.inject.Inject
+import javax.inject.Singleton
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.RequestBody
@@ -22,11 +27,6 @@ import okhttp3.RequestBody.Companion.asRequestBody
 import okhttp3.ResponseBody
 import retrofit2.Response
 import timber.log.Timber
-import java.io.File
-import java.lang.ref.WeakReference
-import java.util.UUID
-import javax.inject.Inject
-import javax.inject.Singleton
 
 @Singleton
 class RealUploadHandler @Inject constructor(
@@ -45,7 +45,10 @@ class RealUploadHandler @Inject constructor(
         util.prepareUploadSession(context)
         UploadResult.SUCCESS
     } catch (error: CredentialExpiredException) {
-        generalOperationsRepository.saveLog(ConstantSettings.UPLOAD_CREDENTIAL_FAILURE, "Credential refresh and silent reauth both failed -> ${error.message}")
+        generalOperationsRepository.saveLog(
+            ConstantSettings.UPLOAD_CREDENTIAL_FAILURE,
+            "Credential refresh and silent reauth both failed -> ${error.message}"
+        )
         UploadResult.AUTHENTICATION_FAILURE
     } catch (error: AwsTransientException) {
         generalOperationsRepository.saveLog("UPLOAD_AWS_TRANSIENT_FAILURE", error.message.orEmpty())
@@ -82,13 +85,28 @@ class RealUploadHandler @Inject constructor(
 
         return try {
             val requestFile = file.asRequestBody()
-            val firstResult = putFile(util.generates3ShareUrl(uploadContext, file.path, uploadPath), requestFile, file, entryId, uploadPath, test)
+            val firstResult =
+                putFile(
+                    util.generates3ShareUrl(uploadContext, file.path, uploadPath),
+                    requestFile,
+                    file,
+                    entryId,
+                    uploadPath,
+                    test
+                )
             if (firstResult != UploadResult.AUTHENTICATION_FAILURE) return firstResult
 
             // AWS rejected the signed request (401/403), e.g. the batch's credentials expired
             // mid-run. Sign in again silently and retry this file once.
             util.refreshUploadSession(uploadContext)
-            putFile(util.generates3ShareUrl(uploadContext, file.path, uploadPath), requestFile, file, entryId, uploadPath, test)
+            putFile(
+                util.generates3ShareUrl(uploadContext, file.path, uploadPath),
+                requestFile,
+                file,
+                entryId,
+                uploadPath,
+                test
+            )
         } catch (credError: CredentialExpiredException) {
             onUploadFailed(file)
             generalOperationsRepository.saveLog(
@@ -111,7 +129,9 @@ class RealUploadHandler @Inject constructor(
             onUploadFailed(file)
             generalOperationsRepository.saveLog(
                 ConstantSettings.UPLOAD_FAILED,
-                "Upload failed with message -> ${error.message} stacktrace -> ${ScreenshotData.ocrCleanUp(error.stackTraceToString())}."
+                "Upload failed with message -> ${error.message} stacktrace -> ${ScreenshotData.ocrCleanUp(
+                    error.stackTraceToString()
+                )}."
             )
             Timber.tag(TAG).e(error, "Upload failed")
             WorkerProgressManager.updateProgress("Upload failed -> ${error.message}")
@@ -143,8 +163,10 @@ class RealUploadHandler @Inject constructor(
             generalOperationsRepository.saveLog("UPLOAD_AUTH_FAILURE_CONFIRMED", error.javaClass.simpleName)
             UploadResult.AUTHENTICATION_FAILURE
         }
+
         UploadFailureClassifier.isNetworkFailure(error) || UploadFailureClassifier.isServerFailure(error) ->
             UploadResult.TRANSIENT_FAILURE
+
         else -> UploadResult.CONFIGURATION_FAILURE
     }
 
@@ -153,10 +175,8 @@ class RealUploadHandler @Inject constructor(
      *
      * @return True if the device is connected to the network, false otherwise.
      */
-    override suspend fun isNetworkConnected(): Boolean {
-        return withContext(Dispatchers.IO) {
-            HardwareChecks.isConnectedAsync(WeakReference(context))
-        }
+    override suspend fun isNetworkConnected(): Boolean = withContext(Dispatchers.IO) {
+        HardwareChecks.isConnectedAsync(WeakReference(context))
     }
 
     /**
@@ -281,7 +301,9 @@ class RealUploadHandler @Inject constructor(
                     generalOperationsRepository.saveLog("UPLOAD_AUTH_FAILURE_CONFIRMED", "http_$code")
                     UploadResult.AUTHENTICATION_FAILURE
                 }
+
                 code == -1 || code == 408 || code == 429 || code in 500..599 -> UploadResult.TRANSIENT_FAILURE
+
                 else -> UploadResult.CONFIGURATION_FAILURE
             }
         }

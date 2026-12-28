@@ -15,22 +15,22 @@ import androidx.lifecycle.lifecycleScope
 import androidx.navigation.fragment.findNavController
 import com.screenlake.MainActivity
 import com.screenlake.R
-import com.screenlake.recorder.constants.ConstantSettings
 import com.screenlake.data.database.entity.UserEntity
 import com.screenlake.data.repository.AmplifyRepository
 import com.screenlake.recorder.authentication.CloudAuthentication
 import com.screenlake.recorder.authentication.EncryptedCredentialsStore
+import com.screenlake.recorder.constants.ConstantSettings
 import com.screenlake.recorder.services.util.SharedPreferencesUtil
 import com.screenlake.recorder.utilities.BaseUtility
 import com.screenlake.recorder.viewmodels.UserViewModel
 import dagger.hilt.android.AndroidEntryPoint
+import java.lang.ref.WeakReference
+import java.util.UUID
+import javax.inject.Inject
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import java.lang.ref.WeakReference
-import java.util.UUID
-import javax.inject.Inject
 
 @AndroidEntryPoint
 class RegisterLoadingFragment : Fragment() {
@@ -73,18 +73,18 @@ class RegisterLoadingFragment : Fragment() {
         setUpUser(user)
 
         isUserSetupCompleted.observe(viewLifecycleOwner) {
-             if (it) {
+            if (it) {
                 isUserSetupCompleted.removeObservers(viewLifecycleOwner)
                 cloudAuthentication.autoSignIn(WeakReference(this@RegisterLoadingFragment.requireContext()))
 
-                 lifecycleScope.launch {
-                     delay(1500)
-                     findNavController().navigate(R.id.screenlakeInfoFragment)
-                 }
+                lifecycleScope.launch {
+                    delay(1500)
+                    findNavController().navigate(R.id.screenlakeInfoFragment)
+                }
             }
         }
 
-        if(!ConstantSettings.IS_PRODUCTION){
+        if (!ConstantSettings.IS_PRODUCTION) {
             isConfirmed.postValue(true)
         }
 
@@ -113,7 +113,7 @@ class RegisterLoadingFragment : Fragment() {
         insertUser(user)
 
         val editor = PreferenceManager.getDefaultSharedPreferences(context).edit()
-        editor.putBoolean(activity?.getString(R.string.limit_data_usage),true)
+        editor.putBoolean(activity?.getString(R.string.limit_data_usage), true)
         editor.apply()
 
         context?.let { SharedPreferencesUtil.setLimitDataUsage(it, true) }
@@ -125,25 +125,22 @@ class RegisterLoadingFragment : Fragment() {
         isUserSetupCompleted.postValue(true)
     }
 
-    private suspend fun insertUser(user: UserEntity){
+    private suspend fun insertUser(user: UserEntity) {
         val userExist = userViewModel.userExist()
 
-        if(!userExist) {
+        if (!userExist) {
             // Save user locally
             userViewModel.insertUser(user)
         }
     }
 
-    override fun onCreateView(
-        inflater: LayoutInflater, container: ViewGroup?,
-        savedInstanceState: Bundle?
-    ): View? {
+    override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View? {
         // Inflate the layout for this fragment
         return inflater.inflate(R.layout.fragment_register_loading, container, false)
     }
 
     companion object {
-        var isConfirmed  = MutableLiveData<Boolean>()
-        var isUserSetupCompleted  = MutableLiveData<Boolean>()
+        var isConfirmed = MutableLiveData<Boolean>()
+        var isUserSetupCompleted = MutableLiveData<Boolean>()
     }
 }

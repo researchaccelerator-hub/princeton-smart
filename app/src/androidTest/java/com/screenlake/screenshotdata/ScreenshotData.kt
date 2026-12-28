@@ -9,8 +9,13 @@ import com.screenlake.recorder.services.ScreenshotService
 import com.screenlake.recorder.utilities.TimeUtility
 
 object ScreenshotData {
-    //return a ScreenshotEntity data object with info about a screenshot
-    fun saveScreenshotData(filename: String, currentAppInUse: String, sessionId:String, user: UserEntity) : ScreenshotEntity {
+    // return a ScreenshotEntity data object with info about a screenshot
+    fun saveScreenshotData(
+        filename: String,
+        currentAppInUse: String,
+        sessionId: String,
+        user: UserEntity
+    ): ScreenshotEntity {
         val timestamp = TimeUtility.getCurrentTimestamp().toInstant()
 
         val screenshot = ScreenshotEntity()
@@ -18,7 +23,7 @@ object ScreenshotData {
         screenshot.epochTimeStamp = timestamp.epochSecond
         screenshot.timestamp = timestamp.toString()
         screenshot.sessionId = sessionId
-        if(user.uploadImages) screenshot.imageUrl = "https://screenshot-img.s3.amazonaws.com${filename}"
+        if (user.uploadImages) screenshot.imageUrl = "https://screenshot-img.s3.amazonaws.com$filename"
         screenshot.currentAppInUse = currentAppInUse
         screenshot.currentAppRealNameInUse = ScreenshotService.appNameVsPackageName.getOrDefault(currentAppInUse, "")
         screenshot.localTimeStamp = TimeUtility.getCurrentTimestampDefaultTimezoneString()

@@ -1,6 +1,5 @@
 package com.screenlake.data
 
-
 import com.screenlake.data.database.entity.ScreenshotEntity
 import com.screenlake.data.database.entity.SessionEntity
 import com.screenlake.data.database.entity.UserEntity
@@ -41,7 +40,9 @@ object Data {
             isAppRestricted = false,
             sessionId = "session_002",
             currentAppRealNameInUse = "Google",
-            text = ScreenshotData.ocrCleanUp("\"1233 5 vm er 2x qo zl 84m\ndone\ncustomize sleep routine see all routines\ntype a message 4\n11 x\""),
+            text = ScreenshotData.ocrCleanUp(
+                "\"1233 5 vm er 2x qo zl 84m\ndone\ncustomize sleep routine see all routines\ntype a message 4\n11 x\""
+            ),
             isOcrComplete = true,
             filePath = "/data/user/0/com.screenlake/files/img_9cc43536-beaf-42b1-8b8d-2a2e5cd73819_2023_06_16_24_33_09_853.jpg",
             sessionDepth = 2376
@@ -57,7 +58,9 @@ object Data {
             isAppRestricted = false,
             sessionId = "session_003",
             currentAppRealNameInUse = "Google",
-            text = ScreenshotData.ocrCleanUp("\"1233 5 vm er 2x qo zl 84m\ndone\ncustomize sleep routine see all routines\ntype a message 4\n11 x\""),
+            text = ScreenshotData.ocrCleanUp(
+                "\"1233 5 vm er 2x qo zl 84m\ndone\ncustomize sleep routine see all routines\ntype a message 4\n11 x\""
+            ),
             isOcrComplete = true,
             filePath = "/data/user/0/com.screenlake/files/img_782fd015-7b9d-4423-a35b-8e0ab393bf75_2023_06_16_24_33_06_261.jpg",
             sessionDepth = 2373
@@ -69,7 +72,7 @@ object Data {
         SessionEntity(
             user = "alice_smith",
             sessionStartEpoch = 1631100000000, // September 8, 2023, 13:00 PM UTC
-            sessionEndEpoch = 1631103600000,   // September 8, 2023, 14:00 PM UTC
+            sessionEndEpoch = 1631103600000, // September 8, 2023, 14:00 PM UTC
             sessionStart = "2023-09-08 13:00:00",
             sessionEnd = "2023-09-08 14:00:00",
             sessionId = "session_002",
@@ -83,7 +86,7 @@ object Data {
         SessionEntity(
             user = "bob_jones",
             sessionStartEpoch = 1631110000000, // September 8, 2023, 15:00 PM UTC
-            sessionEndEpoch = 1631113600000,   // September 8, 2023, 16:00 PM UTC
+            sessionEndEpoch = 1631113600000, // September 8, 2023, 16:00 PM UTC
             sessionStart = "2023-09-08 15:00:00",
             sessionEnd = "2023-09-08 16:00:00",
             sessionId = "session_003",

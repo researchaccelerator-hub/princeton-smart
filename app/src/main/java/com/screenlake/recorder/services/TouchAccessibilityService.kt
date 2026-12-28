@@ -7,23 +7,23 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
-import androidx.core.content.ContextCompat
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
 import android.view.accessibility.AccessibilityEvent
 import androidx.annotation.RequiresApi
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.MutableLiveData
 import androidx.lifecycle.Observer
 import com.google.gson.Gson
 import com.screenlake.data.database.dao.AccessibilityEventDao
 import com.screenlake.data.database.entity.AccessibilityEventEntity
-import com.screenlake.recorder.behavior.TrackingManager
-import com.screenlake.recorder.constants.ConstantSettings
 import com.screenlake.data.database.entity.UserEntity
 import com.screenlake.data.enums.BehavioralEvents
 import com.screenlake.data.repository.GeneralOperationsRepository
+import com.screenlake.recorder.behavior.TrackingManager
+import com.screenlake.recorder.constants.ConstantSettings
 import com.screenlake.recorder.constants.ConstantSettings.RESTRICTED_APPS
 import com.screenlake.recorder.services.AccessibilityServiceDependencies.context
 import com.screenlake.recorder.services.AccessibilityServiceDependencies.eventHandler
@@ -34,24 +34,24 @@ import com.screenlake.recorder.services.util.CustomObserver
 import com.screenlake.recorder.utilities.BaseUtility
 import com.screenlake.recorder.utilities.TimeUtility
 import dagger.hilt.android.AndroidEntryPoint
-import kotlinx.coroutines.*
-import kotlinx.coroutines.sync.Mutex
-import timber.log.Timber
 import java.lang.ref.WeakReference
 import java.time.Instant
 import java.util.*
 import javax.inject.Inject
 import kotlin.text.contains
+import kotlinx.coroutines.*
+import kotlinx.coroutines.sync.Mutex
+import timber.log.Timber
 
 object AccessibilityServiceDependencies {
     var ioDispatcher: CoroutineDispatcher? = null
     var eventHandler: AccessibilityEventHandler? = null
     var trackingManager: TrackingManager? = null
-    var context:  WeakReference<Context>? = null
+    var context: WeakReference<Context>? = null
 }
 
 @AndroidEntryPoint
-class TouchAccessibilityService() : AccessibilityService() {
+class TouchAccessibilityService : AccessibilityService() {
 
     @Inject
     lateinit var generalOperationsRepository: GeneralOperationsRepository
@@ -71,7 +71,9 @@ class TouchAccessibilityService() : AccessibilityService() {
         var sessionStartTime: Long? = null
         var appIntervalId = UUID.randomUUID().toString()
         var user: UserEntity? = null
+
         @Volatile private var latestPackageName: String? = null
+
         @Volatile private var latestPackageTime: Long = 0L
         private val activityClassCache = HashMap<String, Boolean>()
 
@@ -109,16 +111,16 @@ class TouchAccessibilityService() : AccessibilityService() {
             latestPackageTime = 0L
         }
 
-        fun getLatestPackage(maxAgeMs: Long): String? {
-            return if (System.currentTimeMillis() - latestPackageTime <= maxAgeMs) latestPackageName else null
-        }
+        fun getLatestPackage(maxAgeMs: Long): String? =
+            if (System.currentTimeMillis() - latestPackageTime <= maxAgeMs) latestPackageName else null
 
-        fun isAccessibilitySettingsOn(mContext: Context): Boolean {
-            return isAccessServiceEnabled(mContext)
-        }
+        fun isAccessibilitySettingsOn(mContext: Context): Boolean = isAccessServiceEnabled(mContext)
 
         private fun isAccessServiceEnabled(context: Context): Boolean {
-            val prefString = Settings.Secure.getString(context.contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES)
+            val prefString = Settings.Secure.getString(
+                context.contentResolver,
+                Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
+            )
             return prefString != null && prefString.contains(
                 context.packageName + "/" + TouchAccessibilityService::class.java.name
             )
@@ -175,7 +177,6 @@ class TouchAccessibilityService() : AccessibilityService() {
         Handler(Looper.getMainLooper()).post {
             // Call observeForever on the main thread
             isScreenOn.observeForever(customObserver)
-
         }
 
         // Set initial screen state to on
@@ -195,7 +196,6 @@ class TouchAccessibilityService() : AccessibilityService() {
         Handler(Looper.getMainLooper()).post {
             // Call observeForever on the main thread
             isScreenOn.removeObserver(customObserver)
-
         }
         super.onDestroy()
     }
@@ -318,7 +318,5 @@ class TouchAccessibilityService() : AccessibilityService() {
         accessibilityEventDao.save(event)
     }
 
-    private suspend fun getUser(): UserEntity? {
-        return generalOperationsRepository.getUser()
-    }
+    private suspend fun getUser(): UserEntity? = generalOperationsRepository.getUser()
 }

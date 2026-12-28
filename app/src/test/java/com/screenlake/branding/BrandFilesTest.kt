@@ -1,9 +1,9 @@
 package com.screenlake.branding
 
+import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 
 /**
  * An institution's fork rebrands the app by editing brand.xml, the icon and brand.properties
@@ -19,7 +19,13 @@ class BrandFilesTest {
     @Test
     fun `layouts, settings and the manifest take brand text from string resources`() {
         val files = File(main, "res").walkTopDown()
-            .filter { it.isFile && it.extension == "xml" && it.parentFile.name.let { d -> d.startsWith("layout") || d == "xml" || d == "menu" || d == "navigation" } }
+            .filter {
+                it.isFile && it.extension == "xml" &&
+                    it.parentFile.name.let { d ->
+                        d.startsWith("layout") || d == "xml" || d == "menu" ||
+                            d == "navigation"
+                    }
+            }
             .plus(File(main, "AndroidManifest.xml"))
         val literal = Regex("""android:(text|title|summary|label|hint|contentDescription)="([^"@?][^"]*)"""")
 
@@ -52,7 +58,9 @@ class BrandFilesTest {
     @Test
     fun `every build keeps the Accelerator credit`() {
         val strings = File(main, "res/values/strings.xml").readText()
-        assertTrue(strings.contains("""<string name="powered_by" translatable="false">Powered by the Accelerator</string>"""))
+        assertTrue(
+            strings.contains("""<string name="powered_by" translatable="false">Powered by the Accelerator</string>""")
+        )
         assertTrue(File(main, "res/layout/login_or_register.xml").readText().contains("@string/powered_by"))
         assertTrue(File(main, "res/xml/preference.xml").readText().contains("@string/powered_by"))
     }

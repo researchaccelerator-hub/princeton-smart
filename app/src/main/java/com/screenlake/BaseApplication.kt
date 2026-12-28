@@ -6,17 +6,19 @@ import androidx.work.Configuration
 import com.amplifyframework.AmplifyException
 import com.google.firebase.crashlytics.FirebaseCrashlytics
 import com.screenlake.data.database.dao.RestrictedAppDao
-import com.screenlake.recorder.ocr.Assets
 import com.screenlake.recorder.constants.ResearchConfig
+import com.screenlake.recorder.ocr.Assets
 import com.screenlake.recorder.services.RecordingWatchdogWorker
 import com.screenlake.recorder.utilities.RingBufferTree
 import dagger.hilt.android.HiltAndroidApp
-import timber.log.Timber
 import java.lang.ref.WeakReference
 import javax.inject.Inject
+import timber.log.Timber
 
 @HiltAndroidApp
-class BaseApplication : Application(), Configuration.Provider {
+class BaseApplication :
+    Application(),
+    Configuration.Provider {
 
     @Inject
     lateinit var restrictedAppDao: RestrictedAppDao
@@ -46,11 +48,10 @@ class BaseApplication : Application(), Configuration.Provider {
 
     private fun plantTimber() {
         Timber.plant(object : Timber.DebugTree() {
-            override fun log(
-                priority: Int, tag: String?, message: String, t: Throwable?
-            ) {
-                if (BuildConfig.DEBUG && BuildConfig.BUILD_TYPE == "debug")
+            override fun log(priority: Int, tag: String?, message: String, t: Throwable?) {
+                if (BuildConfig.DEBUG && BuildConfig.BUILD_TYPE == "debug") {
                     super.log(priority, "Screenlake$tag", message, t)
+                }
             }
         })
 

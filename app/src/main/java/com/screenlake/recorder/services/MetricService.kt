@@ -5,9 +5,9 @@ import android.app.job.JobService
 import com.screenlake.data.database.entity.UserEntity
 import com.screenlake.data.repository.GeneralOperationsRepository
 import dagger.hilt.android.AndroidEntryPoint
+import javax.inject.Inject
 import kotlinx.coroutines.*
 import timber.log.Timber
-import javax.inject.Inject
 
 @AndroidEntryPoint
 class MetricService : JobService() {
@@ -45,7 +45,10 @@ class MetricService : JobService() {
     private suspend fun runMetricJob(params: JobParameters?) {
         try {
             // Log metric details to genOp
-            generalOperationsRepository.saveLog("METRIC_SERVICE_RUN_RECORDING", ScreenshotService.isRunning.value.toString())
+            generalOperationsRepository.saveLog(
+                "METRIC_SERVICE_RUN_RECORDING",
+                ScreenshotService.isRunning.value.toString()
+            )
         } catch (e: Exception) {
             Timber.tag(tag).e(e, "Error while running the metric job.")
         } finally {

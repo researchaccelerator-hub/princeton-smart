@@ -49,7 +49,10 @@ class CognitoErrorHelperTest {
     fun lambdaExceptionsShareOneMessage() {
         val expected = "There was an unexpected error with our authentication service. Please try again later."
         assertEquals(expected, CognitoErrorHelper.getReadableMessage(context, Exception("UnexpectedLambdaException")))
-        assertEquals(expected, CognitoErrorHelper.getReadableMessage(context, Exception("UserLambdaValidationException")))
+        assertEquals(
+            expected,
+            CognitoErrorHelper.getReadableMessage(context, Exception("UserLambdaValidationException"))
+        )
     }
 
     @Test
@@ -75,7 +78,10 @@ class CognitoErrorHelperTest {
     fun amplifyUsernameExistsIsMatchedByClass() {
         assertEquals(
             "This username is already taken. Please choose a different username or try logging in if this is your account.",
-            CognitoErrorHelper.getReadableMessage(context, AuthException.UsernameExistsException(Exception("User already exists")))
+            CognitoErrorHelper.getReadableMessage(
+                context,
+                AuthException.UsernameExistsException(Exception("User already exists"))
+            )
         )
     }
 
@@ -83,7 +89,10 @@ class CognitoErrorHelperTest {
     fun amplifyUserNotFoundIsMatchedByClass() {
         assertEquals(
             "We couldn't find your user account. Please check your username or email address.",
-            CognitoErrorHelper.getReadableMessage(context, AuthException.UserNotFoundException(Exception("User does not exist.")))
+            CognitoErrorHelper.getReadableMessage(
+                context,
+                AuthException.UserNotFoundException(Exception("User does not exist."))
+            )
         )
     }
 
@@ -91,14 +100,20 @@ class CognitoErrorHelperTest {
     fun amplifyCodeMismatchIsMatchedByClass() {
         assertEquals(
             "The verification code you entered doesn't match the one we sent. Please check your code or request a new one.",
-            CognitoErrorHelper.getReadableMessage(context, AuthException.CodeMismatchException(Exception("Invalid verification code provided, please try again.")))
+            CognitoErrorHelper.getReadableMessage(
+                context,
+                AuthException.CodeMismatchException(Exception("Invalid verification code provided, please try again."))
+            )
         )
     }
 
     @Test
     fun httpRequestFailureInTheCauseMeansNoInternet() {
         val error = Exception("Sign in failed", Exception("Unable to execute HTTP request: timeout"))
-        assertEquals("Please connect to the internet and try again", CognitoErrorHelper.getReadableMessage(context, error))
+        assertEquals(
+            "Please connect to the internet and try again",
+            CognitoErrorHelper.getReadableMessage(context, error)
+        )
     }
 
     @Test
@@ -106,7 +121,10 @@ class CognitoErrorHelperTest {
         assertEquals(
             "This username is already taken. Please choose a different username or try logging in if this is your account. " +
                 "If your account is not confirmed, log in normally with your email and password and your confirmation code will be re-sent.",
-            CognitoErrorHelper.getSignUpMessage(context, AuthException.UsernameExistsException(Exception("User already exists")))
+            CognitoErrorHelper.getSignUpMessage(
+                context,
+                AuthException.UsernameExistsException(Exception("User already exists"))
+            )
         )
     }
 

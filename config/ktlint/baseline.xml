@@ -34,9 +34,6 @@
     <file name="src/main/java/com/screenlake/MainActivity.kt">
         <error line="62" column="17" source="standard:property-naming" />
     </file>
-    <file name="src/main/java/com/screenlake/SplashActivity.kt">
-        <error line="20" column="17" source="standard:property-naming" />
-    </file>
     <file name="src/main/java/com/screenlake/data/database/dao/AccessibilityEventDao.kt">
         <error line="3" column="1" source="standard:no-wildcard-imports" />
     </file>

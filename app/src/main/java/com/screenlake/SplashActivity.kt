@@ -5,19 +5,22 @@ import android.os.Build
 import android.os.Bundle
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.app.AppCompatDelegate
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import com.screenlake.recorder.authentication.CloudAuthentication
 import com.screenlake.recorder.services.WorkerStarter
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 @AndroidEntryPoint
 class SplashActivity : AppCompatActivity() {
     /** Duration of wait  */
-    private val SPLASH_DISPLAY_LENGTH = 2000
+    private val splashDisplayLengthMs = 2000L
 
     @Inject
     lateinit var cloudAuthentication: CloudAuthentication
@@ -42,11 +45,23 @@ class SplashActivity : AppCompatActivity() {
             // Show custom splash screen for pre-Android 12
             setContentView(R.layout.fragment_splash_screen)
             // Proceed to MainActivity after a delay
-            CoroutineScope(Dispatchers.Main).launch {
-                delay(SPLASH_DISPLAY_LENGTH.toLong()) // 3 seconds
+            runAfterVisibleDelay(splashDisplayLengthMs) {
                 startActivity(Intent(this@SplashActivity, MainActivity::class.java))
                 finish()
             }
         }
+    }
+}
+
+/**
+ * Runs [action] once this owner has stayed at least STARTED (visible) for [delayMs]. Leaving the
+ * screen, for example pressing Home, cancels the wait, and it starts over when the screen is
+ * visible again, so [action] never runs while the screen is in the background. [action] should
+ * finish the screen; if it does not, it runs again each time the screen becomes visible.
+ */
+internal fun LifecycleOwner.runAfterVisibleDelay(delayMs: Long, action: () -> Unit): Job = lifecycleScope.launch {
+    repeatOnLifecycle(Lifecycle.State.STARTED) {
+        delay(delayMs)
+        action()
     }
 }

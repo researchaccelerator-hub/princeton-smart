@@ -838,7 +838,7 @@ class ScreenRecordFragment : Fragment(R.layout.fragment_screen_record) {
         lifecycleScope.launch { saveLog(RECORD_TRIGGERED, "false") }
     }
 
-    private fun uploadCommand() = CoroutineScope(Dispatchers.IO).launch {
+    private fun uploadCommand() {
         ScreenshotService.manualOcr.postValue(true)
     }
 

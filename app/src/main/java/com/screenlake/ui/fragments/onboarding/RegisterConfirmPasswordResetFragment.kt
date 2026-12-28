@@ -16,9 +16,7 @@ import androidx.navigation.fragment.findNavController
 import com.amplifyframework.auth.AuthException
 import com.amplifyframework.core.Amplify
 import com.screenlake.R
-import com.screenlake.data.database.dao.LogEventDao
-import com.screenlake.data.database.entity.LogEventEntity
-import com.screenlake.data.repository.AmplifyRepository
+import com.screenlake.data.repository.GeneralOperationsRepository
 import com.screenlake.databinding.FragmentConfirmPasswordResetBinding
 import com.screenlake.recorder.authentication.CloudAuthentication
 import com.screenlake.recorder.services.util.CognitoErrorHelper
@@ -27,8 +25,6 @@ import com.screenlake.recorder.utilities.hideKeyboard
 import dagger.hilt.android.AndroidEntryPoint
 import java.util.regex.Pattern
 import javax.inject.Inject
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import timber.log.Timber
@@ -37,13 +33,10 @@ import timber.log.Timber
 class RegisterConfirmPasswordResetFragment : Fragment() {
 
     @Inject
-    lateinit var logEventDao: LogEventDao
-
-    @Inject
     lateinit var cloudAuthentication: CloudAuthentication
 
     @Inject
-    lateinit var amplifyRepository: AmplifyRepository
+    lateinit var generalOperationsRepository: GeneralOperationsRepository
 
     private var _binding: FragmentConfirmPasswordResetBinding? = null
     private val binding get() = _binding!!
@@ -151,21 +144,12 @@ class RegisterConfirmPasswordResetFragment : Fragment() {
         ) { error: AuthException ->
             isResetRequestSent.postValue(false)
             resetErrorMsg.postValue(CognitoErrorHelper.getReadableMessage(appContext, error))
-            CoroutineScope(Dispatchers.Default).launch {
-                saveLog("Exception", ScreenshotData.ocrCleanUp(error.stackTraceToString()))
-            }
+            generalOperationsRepository.saveLogInBackground(
+                "Exception",
+                ScreenshotData.ocrCleanUp(error.stackTraceToString())
+            )
             Timber.tag("ResetPassword").d(error.toString())
         }
-    }
-
-    private suspend fun saveLog(event: String, msg: String = "") {
-        logEventDao.saveException(
-            LogEventEntity(
-                event,
-                msg,
-                amplifyRepository.email
-            )
-        )
     }
 
     private fun validatepass(password: String): Boolean {

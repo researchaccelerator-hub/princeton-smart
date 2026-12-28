@@ -69,7 +69,7 @@ By contributing to this project, you agree to adhere to our [Code of Conduct](CO
 5. **Code Standards:**
    - Kotlin formatting follows ktlint with the Android Studio style, configured in `.editorconfig`. Run `./gradlew ktlintCheck` before opening a PR, and `./gradlew ktlintFormat` to fix what it reports.
    - Run Android Lint with `./gradlew lintDebug`. Issues that existed when these checks were added are recorded in `app/lint-baseline.xml` and `config/ktlint/baseline.xml`, so only new issues are reported. Do not add to the baselines; fix new issues instead.
-   - Coroutines: take dispatchers by injection (`@IoDispatcher`, `@DefaultDispatcher`, `@MainDispatcher` from `di/DispatchersModule.kt`) instead of writing `Dispatchers.IO` inline. Launch from `lifecycleScope`, `viewModelScope`, a service's own scope, or the injected `@ApplicationScope` scope for work that must outlive a screen. Do not add `GlobalScope` or ad hoc `CoroutineScope(...)` launches.
+   - Coroutines: take dispatchers by injection (`@IoDispatcher`, `@DefaultDispatcher`, `@MainDispatcher` from `di/DispatchersModule.kt`) instead of writing `Dispatchers.IO` inline. Launch from `lifecycleScope`, `viewModelScope`, a service's own scope, or the injected `@ApplicationScope` scope for work that must outlive a screen. For a fire-and-forget log row, call `GeneralOperationsRepository.saveLogInBackground`. Do not add `GlobalScope` or ad hoc `CoroutineScope(...)` launches.
    - Use descriptive commit messages and reference related issues (e.g., `Fixes #123`).
 
 ---

@@ -85,6 +85,9 @@ class GeneralOperationsRepository @Inject constructor(
     lateinit var appScope: CoroutineScope
 
     @Inject
+    lateinit var captureState: CaptureStateRepository
+
+    @Inject
     @IoDispatcher
     lateinit var ioDispatcher: CoroutineDispatcher
 
@@ -136,6 +139,7 @@ class GeneralOperationsRepository @Inject constructor(
         deleteAllPackageEvents()
 
         ScreenshotService.postInitialValues()
+        captureState.resetCapturedThisRun()
 
         saveLog(ConstantSettings.LOGGED_OUT)
     }

@@ -7,6 +7,7 @@ import com.screenlake.data.database.entity.ScreenshotZipEntity
 import com.screenlake.data.database.entity.UploadDailyEntity
 import com.screenlake.data.database.entity.UploadHistoryEntity
 import com.screenlake.data.database.entity.UserEntity
+import com.screenlake.data.repository.CaptureStateRepository
 import com.screenlake.data.repository.GeneralOperationsRepository
 import com.screenlake.recorder.constants.ConstantSettings
 import com.screenlake.recorder.constants.ConstantSettings.ZIPPING
@@ -26,6 +27,9 @@ import timber.log.Timber
 class ScreenCollector @Inject constructor(private var context: Context) {
     @Inject
     lateinit var generalOperationsRepository: GeneralOperationsRepository
+
+    @Inject
+    lateinit var captureState: CaptureStateRepository
     var zipsToUpload: List<ScreenshotZipEntity>? = mutableListOf()
     private var userObj: UserEntity? = null
 
@@ -206,7 +210,7 @@ class ScreenCollector @Inject constructor(private var context: Context) {
     private suspend fun notUploaded() {
         val zipCount = generalOperationsRepository.getZipCount()
         val screenshotCount = zipCount * ConstantSettings.getBatch()
-        ScreenshotService.notUploaded.postValue(screenshotCount)
+        captureState.setNotUploaded(screenshotCount)
     }
 
     /**
@@ -234,8 +238,7 @@ class ScreenCollector @Inject constructor(private var context: Context) {
             uploadDaily.todayUploads += increment
             uploadTotal.totalUploaded += increment
 
-            ScreenshotService.uploadedThisWeek.postValue(increment)
-            ScreenshotService.uploadTotal.postValue(uploadTotal.totalUploaded)
+            captureState.setUploadCounts(uploadedTotal = uploadTotal.totalUploaded, lastBatch = increment)
 
             generalOperationsRepository.upsertDaily(uploadDaily)
             generalOperationsRepository.upsertHistory(uploadTotal)

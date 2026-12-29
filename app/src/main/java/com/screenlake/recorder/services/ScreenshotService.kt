@@ -36,6 +36,7 @@ import com.screenlake.data.database.entity.ScreenshotEntity
 import com.screenlake.data.database.entity.SessionTempEntity
 import com.screenlake.data.database.entity.UserEntity
 import com.screenlake.data.model.AppInfo
+import com.screenlake.data.repository.CaptureStateRepository
 import com.screenlake.data.repository.GeneralOperationsRepository
 import com.screenlake.di.ApplicationScope
 import com.screenlake.di.IoDispatcher
@@ -102,7 +103,6 @@ class ScreenshotService :
         var optimizeUploads = MutableLiveData<Boolean>()
         var isActionScreenOff = MutableLiveData<Boolean>()
         var lastIsAliveTime = 0L
-        private var imagesProduced = 0
         val screenshotInterval = MutableLiveData<Long>()
         val isPaused = MutableLiveData<Boolean>()
         var pausedTimer = MutableLiveData<String>()
@@ -122,13 +122,10 @@ class ScreenshotService :
 
         val isPowerConnected = MutableLiveData<Boolean>()
 
-        val uploadedThisWeek = MutableLiveData<Int>()
-
         var appNameVsPackageName = mapOf<String, String>()
 
         val framesPerSecondConst: Double get() = ResearchConfig.ACTIVE_PRESET.fps
         var framesPerSecond: Double = ResearchConfig.ACTIVE_PRESET.fps
-        val notUploaded = MutableLiveData<Int>()
         var sessionId = UUID.randomUUID().toString()
         const val NOTIFICATION_ID = 1337
         const val CHANNEL_ID = "screenshot_service_channel"
@@ -167,9 +164,6 @@ class ScreenshotService :
         val shouldRequestMediaProjection = MutableLiveData<Boolean>()
         val isMediaProjectionPromptInFlight = AtomicBoolean(false)
         val suppressMediaProjectionPromptUntilUnlock = AtomicBoolean(false)
-        val uploadTotal = MutableLiveData<Int>()
-        val manualUploadPercentComplete = MutableLiveData<Double>()
-        var uploadCountMsg = MutableLiveData<Int>()
         var restrictedApps = MutableLiveData<HashSet<String>>()
         var user = UserEntity()
         var lastUnlockTime: Long? = null
@@ -192,7 +186,6 @@ class ScreenshotService :
         fun postInitialValues() {
             screenshotInterval.postValue(SCREENSHOT_MAPPING[ScreenshotService.Companion.framesPerSecond])
             isPaused.postValue(false)
-            uploadCountMsg.postValue(0)
             isRunning.postValue(false)
             pauseTiming.postValue(300000)
             restrictedApps.postValue(hashSetOf())
@@ -292,6 +285,9 @@ class ScreenshotService :
     lateinit var generalOperationsRepository: GeneralOperationsRepository
 
     @Inject
+    lateinit var captureState: CaptureStateRepository
+
+    @Inject
     lateinit var screenCollectorSvc: ScreenCollectorSvc
 
     @Inject
@@ -380,6 +376,7 @@ class ScreenshotService :
                 startNewSessionIfStopped()
             } else {
                 postInitialValues()
+                captureState.resetCapturedThisRun()
             }
 
             // Register screen state receiver
@@ -1230,7 +1227,7 @@ class ScreenshotService :
                 )
 
                 imagesProduced++
-                uploadCountMsg.postValue(imagesProduced)
+                captureState.setCapturedThisRun(imagesProduced)
 
                 try {
                     screenCollectorSvc.add(screenshotData)

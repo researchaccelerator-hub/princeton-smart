@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.work.ListenableWorker
 import androidx.work.WorkerFactory
 import androidx.work.WorkerParameters
+import com.screenlake.data.repository.CaptureStateRepository
 import com.screenlake.data.repository.GeneralOperationsRepository
 import com.screenlake.recorder.services.UploadWorker
 import com.screenlake.recorder.services.ZipFileWorker
@@ -25,7 +26,8 @@ class TestWorkerFactory(
                 appContext,
                 workerParameters,
                 uploadHandler = TestUploadHandler(generalOperationsRepository, isNetworkConnected),
-                generalOperationsRepository
+                generalOperationsRepository,
+                CaptureStateRepository()
             )
 
         ExceptionThrowingUploadHandler::class.java.name ->
@@ -33,7 +35,8 @@ class TestWorkerFactory(
                 appContext,
                 workerParameters,
                 uploadHandler = ExceptionThrowingUploadHandler(),
-                generalOperationsRepository
+                generalOperationsRepository,
+                CaptureStateRepository()
             )
 
         else -> null

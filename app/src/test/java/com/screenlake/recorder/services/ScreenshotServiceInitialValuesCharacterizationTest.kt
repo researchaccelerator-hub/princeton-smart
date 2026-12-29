@@ -27,7 +27,6 @@ class ScreenshotServiceInitialValuesCharacterizationTest {
         "isActionScreenOff" to ScreenshotService.isActionScreenOff,
         "manualOcr" to ScreenshotService.manualOcr,
         "optimizeUploads" to ScreenshotService.optimizeUploads,
-        "offlineUpdates" to ScreenshotService.offlineUpdates,
         "uploadCountMsg" to ScreenshotService.uploadCountMsg
     )
     private val saved = mutableMapOf<String, Any?>()
@@ -60,7 +59,6 @@ class ScreenshotServiceInitialValuesCharacterizationTest {
         assertEquals(300_000L, ScreenshotService.pauseTiming.value)
         assertEquals(true, ScreenshotService.isActionScreenOff.value)
         assertEquals(0, ScreenshotService.uploadCountMsg.value)
-        assertEquals(0, ScreenshotService.offlineUpdates.value)
         assertEquals(false, ScreenshotService.manualOcr.value)
         assertEquals(false, ScreenshotService.optimizeUploads.value)
     }

@@ -82,10 +82,6 @@ class ScreenCollectorSvc @Inject constructor(
         uploadCounter += workCoordinatorLimit
         zipCounter += workCoordinatorLimit
 
-        if (ScreenshotService.isMaintenanceOccurring.value == true) {
-            return
-        }
-
         val uploadInterval = 60000L
         if (isSettingsResolved()) {
             if (!wifiFirstSession) {

@@ -101,22 +101,16 @@ class ScreenshotService :
         var screenshotZipDuplicateTracker = HashSet<String>()
         var optimizeUploads = MutableLiveData<Boolean>()
         var isActionScreenOff = MutableLiveData<Boolean>()
-        var lastCaptureTime = 0L
         var lastIsAliveTime = 0L
-        var lastReEnableNotificationSent = 0L
         private var imagesProduced = 0
-        val isScreenOn = MutableLiveData<Boolean>()
-        val isRecording = MutableLiveData<Boolean>()
         val screenshotInterval = MutableLiveData<Long>()
         val isPaused = MutableLiveData<Boolean>()
-        var offlineUpdates = MutableLiveData<Int>()
         var pausedTimer = MutableLiveData<String>()
 
         // Written by ScreenRecordFragment.updateMediaProjectionInService(); the service
         // uses its own private mediaProjection instance, but this companion reference
         // must remain for the fragment to compile.
         var projection: MediaProjection? = null
-        var isProjectionValid = MutableLiveData<Boolean>()
 
         // Settings
         var uploadOverWifi = MutableLiveData<Boolean>()
@@ -126,17 +120,11 @@ class ScreenshotService :
         var lastUploadSuccessful = MutableLiveData<Boolean>()
         var lastUploadTime = MutableLiveData<Long>()
 
-        val isMaintenanceOccurring = MutableLiveData<Boolean>()
-
         val isPowerConnected = MutableLiveData<Boolean>()
-
-        val isBatteryLow = MutableLiveData<Boolean>()
 
         val uploadedThisWeek = MutableLiveData<Int>()
 
         var appNameVsPackageName = mapOf<String, String>()
-
-        var isMediaProjectionValid = MutableLiveData<Boolean>()
 
         val framesPerSecondConst: Double get() = ResearchConfig.ACTIVE_PRESET.fps
         var framesPerSecond: Double = ResearchConfig.ACTIVE_PRESET.fps
@@ -177,7 +165,6 @@ class ScreenshotService :
         private const val PREFS_NAME = "screenshot_service_state"
         private const val PREF_PENDING_MEDIA_PROJECTION_REQUEST = "pending_media_projection_request"
         val shouldRequestMediaProjection = MutableLiveData<Boolean>()
-        val projectionInterruptionState = MutableLiveData(ProjectionInterruptionState.IDLE)
         val isMediaProjectionPromptInFlight = AtomicBoolean(false)
         val suppressMediaProjectionPromptUntilUnlock = AtomicBoolean(false)
         val uploadTotal = MutableLiveData<Int>()
@@ -207,7 +194,6 @@ class ScreenshotService :
             isPaused.postValue(false)
             uploadCountMsg.postValue(0)
             isRunning.postValue(false)
-            offlineUpdates.postValue(0)
             pauseTiming.postValue(300000)
             restrictedApps.postValue(hashSetOf())
             manualOcr.postValue(false)
@@ -676,7 +662,6 @@ class ScreenshotService :
                 object : MediaProjection.Callback() {
                     override fun onStop() {
                         Timber.d("MediaProjection.Callback.onStop() fired")
-                        isMediaProjectionValid.value = false
 
                         val stopWasRequestedByApp = suppressNextProjectionStopPrompt.getAndSet(false)
                         val locked = isScreenLocked.get() || isDeviceCurrentlyLocked()
@@ -708,7 +693,6 @@ class ScreenshotService :
         } catch (e: Exception) {
             Timber.e(e, "Error setting up media projection")
             isMediaProjectionPromptInFlight.set(false)
-            isMediaProjectionValid.postValue(false)
             appScope.launch(ioDispatcher) {
                 generalOperationsRepository.saveLog("MEDIA_PROJECTION", "${e.message} -> ${e.stackTrace}")
             }
@@ -1331,8 +1315,6 @@ class ScreenshotService :
                     continue
                 }
 
-                isMediaProjectionValid.postValue(true)
-
                 return image
             } catch (e: Exception) {
                 Timber.e(e, "Error acquiring image, attempt ${attempts + 1}/$maxRetries")
@@ -1531,13 +1513,11 @@ class ScreenshotService :
             Timber.e(e, "Error stopping media projection")
         }
         mediaProjection = null
-        isMediaProjectionValid.postValue(false)
     }
 
     override fun onDestroy() {
         RecordingState.onServiceDestroyed(this)
         try {
-            isMediaProjectionValid.postValue(false)
             screenStateReceiver?.unregister(this)
         } catch (e: Exception) {
             Timber.e(e, "Error unregistering screen state receiver")
@@ -1729,7 +1709,6 @@ class ScreenshotService :
             if (oldState == newState) return
 
             currentProjectionState = newState
-            projectionInterruptionState.postValue(newState)
             if (newState in CONSENT_REQUIRED_STATES && oldState !in CONSENT_REQUIRED_STATES) {
                 logScreenshotState(ScreenshotState.NO_SCREEN_SHARING)
             }
@@ -2127,7 +2106,5 @@ class ScreenshotService :
         imageReader = null
 
         mediaProjection = null
-
-        isMediaProjectionValid.postValue(false)
     }
 }

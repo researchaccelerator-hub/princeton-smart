@@ -7,7 +7,6 @@ import com.screenlake.data.model.AppInfo
 import com.screenlake.recorder.constants.ConstantSettings
 import com.screenlake.recorder.services.ScreenshotService
 import com.screenlake.recorder.services.ScreenshotService.Companion.appNameVsPackageName
-import com.screenlake.recorder.services.ScreenshotService.Companion.lastCaptureTime
 import com.screenlake.recorder.utilities.TimeUtility
 import java.time.Instant
 
@@ -52,9 +51,6 @@ object ScreenshotData {
         eventTime: Instant? = null
     ): ScreenshotEntity {
         val timestamp = eventTime ?: TimeUtility.getCurrentTimestamp().toInstant()
-
-        // Marker rows are not captures.
-        if (!ScreenshotState.isMarker(state)) lastCaptureTime = timestamp.toEpochMilli()
 
         // Extract the file ID (last part of the file path)
         val fileId = filename.substringAfterLast("/")

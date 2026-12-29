@@ -20,6 +20,9 @@ class RestrictedAppViewModel @Inject constructor(private val restrictedAppReposi
 
     val restrictedApps: LiveData<List<RestrictedAppPersistentEntity>> = restrictedAppRepository.allApps.asLiveData()
 
-    suspend fun updateAppIsUserRestricted(restrictedApp: RestrictedApp) =
+    /** Saves the participant's choice and returns the user-restricted app names after it. */
+    suspend fun updateAppIsUserRestricted(restrictedApp: RestrictedApp): HashSet<String> {
         restrictedAppRepository.updateAppIsUserRestricted(restrictedApp)
+        return restrictedAppRepository.userRestrictedAppNames()
+    }
 }

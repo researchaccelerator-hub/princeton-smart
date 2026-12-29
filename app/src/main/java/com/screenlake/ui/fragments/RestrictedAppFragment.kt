@@ -12,7 +12,6 @@ import android.view.View
 import android.view.ViewGroup
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.viewModels
-import androidx.lifecycle.MutableLiveData
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
 import com.screenlake.BuildConfig
@@ -60,16 +59,6 @@ class RestrictedAppFragment : Fragment() {
             model.isUserRestricted = !model.isUserRestricted
             updateAdapter(model)
             updateRestrictedApp(model)
-
-            if (model.isUserRestricted) {
-                ScreenshotService.restrictedApps.value?.remove(model.packageName)
-
-                val copy = ScreenshotService.restrictedApps.value
-                if (copy != null) {
-                    model.packageName?.let { copy.add(it) }
-                }
-                ScreenshotService.restrictedApps.postValue(copy)
-            }
         }
 
         recyclerView.adapter = adapter
@@ -103,8 +92,14 @@ class RestrictedAppFragment : Fragment() {
         }
     }
 
+    /**
+     * Saves the choice, then replaces the capture filter's set with the saved restrictions. The set
+     * holds display names, which is what [ScreenshotService.isRestrictedApp] matches; this list
+     * cannot supply them all, because it leaves out apps without an icon and apps sharing one.
+     */
     private fun updateRestrictedApp(restrictedApp: RestrictedApp) = lifecycleScope.launch {
-        viewModel.updateAppIsUserRestricted(restrictedApp)
+        val restrictedNames = viewModel.updateAppIsUserRestricted(restrictedApp)
+        ScreenshotService.restrictedApps.postValue(restrictedNames)
     }
 
     private fun updateAdapter(restrictedApp: RestrictedApp) {
@@ -113,7 +108,6 @@ class RestrictedAppFragment : Fragment() {
 
         result.remove(itemToRemove)
         restricted = restrictedApps.filter { it.isUserRestricted }.toMutableList()
-        addRestrictedApps(restricted)
     }
 
     @SuppressLint("UseCompatLoadingForDrawables")
@@ -156,21 +150,5 @@ class RestrictedAppFragment : Fragment() {
         appsInstalled.forEach {
             restrictedAppDao.insertRestrictedApp(it)
         }
-    }
-
-    private fun <T> MutableLiveData<T>.notifyObserver() {
-        this.value = this.value
-    }
-
-    fun addRestrictedApp(restrictedApp: RestrictedApp) {
-        restrictedApp.packageName?.let { ScreenshotService.restrictedApps.value?.add(it) }
-        ScreenshotService.restrictedApps.notifyObserver()
-    }
-
-    private fun addRestrictedApps(restrictedApps: List<RestrictedApp>) {
-        ScreenshotService.restrictedApps.postValue(
-            restrictedApps.mapNotNull { it.packageName }
-                .toHashSet()
-        )
     }
 }

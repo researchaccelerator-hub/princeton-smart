@@ -2,6 +2,7 @@ package com.screenlake.data.repository
 
 import android.os.Handler
 import android.os.Looper
+import com.screenlake.recorder.constants.ResearchConfig
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -42,6 +43,32 @@ class CaptureStateRepository @Inject constructor() {
 
     /** A new capture run, or sign-out: the run's capture count starts again at 0. */
     fun resetCapturedThisRun() = setCapturedThisRun(0)
+
+    private val _settings = MutableStateFlow(CaptureSettings())
+
+    /**
+     * Upload and capture settings. Nothing observes them: the service and the collector read the
+     * current value when they need it, so writes apply at once.
+     */
+    val settings: StateFlow<CaptureSettings> = _settings.asStateFlow()
+
+    fun setScreenshotInterval(millis: Long?) = _settings.update { it.copy(screenshotInterval = millis) }
+    fun setUploadOverWifi(wifiOnly: Boolean) = _settings.update { it.copy(uploadOverWifi = wifiOnly) }
+    fun setUploadOverPower(powerOnly: Boolean) = _settings.update { it.copy(uploadOverPower = powerOnly) }
+    fun setOptimizeUploads(optimize: Boolean) = _settings.update { it.copy(optimizeUploads = optimize) }
+
+    /**
+     * A fresh service, or sign-out: the given capture interval, the study's upload defaults, and
+     * upload optimization off until the service reads the participant's choice.
+     */
+    fun resetSettings(screenshotInterval: Long?) = _settings.update {
+        CaptureSettings(
+            screenshotInterval = screenshotInterval,
+            uploadOverWifi = ResearchConfig.UPLOAD_OVER_WIFI_ONLY,
+            uploadOverPower = ResearchConfig.UPLOAD_OVER_POWER_ONLY,
+            optimizeUploads = false
+        )
+    }
 
     private val _runState = MutableStateFlow(RunState())
 
@@ -113,6 +140,18 @@ class CaptureStateRepository @Inject constructor() {
         const val DEFAULT_PAUSE_MILLIS = 300_000L
     }
 }
+
+/** Upload and capture settings. A null field has not been set yet in this process. */
+data class CaptureSettings(
+    /** Milliseconds between screenshots, from the frames-per-second setting. */
+    val screenshotInterval: Long? = null,
+    /** Upload only on an unmetered connection. */
+    val uploadOverWifi: Boolean? = null,
+    /** Upload only while charging. */
+    val uploadOverPower: Boolean? = null,
+    /** Battery optimization is disabled for the app, so OCR may run before its 2 hour gap. */
+    val optimizeUploads: Boolean? = null
+)
 
 /** Run and pause state. A null field has not been set yet in this process. */
 data class RunState(

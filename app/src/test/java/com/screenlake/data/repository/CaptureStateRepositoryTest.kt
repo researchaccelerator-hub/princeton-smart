@@ -1,5 +1,6 @@
 package com.screenlake.data.repository
 
+import com.screenlake.recorder.constants.ResearchConfig
 import java.util.concurrent.CyclicBarrier
 import kotlin.concurrent.thread
 import org.junit.Assert.assertEquals
@@ -136,5 +137,44 @@ class CaptureStateRepositoryTest {
         assertEquals(false, repo.isRunning)
         assertEquals(false, repo.isPaused)
         assertEquals(300_000L, repo.pauseTiming)
+    }
+
+    @Test
+    fun `settings start unset and each setter applies at once`() {
+        assertEquals(CaptureSettings(), repository.settings.value)
+
+        repository.setScreenshotInterval(2_000L)
+        repository.setUploadOverWifi(false)
+        repository.setUploadOverPower(true)
+        repository.setOptimizeUploads(true)
+
+        assertEquals(
+            CaptureSettings(
+                screenshotInterval = 2_000L,
+                uploadOverWifi = false,
+                uploadOverPower = true,
+                optimizeUploads = true
+            ),
+            repository.settings.value
+        )
+    }
+
+    @Test
+    fun `reset settings restores the study defaults with optimization off`() {
+        repository.setUploadOverWifi(false)
+        repository.setUploadOverPower(true)
+        repository.setOptimizeUploads(true)
+
+        repository.resetSettings(5_000L)
+
+        assertEquals(
+            CaptureSettings(
+                screenshotInterval = 5_000L,
+                uploadOverWifi = ResearchConfig.UPLOAD_OVER_WIFI_ONLY,
+                uploadOverPower = ResearchConfig.UPLOAD_OVER_POWER_ONLY,
+                optimizeUploads = false
+            ),
+            repository.settings.value
+        )
     }
 }

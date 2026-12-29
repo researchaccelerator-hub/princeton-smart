@@ -17,6 +17,7 @@ import androidx.navigation.fragment.findNavController
 import androidx.preference.*
 import com.screenlake.MainActivity
 import com.screenlake.R
+import com.screenlake.data.repository.CaptureStateRepository
 import com.screenlake.data.repository.GeneralOperationsRepository
 import com.screenlake.recorder.authentication.CloudAuthentication
 import com.screenlake.recorder.constants.ConstantSettings
@@ -29,7 +30,9 @@ import com.screenlake.recorder.viewmodels.MainViewModel
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
 import kotlin.collections.get
-import kotlinx.coroutines.*
+import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import timber.log.Timber
 
 @AndroidEntryPoint
@@ -40,6 +43,9 @@ class SettingsFragment : PreferenceFragmentCompat() {
 
     @Inject
     lateinit var cloudAuthentication: CloudAuthentication
+
+    @Inject
+    lateinit var captureState: CaptureStateRepository
 
     private val mainViewModel: MainViewModel by activityViewModels()
 
@@ -53,15 +59,15 @@ class SettingsFragment : PreferenceFragmentCompat() {
             when (key) {
                 getString(R.string.fps) -> {
                     val framesPerSecond = prefs.getString(key, "0.2")?.toDoubleOrNull()
-                    ScreenshotService.screenshotInterval.postValue(SCREENSHOT_MAPPING[framesPerSecond])
+                    captureState.setScreenshotInterval(SCREENSHOT_MAPPING[framesPerSecond])
                 }
 
                 getString(R.string.limit_data_usage) -> {
-                    ScreenshotService.uploadOverWifi.postValue(prefs.getBoolean(key, true))
+                    captureState.setUploadOverWifi(prefs.getBoolean(key, true))
                 }
 
                 getString(R.string.limit_power_usage) -> {
-                    ScreenshotService.uploadOverPower.postValue(prefs.getBoolean(key, false))
+                    captureState.setUploadOverPower(prefs.getBoolean(key, false))
                 }
 
                 getString(R.string.payment_handle) -> {

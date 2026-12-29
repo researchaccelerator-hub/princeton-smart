@@ -100,19 +100,13 @@ class ScreenshotService :
         var lastOcrTime = 0L
         var manualOcr = MutableLiveData<Boolean>()
         var screenshotZipDuplicateTracker = HashSet<String>()
-        var optimizeUploads = MutableLiveData<Boolean>()
         var isActionScreenOff = MutableLiveData<Boolean>()
         var lastIsAliveTime = 0L
-        val screenshotInterval = MutableLiveData<Long>()
 
         // Written by ScreenRecordFragment.updateMediaProjectionInService(); the service
         // uses its own private mediaProjection instance, but this companion reference
         // must remain for the fragment to compile.
         var projection: MediaProjection? = null
-
-        // Settings
-        var uploadOverWifi = MutableLiveData<Boolean>()
-        var uploadOverPower = MutableLiveData<Boolean>()
 
         var lastUploadSuccessful = MutableLiveData<Boolean>()
         var lastUploadTime = MutableLiveData<Long>()
@@ -180,13 +174,9 @@ class ScreenshotService :
         private var stoppedSessionId: String? = null
 
         fun postInitialValues() {
-            screenshotInterval.postValue(SCREENSHOT_MAPPING[ScreenshotService.Companion.framesPerSecond])
             restrictedApps.postValue(hashSetOf())
             manualOcr.postValue(false)
             isActionScreenOff.postValue(true)
-            optimizeUploads.postValue(false)
-            uploadOverWifi.postValue(ResearchConfig.UPLOAD_OVER_WIFI_ONLY)
-            uploadOverPower.postValue(ResearchConfig.UPLOAD_OVER_POWER_ONLY)
         }
 
         fun isRestrictedApp(appAPK: String?): Boolean {
@@ -369,6 +359,7 @@ class ScreenshotService :
                 startNewSessionIfStopped()
             } else {
                 postInitialValues()
+                captureState.resetSettings(SCREENSHOT_MAPPING[framesPerSecond])
                 captureState.postInitialRunState()
                 captureState.resetCapturedThisRun()
             }
@@ -454,7 +445,9 @@ class ScreenshotService :
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         try {
             silence {
-                optimizeUploads.postValue(SharedPreferencesUtil.getBatteryOptimizationDisabled(this@ScreenshotService))
+                captureState.setOptimizeUploads(
+                    SharedPreferencesUtil.getBatteryOptimizationDisabled(this@ScreenshotService)
+                )
             }
 
             if (intent != null) {
@@ -2079,7 +2072,7 @@ class ScreenshotService :
         val currentTime = System.currentTimeMillis()
         val elapsedTime = currentTime - timestamp
 
-        return (elapsedTime > fiveMinutesInMillis) || optimizeUploads.value == false
+        return (elapsedTime > fiveMinutesInMillis) || captureState.settings.value.optimizeUploads == false
     }
 
     private fun releaseProjectionResources() {

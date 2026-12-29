@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import com.screenlake.data.database.entity.UserEntity
 import com.screenlake.data.repository.AwsService
+import com.screenlake.data.repository.CaptureStateRepository
 import com.screenlake.data.repository.GeneralOperationsRepository
 import com.screenlake.recorder.constants.ConstantSettings
 import com.screenlake.recorder.upload.AwsTransientException
@@ -39,7 +40,8 @@ class RealUploadHandlerCredentialFailureTest {
     private val generalOperationsRepository = mockk<GeneralOperationsRepository>(relaxed = true)
     private val util = mockk<Util>(relaxed = true)
 
-    private fun buildHandler() = RealUploadHandler(context, awsService, generalOperationsRepository, util)
+    private fun buildHandler() =
+        RealUploadHandler(context, awsService, generalOperationsRepository, util, CaptureStateRepository())
 
     private fun tempFile(): File {
         val f = File.createTempFile("credtest", ".zip", context.cacheDir)

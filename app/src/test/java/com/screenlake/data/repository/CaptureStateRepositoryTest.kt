@@ -223,4 +223,30 @@ class CaptureStateRepositoryTest {
         repository.setProjectionPromptSuppressedUntilUnlock(false)
         assertEquals(false, repository.consumeProjectionPromptSuppression())
     }
+
+    @Test
+    fun `status starts with no upload and zero times`() {
+        assertEquals(ServiceStatus(), repository.status.value)
+        assertNull(repository.status.value.lastUploadSuccessful)
+        assertEquals(0L, repository.status.value.lastIsAliveTime)
+    }
+
+    @Test
+    fun `each status setter changes only its own field`() {
+        repository.setLastUploadResult(true)
+        repository.setLastUploadTime(1_000L)
+        repository.setLastOcrTime(2_000L)
+        repository.setLastIsAliveTime(3_000L)
+        repository.setLastUploadResult(false)
+
+        assertEquals(
+            ServiceStatus(
+                lastUploadSuccessful = false,
+                lastUploadTime = 1_000L,
+                lastOcrTime = 2_000L,
+                lastIsAliveTime = 3_000L
+            ),
+            repository.status.value
+        )
+    }
 }

@@ -94,6 +94,19 @@ class CaptureStateRepository @Inject constructor() {
     /** Returns whether the prompt was suppressed, and lifts the suppression for the next resume. */
     fun consumeProjectionPromptSuppression(): Boolean = projectionPromptSuppressedUntilUnlock.getAndSet(false)
 
+    private val _status = MutableStateFlow(ServiceStatus())
+
+    /**
+     * When the service last did its periodic work and how the last upload went, for the Stats
+     * screen and the metric worker. Each is read when needed, so writes apply at once.
+     */
+    val status: StateFlow<ServiceStatus> = _status.asStateFlow()
+
+    fun setLastUploadResult(successful: Boolean) = _status.update { it.copy(lastUploadSuccessful = successful) }
+    fun setLastUploadTime(millis: Long) = _status.update { it.copy(lastUploadTime = millis) }
+    fun setLastOcrTime(millis: Long) = _status.update { it.copy(lastOcrTime = millis) }
+    fun setLastIsAliveTime(millis: Long) = _status.update { it.copy(lastIsAliveTime = millis) }
+
     private val _runState = MutableStateFlow(RunState())
 
     /** Whether capture is running or paused, and the pause countdown. */
@@ -175,6 +188,25 @@ data class CaptureSettings(
     val uploadOverPower: Boolean? = null,
     /** Battery optimization is disabled for the app, so OCR may run before its 2 hour gap. */
     val optimizeUploads: Boolean? = null
+)
+
+/** Service status for diagnostics. Times are epoch milliseconds; 0 means not yet in this process. */
+data class ServiceStatus(
+    /** Whether the last screenshot zip upload succeeded (CSV uploads are not counted). Null before any. */
+    val lastUploadSuccessful: Boolean? = null,
+    /**
+     * When the latest screenshot zip upload attempt started: the device clock when its S3 path
+     * was built, before the request is sent. Not a completion time; CSV uploads do not set it.
+     * Null before any.
+     */
+    val lastUploadTime: Long? = null,
+    /** When the last OCR run started. */
+    val lastOcrTime: Long = 0L,
+    /**
+     * When the capture loop last started a screenshot attempt (it skips paused and locked
+     * periods). The metric worker warns when it is 30 minutes old.
+     */
+    val lastIsAliveTime: Long = 0L
 )
 
 /** Run and pause state. A null field has not been set yet in this process. */

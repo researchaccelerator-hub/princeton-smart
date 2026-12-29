@@ -5,6 +5,7 @@ import androidx.lifecycle.MutableLiveData
 import com.screenlake.data.database.entity.ScreenshotZipEntity
 import com.screenlake.data.database.entity.UserEntity
 import com.screenlake.data.repository.AwsService
+import com.screenlake.data.repository.CaptureStateRepository
 import com.screenlake.data.repository.GeneralOperationsRepository
 import com.screenlake.recorder.constants.ConstantSettings
 import com.screenlake.recorder.services.util.ScreenshotData
@@ -33,7 +34,8 @@ class RealUploadHandler @Inject constructor(
     private val context: Context,
     private val awsService: AwsService,
     private val generalOperationsRepository: GeneralOperationsRepository,
-    private val util: Util
+    private val util: Util,
+    private val captureState: CaptureStateRepository
 ) : UploadHandler {
     private var zipsToUpload: List<ScreenshotZipEntity>? = mutableListOf()
     companion object {
@@ -154,7 +156,7 @@ class RealUploadHandler @Inject constructor(
     }
 
     private fun onUploadFailed(file: File) {
-        if (file.extension != "csv") ScreenshotService.lastUploadSuccessful.postValue(false)
+        if (file.extension != "csv") captureState.setLastUploadResult(false)
     }
 
     /** Errors outside AWS's own responses: network problems retry, anything else is not retried. */
@@ -241,14 +243,14 @@ class RealUploadHandler @Inject constructor(
             if (ext == "csv") {
                 "${testPath}log_events_v2/${user.emailHash}/${getBuildVersion()}/${UUID.randomUUID()}.csv"
             } else {
-                ScreenshotService.lastUploadTime.postValue(System.currentTimeMillis())
+                captureState.setLastUploadTime(System.currentTimeMillis())
                 "${testPath}tenant/${user.tenantId}_${user.tenantName}/${getBuildVersion()}/${user.emailHash}/${file.name}"
             }
         } else {
             if (ext == "csv") {
                 "${testPath}academia/log_events_v2/${user?.emailHash}/${getBuildVersion()}/${UUID.randomUUID()}.csv"
             } else {
-                ScreenshotService.lastUploadTime.postValue(System.currentTimeMillis())
+                captureState.setLastUploadTime(System.currentTimeMillis())
                 "${testPath}academia/tenant/${user?.tenantId}_${user?.tenantName}/panel/${user?.panelId}/${getBuildVersion()}/panelist/${user?.emailHash}/${file.name}"
             }
         }
@@ -276,7 +278,7 @@ class RealUploadHandler @Inject constructor(
         if (result?.isSuccessful == true) {
             // Log successful upload
             generalOperationsRepository.saveLog("LAST_UPLOAD", result.message())
-            if (file.extension != "csv") ScreenshotService.lastUploadSuccessful.postValue(true)
+            if (file.extension != "csv") captureState.setLastUploadResult(true)
             file.delete()
             entryId?.let { generalOperationsRepository.deleteZip(it) }
             if (test) UploadWorker.uploadFeedback.postValue("Upload succeeded -> $uploadPath")
@@ -293,7 +295,7 @@ class RealUploadHandler @Inject constructor(
                 "Upload failed HTTP $code ($msg) for path: $uploadPath"
             )
             if (test) UploadWorker.uploadFeedback.postValue("Upload failed -> $uploadPath")
-            if (file.extension != "csv") ScreenshotService.lastUploadSuccessful.postValue(false)
+            if (file.extension != "csv") captureState.setLastUploadResult(false)
             WorkerProgressManager.updateProgress("Upload failed for ${file.name}: HTTP $code")
             Timber.tag(TAG).d("Upload failed HTTP $code ($msg)")
             return when {

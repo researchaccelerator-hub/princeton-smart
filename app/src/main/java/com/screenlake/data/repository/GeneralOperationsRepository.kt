@@ -139,6 +139,7 @@ class GeneralOperationsRepository @Inject constructor(
         deleteAllPackageEvents()
 
         ScreenshotService.postInitialValues()
+        captureState.resetSettings(ConstantSettings.SCREENSHOT_MAPPING[ScreenshotService.framesPerSecond])
         captureState.postInitialRunState()
         captureState.resetCapturedThisRun()
 
@@ -160,9 +161,7 @@ class GeneralOperationsRepository @Inject constructor(
             }
         }
 
-        ScreenshotService.screenshotInterval.postValue(
-            ConstantSettings.SCREENSHOT_MAPPING[ScreenshotService.framesPerSecond]
-        )
+        captureState.setScreenshotInterval(ConstantSettings.SCREENSHOT_MAPPING[ScreenshotService.framesPerSecond])
     }
 
     suspend fun buildCurrentSession(localFPS: Double, stopReason: String = "UNKNOWN") {

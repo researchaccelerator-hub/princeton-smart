@@ -37,14 +37,12 @@ class ScreenCollectorSvc @Inject constructor(
     private val screenshotDao: ScreenshotDao,
     private val generalOperationsRepository: GeneralOperationsRepository,
     private val screenCollector: ScreenCollector,
-    private val authRecoveryManager: AuthRecoveryManager
+    private val authRecoveryManager: AuthRecoveryManager,
+    private val captureState: CaptureStateRepository
 ) {
 
     @Inject
     lateinit var cloudAuthentication: CloudAuthentication
-
-    @Inject
-    lateinit var captureState: CaptureStateRepository
 
     @Inject
     @ApplicationScope
@@ -55,7 +53,7 @@ class ScreenCollectorSvc @Inject constructor(
     lateinit var ioDispatcher: CoroutineDispatcher
 
     private val nextIncrement =
-        ScreenshotService.screenshotInterval.value ?: SCREENSHOT_MAPPING[ScreenshotService.framesPerSecond]!!
+        captureState.settings.value.screenshotInterval ?: SCREENSHOT_MAPPING[ScreenshotService.framesPerSecond]!!
     private var uploadCounter = 0L
     private var zipCounter = 0L
     private var metricCounter = 0L
@@ -203,11 +201,11 @@ class ScreenCollectorSvc @Inject constructor(
      * @return True if the settings are resolved, false otherwise.
      */
     private fun isSettingsResolved(): Boolean = when {
-        ScreenshotService.uploadOverPower.value == true -> HardwareChecks.isPowerConnected(
+        captureState.settings.value.uploadOverPower == true -> HardwareChecks.isPowerConnected(
             this@ScreenCollectorSvc.context
         )
 
-        ScreenshotService.uploadOverWifi.value == true -> HardwareChecks.isConnected(
+        captureState.settings.value.uploadOverWifi == true -> HardwareChecks.isConnected(
             this@ScreenCollectorSvc.context
         )
 

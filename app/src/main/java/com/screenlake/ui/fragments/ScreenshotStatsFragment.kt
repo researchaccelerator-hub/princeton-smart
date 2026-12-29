@@ -150,7 +150,7 @@ class ScreenshotStatsFragment : Fragment() {
         batteryOptimizationSwitch.setOnCheckedChangeListener { _, isChecked ->
             setBatteryOptimizationDisabled(this@ScreenshotStatsFragment.requireContext(), isChecked)
 
-            ScreenshotService.optimizeUploads.postValue(isChecked)
+            captureState.setOptimizeUploads(isChecked)
         }
 
         // Load data

@@ -22,8 +22,7 @@ class ScreenshotServiceInitialValuesCharacterizationTest {
 
     private val liveDatas: Map<String, MutableLiveData<*>> = mapOf(
         "isActionScreenOff" to ScreenshotService.isActionScreenOff,
-        "manualOcr" to ScreenshotService.manualOcr,
-        "optimizeUploads" to ScreenshotService.optimizeUploads
+        "manualOcr" to ScreenshotService.manualOcr
     )
     private val saved = mutableMapOf<String, Any?>()
 
@@ -49,6 +48,5 @@ class ScreenshotServiceInitialValuesCharacterizationTest {
 
         assertEquals(true, ScreenshotService.isActionScreenOff.value)
         assertEquals(false, ScreenshotService.manualOcr.value)
-        assertEquals(false, ScreenshotService.optimizeUploads.value)
     }
 }

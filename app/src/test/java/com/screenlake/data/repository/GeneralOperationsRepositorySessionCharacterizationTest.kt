@@ -83,6 +83,7 @@ class GeneralOperationsRepositorySessionCharacterizationTest {
             restrictedAppDao = mockk(relaxed = true),
             packageEventDao = mockk(relaxed = true)
         )
+        repo.captureState = CaptureStateRepository()
         mockkObject(TimeUtility)
     }
 

@@ -20,9 +20,10 @@ class RestrictedAppViewModel @Inject constructor(private val restrictedAppReposi
 
     val restrictedApps: LiveData<List<RestrictedAppPersistentEntity>> = restrictedAppRepository.allApps.asLiveData()
 
-    /** Saves the participant's choice and returns the user-restricted app names after it. */
-    suspend fun updateAppIsUserRestricted(restrictedApp: RestrictedApp): HashSet<String> {
-        restrictedAppRepository.updateAppIsUserRestricted(restrictedApp)
-        return restrictedAppRepository.userRestrictedAppNames()
-    }
+    /**
+     * Saves the participant's choice and passes the user-restricted app names after it to
+     * [publish]. Toggles are saved and published one at a time, in order.
+     */
+    suspend fun updateAppIsUserRestricted(restrictedApp: RestrictedApp, publish: (HashSet<String>) -> Unit) =
+        restrictedAppRepository.saveUserRestriction(restrictedApp, publish)
 }

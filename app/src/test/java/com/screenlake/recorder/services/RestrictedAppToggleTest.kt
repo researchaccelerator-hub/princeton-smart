@@ -8,7 +8,11 @@ import com.screenlake.data.database.entity.RestrictedAppPersistentEntity
 import com.screenlake.data.model.RestrictedApp
 import com.screenlake.data.repository.RestrictedAppRepository
 import com.screenlake.recorder.viewmodels.RestrictedAppViewModel
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -67,7 +71,8 @@ class RestrictedAppToggleTest {
     private fun toggle(packageName: String, name: String, restricted: Boolean) = runBlocking {
         val id = dao.getRestrictedAppByPackageName(packageName).single().id
         val app = RestrictedApp(packageName, name, isUserRestricted = restricted, id = id)
-        ScreenshotService.restrictedApps.value = RestrictedAppViewModel(repository).updateAppIsUserRestricted(app)
+        val viewModel = RestrictedAppViewModel(repository)
+        viewModel.updateAppIsUserRestricted(app) { ScreenshotService.restrictedApps.value = it }
     }
 
     @Test
@@ -96,5 +101,39 @@ class RestrictedAppToggleTest {
         toggle(clock, "Clock", restricted = true)
 
         assertEquals(hashSetOf("Clock", "Notes"), ScreenshotService.restrictedApps.value)
+    }
+
+    @Test
+    fun `a slower earlier toggle cannot publish over a later one`() = runBlocking {
+        // The first toggle (Clock off) reads the table, then holds in its publish step until the
+        // second toggle (Notes back on) has published or 1 s has passed. Unserialized, the second
+        // toggle saves, reads and publishes {Clock} first, and the first then publishes its older
+        // read {Clock, Notes}, leaving Notes wrongly restricted.
+        val published = AtomicReference<HashSet<String>>()
+        val firstHasRead = CountDownLatch(1)
+        val secondPublished = CountDownLatch(1)
+        val viewModel = RestrictedAppViewModel(repository)
+        val clockId = dao.getRestrictedAppByPackageName(clock).single().id
+        val notesId = dao.getRestrictedAppByPackageName(notes).single().id
+
+        val first = async(Dispatchers.IO) {
+            viewModel.updateAppIsUserRestricted(RestrictedApp(clock, "Clock", true, id = clockId)) {
+                firstHasRead.countDown()
+                secondPublished.await(1, TimeUnit.SECONDS)
+                published.set(it)
+            }
+        }
+        firstHasRead.await(5, TimeUnit.SECONDS)
+        val second = async(Dispatchers.IO) {
+            viewModel.updateAppIsUserRestricted(RestrictedApp(notes, "Notes", false, id = notesId)) {
+                published.set(it)
+                secondPublished.countDown()
+            }
+        }
+        first.await()
+        second.await()
+
+        assertEquals(hashSetOf("Clock"), published.get())
+        assertEquals(hashSetOf("Clock"), repository.userRestrictedAppNames())
     }
 }

@@ -13,6 +13,8 @@ import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 @Singleton
@@ -22,6 +24,20 @@ class RestrictedAppRepository @Inject constructor(
     @IoDispatcher private val ioDispatcher: CoroutineDispatcher
 ) {
     val allApps: Flow<List<RestrictedAppPersistentEntity>> = restrictedAppDao.getAllRestrictedAppsFlow()
+
+    /** Serializes [saveUserRestriction] so toggles publish in the order they were saved. */
+    private val userRestrictionLock = Mutex()
+
+    /**
+     * Saves one app's user restriction, reads the user-restricted names that result, and hands them
+     * to [publish], all under one lock. Without it, two quick toggles could each read the table and
+     * the earlier, staler read could be published last, dropping the later restriction.
+     */
+    suspend fun saveUserRestriction(restrictedApp: RestrictedApp, publish: (HashSet<String>) -> Unit) =
+        userRestrictionLock.withLock {
+            updateAppIsUserRestricted(restrictedApp)
+            publish(userRestrictedAppNames())
+        }
 
     suspend fun updateAppIsUserRestricted(restrictedAPP: RestrictedApp) {
         restrictedAPP.id?.let {

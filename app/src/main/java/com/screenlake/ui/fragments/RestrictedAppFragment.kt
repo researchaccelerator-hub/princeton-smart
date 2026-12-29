@@ -96,10 +96,11 @@ class RestrictedAppFragment : Fragment() {
      * Saves the choice, then replaces the capture filter's set with the saved restrictions. The set
      * holds display names, which is what [ScreenshotService.isRestrictedApp] matches; this list
      * cannot supply them all, because it leaves out apps without an icon and apps sharing one.
+     * The repository runs each toggle's save, read and publish in order, so a quick second tap
+     * cannot be overwritten by the first tap's older read.
      */
     private fun updateRestrictedApp(restrictedApp: RestrictedApp) = lifecycleScope.launch {
-        val restrictedNames = viewModel.updateAppIsUserRestricted(restrictedApp)
-        ScreenshotService.restrictedApps.postValue(restrictedNames)
+        viewModel.updateAppIsUserRestricted(restrictedApp) { ScreenshotService.restrictedApps.postValue(it) }
     }
 
     private fun updateAdapter(restrictedApp: RestrictedApp) {

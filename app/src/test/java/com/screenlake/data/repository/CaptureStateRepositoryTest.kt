@@ -2,6 +2,7 @@ package com.screenlake.data.repository
 
 import com.screenlake.recorder.constants.ResearchConfig
 import java.util.concurrent.CyclicBarrier
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.concurrent.thread
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -176,5 +177,50 @@ class CaptureStateRepositoryTest {
             ),
             repository.settings.value
         )
+    }
+
+    @Test
+    fun `only one caller can claim the consent prompt until it ends`() {
+        assertEquals(false, repository.isProjectionPromptInFlight)
+
+        assertEquals(true, repository.tryStartProjectionPrompt())
+        assertEquals(false, repository.tryStartProjectionPrompt())
+        assertEquals(true, repository.isProjectionPromptInFlight)
+
+        repository.endProjectionPrompt()
+
+        assertEquals(false, repository.isProjectionPromptInFlight)
+        assertEquals(true, repository.tryStartProjectionPrompt())
+    }
+
+    @Test
+    fun `concurrent claims of the consent prompt let exactly one through`() {
+        val threads = 8
+        repeat(1_000) {
+            repository.endProjectionPrompt()
+            val barrier = CyclicBarrier(threads)
+            val wins = AtomicInteger()
+            (1..threads).map {
+                thread {
+                    barrier.await()
+                    if (repository.tryStartProjectionPrompt()) wins.incrementAndGet()
+                }
+            }.forEach { it.join() }
+            assertEquals(1, wins.get())
+        }
+    }
+
+    @Test
+    fun `a suppression is consumed by the first resume that checks it`() {
+        assertEquals(false, repository.consumeProjectionPromptSuppression())
+
+        repository.setProjectionPromptSuppressedUntilUnlock(true)
+
+        assertEquals(true, repository.consumeProjectionPromptSuppression())
+        assertEquals(false, repository.consumeProjectionPromptSuppression())
+
+        repository.setProjectionPromptSuppressedUntilUnlock(true)
+        repository.setProjectionPromptSuppressedUntilUnlock(false)
+        assertEquals(false, repository.consumeProjectionPromptSuppression())
     }
 }

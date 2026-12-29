@@ -151,9 +151,6 @@ class ScreenshotService :
         const val ACTION_MEDIA_PROJECTION_DENIED = "ACTION_MEDIA_PROJECTION_DENIED"
         private const val PREFS_NAME = "screenshot_service_state"
         private const val PREF_PENDING_MEDIA_PROJECTION_REQUEST = "pending_media_projection_request"
-        val shouldRequestMediaProjection = MutableLiveData<Boolean>()
-        val isMediaProjectionPromptInFlight = AtomicBoolean(false)
-        val suppressMediaProjectionPromptUntilUnlock = AtomicBoolean(false)
         var restrictedApps = MutableLiveData<HashSet<String>>()
         var user = UserEntity()
         var lastUnlockTime: Long? = null
@@ -197,7 +194,7 @@ class ScreenshotService :
             return isRestrictedApp
         }
 
-        fun isMediaProjectionRequestPending(context: Context): Boolean = shouldRequestMediaProjection.value == true ||
+        fun isMediaProjectionRequestPending(context: Context): Boolean =
             context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
                 .getBoolean(PREF_PENDING_MEDIA_PROJECTION_REQUEST, false)
 
@@ -206,7 +203,6 @@ class ScreenshotService :
                 .edit()
                 .putBoolean(PREF_PENDING_MEDIA_PROJECTION_REQUEST, true)
                 .apply()
-            shouldRequestMediaProjection.postValue(true)
         }
 
         fun clearMediaProjectionRequest(context: Context) {
@@ -214,7 +210,6 @@ class ScreenshotService :
                 .edit()
                 .putBoolean(PREF_PENDING_MEDIA_PROJECTION_REQUEST, false)
                 .apply()
-            shouldRequestMediaProjection.postValue(false)
         }
     }
 
@@ -613,7 +608,7 @@ class ScreenshotService :
     private fun setupMediaProjection(resultCode: Int, data: Intent) {
         if (mediaProjection != null) {
             Timber.w("setupMediaProjection: projection already active, ignoring duplicate call")
-            isMediaProjectionPromptInFlight.set(false)
+            captureState.endProjectionPrompt()
             return
         }
         // Fresh consent token received — allow the restart notification to be shown again
@@ -633,7 +628,7 @@ class ScreenshotService :
 
             if (mediaProjection == null) {
                 Timber.e("Media projection is null after getMediaProjection")
-                isMediaProjectionPromptInFlight.set(false)
+                captureState.endProjectionPrompt()
                 showErrorNotification(
                     getString(com.screenlake.R.string.notif_error_generic_title),
                     getString(com.screenlake.R.string.notif_error_media_projection_null)
@@ -676,7 +671,7 @@ class ScreenshotService :
             )
         } catch (e: Exception) {
             Timber.e(e, "Error setting up media projection")
-            isMediaProjectionPromptInFlight.set(false)
+            captureState.endProjectionPrompt()
             appScope.launch(ioDispatcher) {
                 generalOperationsRepository.saveLog("MEDIA_PROJECTION", "${e.message} -> ${e.stackTrace}")
             }
@@ -790,14 +785,14 @@ class ScreenshotService :
                     if (!setupVirtualDisplay()) {
                         Timber.e("Failed to set up virtual display (Screensharing not enabled)")
                         // Let the participant retry consent instead of leaving the gate closed.
-                        isMediaProjectionPromptInFlight.set(false)
+                        captureState.endProjectionPrompt()
                         false
                     } else {
                         // A new consent token is only recovered after its virtual display starts.
                         captureState.setRunning(true)
                         transitionProjectionState(ProjectionInterruptionState.CAPTURING, "virtual_display_started")
                         clearMediaProjectionRequest(this@ScreenshotService)
-                        isMediaProjectionPromptInFlight.set(false)
+                        captureState.endProjectionPrompt()
                         cancelProjectionStoppedNotification()
                         logProjectionPromptEvent("result=granted;capture=started")
                         true
@@ -1641,7 +1636,7 @@ class ScreenshotService :
 
     private fun showProjectionStoppedNotificationWhenAppropriate(reason: String) {
         if (isDeviceCurrentlyLocked()) {
-            suppressMediaProjectionPromptUntilUnlock.set(true)
+            captureState.setProjectionPromptSuppressedUntilUnlock(true)
             logProjectionPromptEvent("visibility=deferred_while_locked;reason=$reason")
             return
         }
@@ -1704,7 +1699,7 @@ class ScreenshotService :
                 "projectionPresent=${mediaProjection != null};" +
                 "virtualDisplayPresent=${virtualDisplay != null};" +
                 "consentPending=${isMediaProjectionRequestPending(this)};" +
-                "promptInFlight=${isMediaProjectionPromptInFlight.get()}"
+                "promptInFlight=${captureState.isProjectionPromptInFlight}"
         }
 
         Timber.i("Screen-sharing state: $transitionMessage")
@@ -1756,7 +1751,7 @@ class ScreenshotService :
         if (!firstUnlockSignal) {
             Timber.d("Duplicate screen-unlocked signal; rechecking projection recovery")
             if (ResearchConfig.SCREENSHOTS_ENABLED && isMediaProjectionRequestPending(this)) {
-                suppressMediaProjectionPromptUntilUnlock.set(false)
+                captureState.setProjectionPromptSuppressedUntilUnlock(false)
                 handleProjectionInterruption()
             }
             return
@@ -1780,7 +1775,7 @@ class ScreenshotService :
             transitionProjectionState(ProjectionInterruptionState.CONSENT_REQUIRED, "screen_unlocked")
             // Remind the participant; the consent dialog opens when they tap the notification
             // or open the app, and MainActivity's gate prevents a second dialog.
-            suppressMediaProjectionPromptUntilUnlock.set(false)
+            captureState.setProjectionPromptSuppressedUntilUnlock(false)
             handleProjectionInterruption()
         } else if (
             captureState.isRunning == true &&

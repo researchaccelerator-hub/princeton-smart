@@ -104,8 +104,6 @@ class ScreenshotService :
         var isActionScreenOff = MutableLiveData<Boolean>()
         var lastIsAliveTime = 0L
         val screenshotInterval = MutableLiveData<Long>()
-        val isPaused = MutableLiveData<Boolean>()
-        var pausedTimer = MutableLiveData<String>()
 
         // Written by ScreenRecordFragment.updateMediaProjectionInService(); the service
         // uses its own private mediaProjection instance, but this companion reference
@@ -115,7 +113,6 @@ class ScreenshotService :
         // Settings
         var uploadOverWifi = MutableLiveData<Boolean>()
         var uploadOverPower = MutableLiveData<Boolean>()
-        var pauseTiming = MutableLiveData<Long>()
 
         var lastUploadSuccessful = MutableLiveData<Boolean>()
         var lastUploadTime = MutableLiveData<Long>()
@@ -145,7 +142,6 @@ class ScreenshotService :
             ProjectionInterruptionState.CONSENT_REQUIRED,
             ProjectionInterruptionState.SCREEN_LOCKED_CONSENT_REQUIRED
         )
-        val isRunning = MutableLiveData<Boolean>()
 
         // Action for restarting media projection
         const val ACTION_RESTART_PROJECTION = "com.example.screenshotapp.RESTART_PROJECTION"
@@ -185,9 +181,6 @@ class ScreenshotService :
 
         fun postInitialValues() {
             screenshotInterval.postValue(SCREENSHOT_MAPPING[ScreenshotService.Companion.framesPerSecond])
-            isPaused.postValue(false)
-            isRunning.postValue(false)
-            pauseTiming.postValue(300000)
             restrictedApps.postValue(hashSetOf())
             manualOcr.postValue(false)
             isActionScreenOff.postValue(true)
@@ -376,6 +369,7 @@ class ScreenshotService :
                 startNewSessionIfStopped()
             } else {
                 postInitialValues()
+                captureState.postInitialRunState()
                 captureState.resetCapturedThisRun()
             }
 
@@ -395,14 +389,14 @@ class ScreenshotService :
     }
 
     private fun pauseRecordingForMinutes() {
-        if (isRunning.value == true && isPaused.value!!) {
-            countDownTimer = object : CountDownTimer(pauseTiming.value!!, 1000) {
+        if (captureState.isRunning == true && captureState.isPaused!!) {
+            countDownTimer = object : CountDownTimer(captureState.pauseTiming!!, 1000) {
 
                 override fun onTick(millisUntilFinished: Long) {
-                    if (isPaused.value == false) {
+                    if (captureState.isPaused == false) {
                         handleResumeService()
                     } else {
-                        pausedTimer.postValue(
+                        captureState.postPausedTimer(
                             getString(
                                 com.screenlake.R.string.pause_resuming_in,
                                 TimeUnit.MILLISECONDS.toMinutes(millisUntilFinished),
@@ -419,18 +413,18 @@ class ScreenshotService :
             }
 
             countDownTimer?.start()
-        } else if (isPaused.value != null && !isPaused.value!!) {
+        } else if (captureState.isPaused != null && !captureState.isPaused!!) {
             countDownTimer?.cancel()
-            pausedTimer.postValue("")
-            isPaused.postValue(false)
+            captureState.postPausedTimer("")
+            captureState.postPaused(false)
         }
     }
 
     private fun handlePauseService() {
-        val wasPaused = isPaused.value == true
-        isPaused.value = true
+        val wasPaused = captureState.isPaused == true
+        captureState.setPaused(true)
         transitionProjectionState(ProjectionInterruptionState.USER_PAUSED, "user_pause")
-        if (isRunning.value == true && !wasPaused) {
+        if (captureState.isRunning == true && !wasPaused) {
             logScreenshotState(ScreenshotState.PAUSE_START)
         }
         pauseRecordingForMinutes()
@@ -438,11 +432,11 @@ class ScreenshotService :
     }
 
     private fun handleResumeService() {
-        if (isPaused.value != true) return
+        if (captureState.isPaused != true) return
 
         countDownTimer?.cancel()
         countDownTimer = null
-        isPaused.value = false
+        captureState.setPaused(false)
         transitionProjectionState(
             if (mediaProjection != null && virtualDisplay != null) {
                 ProjectionInterruptionState.CAPTURING
@@ -451,7 +445,7 @@ class ScreenshotService :
             },
             "user_resume"
         )
-        pausedTimer.value = getString(com.screenlake.R.string.recording)
+        captureState.setPausedTimer(getString(com.screenlake.R.string.recording))
 
         logScreenshotState(ScreenshotState.PAUSE_END)
         resetCapturing()
@@ -780,7 +774,7 @@ class ScreenshotService :
         // cancel capture. Do not treat this start as a duplicate and drop it; it waits below.
         if (
             !isStopPending() &&
-            isRunning.value == true &&
+            captureState.isRunning == true &&
             virtualDisplay != null &&
             imageReader != null
         ) {
@@ -807,7 +801,7 @@ class ScreenshotService :
                         false
                     } else {
                         // A new consent token is only recovered after its virtual display starts.
-                        isRunning.value = true
+                        captureState.setRunning(true)
                         transitionProjectionState(ProjectionInterruptionState.CAPTURING, "virtual_display_started")
                         clearMediaProjectionRequest(this@ScreenshotService)
                         isMediaProjectionPromptInFlight.set(false)
@@ -929,8 +923,8 @@ class ScreenshotService :
                 // Clear the pause only after capture is cancelled, so a paused session
                 // never takes screenshots while it is being saved. Not done in
                 // stopCapturing(), which also runs before error restarts.
-                isPaused.postValue(false)
-                pausedTimer.postValue("")
+                captureState.postPaused(false)
+                captureState.postPausedTimer("")
                 // Save the session before segmenting. With screenshots off the rows are
                 // already OCR complete, so segmenting makes them zip eligible, and a
                 // periodic zip run could export and delete them before the session is
@@ -992,7 +986,7 @@ class ScreenshotService :
         // A start that is still loading counts as running too: screenshotJob is not set until it
         // finishes, and a second startup would otherwise run beside it and go untracked.
         if (!isStopPending() &&
-            (startupJob?.isActive == true || (isRunning.value == true && screenshotJob?.isActive == true))
+            (startupJob?.isActive == true || (captureState.isRunning == true && screenshotJob?.isActive == true))
         ) {
             return
         }
@@ -1010,7 +1004,7 @@ class ScreenshotService :
                 val keyguardManager = getSystemService(KEYGUARD_SERVICE) as KeyguardManager
                 isScreenLocked.set(keyguardManager.isKeyguardLocked)
 
-                withContext(Dispatchers.Main) { isRunning.value = true }
+                withContext(Dispatchers.Main) { captureState.setRunning(true) }
                 ensureActive()
                 val stillWanted = synchronized(expectationLock) {
                     if (startGeneration != stopGeneration) {
@@ -1022,7 +1016,7 @@ class ScreenshotService :
                 }
                 if (!stillWanted) {
                     // A Stop landed while this start was running; leave it stopped.
-                    withContext(Dispatchers.Main) { isRunning.value = false }
+                    withContext(Dispatchers.Main) { captureState.setRunning(false) }
                     return@launch
                 }
                 // Recording is back, so a "recording stopped" reminder from the watchdog is stale.
@@ -1059,8 +1053,8 @@ class ScreenshotService :
                 screenshotJob = launch(errorHandler) {
                     // Runs while the service runs, whether or not screen sharing is active;
                     // takeScreenshot() logs a NoScreenSharing row when it is not.
-                    while (isRunning.value == true && isActive) {
-                        if (isPaused.value != true && !isScreenLocked.get()) {
+                    while (captureState.isRunning == true && isActive) {
+                        if (captureState.isPaused != true && !isScreenLocked.get()) {
                             try {
                                 withTimeout(SCREENSHOT_TIMEOUT_MS) {
                                     lastIsAliveTime = System.currentTimeMillis()
@@ -1072,7 +1066,7 @@ class ScreenshotService :
                             } catch (e: Exception) {
                                 Timber.d("Screenshot failed or timed out: ${e.message}")
                             }
-                        } else if (isPaused.value == true) {
+                        } else if (captureState.isPaused == true) {
                             Timber.d("Recording paused. Skipping screenshot.")
                         }
 
@@ -1209,7 +1203,7 @@ class ScreenshotService :
                 getForegroundTaskPackageName(this@ScreenshotService)
             }
 
-            if (isPaused.value == true) {
+            if (captureState.isPaused == true) {
                 Timber.d("Recording paused.")
                 return
             }
@@ -1464,7 +1458,7 @@ class ScreenshotService :
 
     private fun stopCapturing() {
         cancelScreenUnlockProbe()
-        isRunning.postValue(false)
+        captureState.postRunning(false)
         transitionProjectionState(ProjectionInterruptionState.STOPPED, "capture_stopped")
 
         // Cancel the screenshot job
@@ -1712,8 +1706,8 @@ class ScreenshotService :
             "${oldState.name}->${newState.name};" +
                 "reason=$reason;" +
                 "screenLocked=${isScreenLocked.get()};" +
-                "studyRunning=${isRunning.value == true};" +
-                "userPaused=${isPaused.value == true};" +
+                "studyRunning=${captureState.isRunning == true};" +
+                "userPaused=${captureState.isPaused == true};" +
                 "projectionPresent=${mediaProjection != null};" +
                 "virtualDisplayPresent=${virtualDisplay != null};" +
                 "consentPending=${isMediaProjectionRequestPending(this)};" +
@@ -1796,8 +1790,8 @@ class ScreenshotService :
             suppressMediaProjectionPromptUntilUnlock.set(false)
             handleProjectionInterruption()
         } else if (
-            isRunning.value == true &&
-            isPaused.value != true &&
+            captureState.isRunning == true &&
+            captureState.isPaused != true &&
             mediaProjection != null &&
             virtualDisplay != null
         ) {
@@ -1805,8 +1799,8 @@ class ScreenshotService :
             resetCapturing()
         } else if (
             Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE &&
-            isRunning.value == true &&
-            isPaused.value != true &&
+            captureState.isRunning == true &&
+            captureState.isPaused != true &&
             mediaProjection != null &&
             virtualDisplay == null
         ) {

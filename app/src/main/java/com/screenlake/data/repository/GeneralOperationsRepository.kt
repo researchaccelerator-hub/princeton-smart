@@ -139,6 +139,7 @@ class GeneralOperationsRepository @Inject constructor(
         deleteAllPackageEvents()
 
         ScreenshotService.postInitialValues()
+        captureState.postInitialRunState()
         captureState.resetCapturedThisRun()
 
         saveLog(ConstantSettings.LOGGED_OUT)
@@ -455,7 +456,7 @@ class GeneralOperationsRepository @Inject constructor(
         // uncaught by the worker's own try/catch, crashing the exact retry path this fix exists
         // to protect.
         RecordingState.clearForSignOut(context)
-        if (ScreenshotService.isRunning.value != true) return
+        if (captureState.isRunning != true) return
 
         Intent(context, ScreenshotService::class.java).apply {
             action = ConstantSettings.ACTION_STOP_SERVICE

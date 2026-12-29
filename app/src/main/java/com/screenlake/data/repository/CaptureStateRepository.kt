@@ -1,5 +1,7 @@
 package com.screenlake.data.repository
 
+import android.os.Handler
+import android.os.Looper
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -14,6 +16,11 @@ import kotlinx.coroutines.flow.update
  * Each group is one immutable value in a [StateFlow]. Writers change it with [MutableStateFlow.update],
  * so writers on different threads cannot overwrite each other's fields. Screens collect it with
  * `repeatOnLifecycle(STARTED)`. Nothing here survives process death.
+ *
+ * Groups that came from LiveData the service both set and posted keep both kinds of write:
+ * `set...` changes the value now, `post...` changes it later on the main thread, with the same
+ * coalescing as `LiveData.postValue`. The service's start, stop and pause logic depends on that
+ * ordering, so the two are not merged while it is moved here.
  */
 @Singleton
 class CaptureStateRepository @Inject constructor() {
@@ -35,7 +42,89 @@ class CaptureStateRepository @Inject constructor() {
 
     /** A new capture run, or sign-out: the run's capture count starts again at 0. */
     fun resetCapturedThisRun() = setCapturedThisRun(0)
+
+    private val _runState = MutableStateFlow(RunState())
+
+    /** Whether capture is running or paused, and the pause countdown. */
+    val runState: StateFlow<RunState> = _runState.asStateFlow()
+
+    val isRunning: Boolean? get() = _runState.value.isRunning
+    val isPaused: Boolean? get() = _runState.value.isPaused
+    val pauseTiming: Long? get() = _runState.value.pauseTiming
+
+    fun setRunning(running: Boolean) = _runState.update { it.copy(isRunning = running) }
+    fun postRunning(running: Boolean) = runningPoster.post(running)
+
+    fun setPaused(paused: Boolean) = _runState.update { it.copy(isPaused = paused) }
+    fun postPaused(paused: Boolean) = pausedPoster.post(paused)
+
+    fun setPausedTimer(text: String) = _runState.update { it.copy(pausedTimer = text) }
+    fun postPausedTimer(text: String) = pausedTimerPoster.post(text)
+
+    fun postPauseTiming(millis: Long) = pauseTimingPoster.post(millis)
+
+    /** A fresh service, or sign-out: not running, not paused, and a 5 minute pause length. */
+    fun postInitialRunState() {
+        postPaused(false)
+        postRunning(false)
+        postPauseTiming(DEFAULT_PAUSE_MILLIS)
+    }
+
+    private val runningPoster = MainThreadPoster<Boolean> { setRunning(it) }
+    private val pausedPoster = MainThreadPoster<Boolean> { setPaused(it) }
+    private val pausedTimerPoster = MainThreadPoster<String> { setPausedTimer(it) }
+    private val pauseTimingPoster = MainThreadPoster<Long> { v -> _runState.update { it.copy(pauseTiming = v) } }
+
+    private val mainHandler by lazy { Handler(Looper.getMainLooper()) }
+
+    /** Runs a posted write. The main looper in the app; tests replace it. */
+    internal var postToMain: (Runnable) -> Unit = { mainHandler.post(it) }
+
+    /**
+     * `LiveData.postValue` semantics for one field: posts made before the main thread runs the
+     * write are merged, and the write applies the latest one.
+     */
+    private inner class MainThreadPoster<T>(private val apply: (T) -> Unit) {
+        private val lock = Any()
+        private var pending: Any? = NOT_SET
+
+        fun post(value: T) {
+            val schedule = synchronized(lock) {
+                val idle = pending === NOT_SET
+                pending = value
+                idle
+            }
+            if (schedule) postToMain(Runnable { write() })
+        }
+
+        @Suppress("UNCHECKED_CAST")
+        private fun write() {
+            val value = synchronized(lock) {
+                val v = pending
+                pending = NOT_SET
+                v
+            }
+            apply(value as T)
+        }
+    }
+
+    private companion object {
+        val NOT_SET = Any()
+        const val DEFAULT_PAUSE_MILLIS = 300_000L
+    }
 }
+
+/** Run and pause state. A null field has not been set yet in this process. */
+data class RunState(
+    /** Capture is running (true from the virtual display start until a Stop or error ends it). */
+    val isRunning: Boolean? = null,
+    /** The participant paused capture. */
+    val isPaused: Boolean? = null,
+    /** Text under the record button: the pause countdown, "Recording", or empty. */
+    val pausedTimer: String? = null,
+    /** Length of the next pause in milliseconds, chosen in the pause dialog. */
+    val pauseTiming: Long? = null
+)
 
 /**
  * Counters for the record screen. A null field has not been reported yet in this process, and the

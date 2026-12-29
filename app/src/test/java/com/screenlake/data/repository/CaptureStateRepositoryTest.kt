@@ -71,4 +71,70 @@ class CaptureStateRepositoryTest {
         }
         assertEquals(emptyList<String>(), failures.take(5))
     }
+
+    // Posted writes, run from a queue standing in for the main looper.
+    private val mainQueue = ArrayDeque<Runnable>()
+
+    private fun runMainQueue() {
+        while (mainQueue.isNotEmpty()) mainQueue.removeFirst().run()
+    }
+
+    private fun queued() = repository.apply { postToMain = { mainQueue.addLast(it) } }
+
+    @Test
+    fun `run state starts unset`() {
+        assertEquals(RunState(), repository.runState.value)
+        assertNull(repository.isRunning)
+    }
+
+    @Test
+    fun `a posted write applies only when the main thread runs it`() {
+        val repo = queued()
+        repo.postRunning(true)
+        assertNull(repo.isRunning)
+
+        runMainQueue()
+
+        assertEquals(true, repo.isRunning)
+    }
+
+    @Test
+    fun `posts made before the main thread runs are merged and the latest wins`() {
+        val repo = queued()
+        repo.postPausedTimer("Resuming in 4:59")
+        repo.postPausedTimer("Resuming in 4:58")
+        repo.postPausedTimer("")
+
+        assertEquals(1, mainQueue.size)
+        runMainQueue()
+        assertEquals("", repo.runState.value.pausedTimer)
+    }
+
+    @Test
+    fun `a pending post overrides a later immediate set, as LiveData postValue does`() {
+        val repo = queued()
+        repo.postPaused(false)
+        repo.setPaused(true)
+        assertEquals(true, repo.isPaused)
+
+        runMainQueue()
+
+        assertEquals(false, repo.isPaused)
+    }
+
+    @Test
+    fun `initial run state is not running, not paused, with a 5 minute pause`() {
+        val repo = queued()
+        repo.setRunning(true)
+        repo.setPaused(true)
+        repo.postPauseTiming(60_000L)
+        runMainQueue()
+
+        repo.postInitialRunState()
+        runMainQueue()
+
+        assertEquals(false, repo.isRunning)
+        assertEquals(false, repo.isPaused)
+        assertEquals(300_000L, repo.pauseTiming)
+    }
 }

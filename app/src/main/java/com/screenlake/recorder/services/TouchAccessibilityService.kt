@@ -21,6 +21,7 @@ import com.screenlake.data.database.dao.AccessibilityEventDao
 import com.screenlake.data.database.entity.AccessibilityEventEntity
 import com.screenlake.data.database.entity.UserEntity
 import com.screenlake.data.enums.BehavioralEvents
+import com.screenlake.data.repository.CaptureStateRepository
 import com.screenlake.data.repository.GeneralOperationsRepository
 import com.screenlake.di.ApplicationScope
 import com.screenlake.recorder.behavior.TrackingManager
@@ -29,7 +30,6 @@ import com.screenlake.recorder.constants.ConstantSettings.RESTRICTED_APPS
 import com.screenlake.recorder.services.AccessibilityServiceDependencies.context
 import com.screenlake.recorder.services.AccessibilityServiceDependencies.eventHandler
 import com.screenlake.recorder.services.AccessibilityServiceDependencies.ioDispatcher
-import com.screenlake.recorder.services.ScreenshotService.Companion.isRunning
 import com.screenlake.recorder.services.util.AccessibilityEventUtils
 import com.screenlake.recorder.services.util.CustomObserver
 import com.screenlake.recorder.utilities.BaseUtility
@@ -69,6 +69,9 @@ class TouchAccessibilityService : AccessibilityService() {
 
     @Inject
     lateinit var trackingManager: TrackingManager
+
+    @Inject
+    lateinit var captureState: CaptureStateRepository
 
     @Inject
     @ApplicationScope
@@ -277,7 +280,7 @@ class TouchAccessibilityService : AccessibilityService() {
                 firstRun = false
             }
 
-            if (isRunning.value != true) {
+            if (captureState.isRunning != true) {
                 Timber.d("<<<< ScreenshotService not running >>>>")
                 continue
             }

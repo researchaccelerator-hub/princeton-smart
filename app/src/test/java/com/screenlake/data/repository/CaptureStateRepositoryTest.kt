@@ -1,9 +1,7 @@
 package com.screenlake.data.repository
 
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.runBlocking
+import java.util.concurrent.CyclicBarrier
+import kotlin.concurrent.thread
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -49,16 +47,28 @@ class CaptureStateRepositoryTest {
     }
 
     @Test
-    fun `writers on different threads do not overwrite each other's counters`() = runBlocking {
-        (1..1_000).map { i ->
-            async(Dispatchers.Default) {
-                if (i % 2 == 0) repository.setNotUploaded(i) else repository.setCapturedThisRun(i)
+    fun `two writers on different threads never lose each other's update`() {
+        val barrier = CyclicBarrier(2)
+        val rounds = 5_000
+        val failures = mutableListOf<String>()
+        for (round in 1..rounds) {
+            // Both threads wait at the barrier, then write their own field at the same moment.
+            // A non-atomic read-copy-write would let one of them put back the other's old value.
+            val first = thread {
+                barrier.await()
+                repository.setNotUploaded(round)
             }
-        }.awaitAll()
-
-        // Every write landed on its own field; the last value of each is one of its writes.
-        val state = repository.uploadProgress.value
-        assertEquals(0, state.notUploaded!! % 2)
-        assertEquals(1, state.capturedThisRun!! % 2)
+            val second = thread {
+                barrier.await()
+                repository.setCapturedThisRun(round)
+            }
+            first.join()
+            second.join()
+            val state = repository.uploadProgress.value
+            if (state.notUploaded != round || state.capturedThisRun != round) {
+                failures += "round $round: notUploaded=${state.notUploaded} capturedThisRun=${state.capturedThisRun}"
+            }
+        }
+        assertEquals(emptyList<String>(), failures.take(5))
     }
 }

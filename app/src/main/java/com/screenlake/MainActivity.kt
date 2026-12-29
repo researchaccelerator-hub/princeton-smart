@@ -29,6 +29,7 @@ import androidx.lifecycle.lifecycleScope
 import androidx.navigation.findNavController
 import androidx.preference.PreferenceManager
 import com.amplifyframework.core.Amplify
+import com.screenlake.data.repository.CaptureStateRepository
 import com.screenlake.data.repository.GeneralOperationsRepository
 import com.screenlake.databinding.ActivityMainBinding
 import com.screenlake.recorder.constants.ConstantSettings
@@ -55,6 +56,9 @@ class MainActivity :
     @Inject
     lateinit var generalOperationsRepository: GeneralOperationsRepository
 
+    @Inject
+    lateinit var captureState: CaptureStateRepository
+
     private lateinit var binding: ActivityMainBinding // ViewBinding instance
     private val mainViewModel: MainViewModel by viewModels()
     private val viewModel: RestrictedAppViewModel by viewModels()
@@ -67,12 +71,12 @@ class MainActivity :
 
         if (resultCode == Activity.RESULT_OK && data != null) {
             logProjectionPromptEvent("result=granted")
-            ScreenshotService.suppressMediaProjectionPromptUntilUnlock.set(false)
+            captureState.setProjectionPromptSuppressedUntilUnlock(false)
             startScreenRecordService(resultCode, data)
         } else {
             logProjectionPromptEvent("result=denied")
-            ScreenshotService.suppressMediaProjectionPromptUntilUnlock.set(true)
-            ScreenshotService.isMediaProjectionPromptInFlight.set(false)
+            captureState.setProjectionPromptSuppressedUntilUnlock(true)
+            captureState.endProjectionPrompt()
             // Starting the service here after a process kill would start a media projection
             // foreground service without consent, which Android 14+ rejects. Consent stays
             // pending either way, so the next app open asks again.
@@ -149,7 +153,7 @@ class MainActivity :
         setObservers()
 
         if (intent.action == ScreenshotService.ACTION_REQUEST_MEDIA_PROJECTION) {
-            ScreenshotService.suppressMediaProjectionPromptUntilUnlock.set(false)
+            captureState.setProjectionPromptSuppressedUntilUnlock(false)
             manager =
                 this.getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
             requestMediaProjection()
@@ -170,7 +174,7 @@ class MainActivity :
 
     private fun requestMediaProjection() {
         if (!ResearchConfig.SCREENSHOTS_ENABLED) return
-        if (!ScreenshotService.isMediaProjectionPromptInFlight.compareAndSet(false, true)) {
+        if (!captureState.tryStartProjectionPrompt()) {
             logProjectionPromptEvent("request=skipped;reason=already_in_flight")
             return
         }
@@ -183,7 +187,7 @@ class MainActivity :
                 MEDIA_PROJECTION_REQUEST_CODE
             )
         } catch (e: Exception) {
-            ScreenshotService.isMediaProjectionPromptInFlight.set(false)
+            captureState.endProjectionPrompt()
             logProjectionPromptEvent("request=launch_failed;error=${e.javaClass.simpleName}")
             throw e
         }
@@ -226,12 +230,12 @@ class MainActivity :
             ScreenshotService.markMediaProjectionRequestPending(this)
         }
         if (!ScreenshotService.isMediaProjectionRequestPending(this)) return
-        if (ScreenshotService.isMediaProjectionPromptInFlight.get()) return
+        if (captureState.isProjectionPromptInFlight) return
 
         // A denial returns directly to this Activity and immediately invokes onResume().
         // Consume one resume so we do not loop the system dialog, then allow the next
         // foreground entry (or the next unlock) to request consent again.
-        if (ScreenshotService.suppressMediaProjectionPromptUntilUnlock.getAndSet(false)) {
+        if (captureState.consumeProjectionPromptSuppression()) {
             logProjectionPromptEvent("request=deferred;reason=denial_return_resume")
             return
         }
@@ -366,7 +370,7 @@ class MainActivity :
             // Handles the case where the activity is already running when the user taps the
             // notification — onCreate() handles cold-start, this handles the warm/hot path.
             ScreenshotService.ACTION_REQUEST_MEDIA_PROJECTION -> {
-                ScreenshotService.suppressMediaProjectionPromptUntilUnlock.set(false)
+                captureState.setProjectionPromptSuppressedUntilUnlock(false)
                 manager = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
                 requestMediaProjection()
             }

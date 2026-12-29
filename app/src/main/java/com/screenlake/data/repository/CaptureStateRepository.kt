@@ -3,6 +3,7 @@ package com.screenlake.data.repository
 import android.os.Handler
 import android.os.Looper
 import com.screenlake.recorder.constants.ResearchConfig
+import java.util.concurrent.atomic.AtomicBoolean
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -69,6 +70,29 @@ class CaptureStateRepository @Inject constructor() {
             optimizeUploads = false
         )
     }
+
+    // Screen-sharing consent prompt. MainActivity, the record screen and the service share one
+    // system consent dialog; these gates stop a second one opening while one is showing and stop
+    // MainActivity reopening it right after a denial. Nothing observes them, so they are atomics
+    // rather than a StateFlow, and the claim is a compare-and-set.
+    private val projectionPromptInFlight = AtomicBoolean(false)
+    private val projectionPromptSuppressedUntilUnlock = AtomicBoolean(false)
+
+    /** The consent dialog has been launched and its result has not been handled yet. */
+    val isProjectionPromptInFlight: Boolean get() = projectionPromptInFlight.get()
+
+    /** Claims the consent dialog. False when another caller already has it open. */
+    fun tryStartProjectionPrompt(): Boolean = projectionPromptInFlight.compareAndSet(false, true)
+
+    /** The consent dialog is closed, or failed to open, and may be launched again. */
+    fun endProjectionPrompt() = projectionPromptInFlight.set(false)
+
+    /** True after a denial or while locked: the next foreground resume must not reopen the dialog. */
+    fun setProjectionPromptSuppressedUntilUnlock(suppressed: Boolean) =
+        projectionPromptSuppressedUntilUnlock.set(suppressed)
+
+    /** Returns whether the prompt was suppressed, and lifts the suppression for the next resume. */
+    fun consumeProjectionPromptSuppression(): Boolean = projectionPromptSuppressedUntilUnlock.getAndSet(false)
 
     private val _runState = MutableStateFlow(RunState())
 

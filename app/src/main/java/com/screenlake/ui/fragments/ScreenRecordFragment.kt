@@ -32,8 +32,10 @@ import androidx.databinding.DataBindingUtil
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.activityViewModels
 import androidx.fragment.app.viewModels
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.Observer
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.navigation.fragment.findNavController
 import androidx.work.OneTimeWorkRequest
 import androidx.work.WorkManager
@@ -45,7 +47,9 @@ import com.screenlake.data.database.dao.UserDao
 import com.screenlake.data.database.entity.LogEventEntity
 import com.screenlake.data.database.entity.ScreenshotZipEntity
 import com.screenlake.data.repository.AmplifyRepository
+import com.screenlake.data.repository.CaptureStateRepository
 import com.screenlake.data.repository.GeneralOperationsRepository
+import com.screenlake.data.repository.UploadProgress
 import com.screenlake.databinding.FragmentScreenRecordBinding
 import com.screenlake.di.DatabaseModule
 import com.screenlake.recorder.authentication.CloudAuthentication
@@ -72,6 +76,10 @@ import java.lang.ref.WeakReference
 import java.util.Locale
 import javax.inject.Inject
 import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.map
 import timber.log.Timber
 
 @AndroidEntryPoint
@@ -79,6 +87,9 @@ class ScreenRecordFragment : Fragment(R.layout.fragment_screen_record) {
 
     @Inject
     lateinit var logEventDao: LogEventDao
+
+    @Inject
+    lateinit var captureState: CaptureStateRepository
 
     @Inject
     lateinit var userDao: UserDao
@@ -527,40 +538,7 @@ class ScreenRecordFragment : Fragment(R.layout.fragment_screen_record) {
             }
         )
 
-        ScreenshotService.manualUploadPercentComplete.observe(
-            viewLifecycleOwner,
-            Observer {
-                binding.determinateBar.progress = it.toInt()
-            }
-        )
-
-        ScreenshotService.uploadTotal.observe(
-            viewLifecycleOwner,
-            Observer {
-                binding.textBoxOne.text = String.format(Locale.getDefault(), "%d", it)
-            }
-        )
-
-        ScreenshotService.uploadedThisWeek.observe(
-            viewLifecycleOwner,
-            Observer {
-                binding.textBoxThree.text = String.format(Locale.getDefault(), "%d", it)
-            }
-        )
-
-        ScreenshotService.notUploaded.observe(
-            viewLifecycleOwner,
-            Observer {
-                binding.textBoxTwo.text = String.format(Locale.getDefault(), "%d", it)
-            }
-        )
-
-        ScreenshotService.uploadCountMsg.observe(
-            viewLifecycleOwner,
-            Observer {
-                binding.tvUpdates.text = String.format(Locale.getDefault(), "%d", it)
-            }
-        )
+        collectUploadProgress()
 
         ScreenshotService.isPaused.observe(
             viewLifecycleOwner,
@@ -837,6 +815,30 @@ class ScreenRecordFragment : Fragment(R.layout.fragment_screen_record) {
         Toast.makeText(activity, getString(R.string.recording_stopped), Toast.LENGTH_LONG).show()
         lifecycleScope.launch { saveLog(RECORD_TRIGGERED, "false") }
     }
+
+    /**
+     * Shows the counters from [CaptureStateRepository.uploadProgress] while the view is started.
+     * A counter that has not been reported yet (null) leaves its view as it is.
+     */
+    private fun collectUploadProgress() {
+        val progress = captureState.uploadProgress
+        viewLifecycleOwner.lifecycleScope.launch {
+            viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                launch {
+                    progress.map { it.uploadFractionComplete }.filterNotNull().distinctUntilChanged()
+                        .collect { binding.determinateBar.progress = it.toInt() }
+                }
+                launch { progress.showCount({ it.uploadedTotal }) { binding.textBoxOne.text = it } }
+                launch { progress.showCount({ it.lastBatchUploaded }) { binding.textBoxThree.text = it } }
+                launch { progress.showCount({ it.notUploaded }) { binding.textBoxTwo.text = it } }
+                launch { progress.showCount({ it.capturedThisRun }) { binding.tvUpdates.text = it } }
+            }
+        }
+    }
+
+    private suspend fun StateFlow<UploadProgress>.showCount(field: (UploadProgress) -> Int?, show: (String) -> Unit) =
+        map(field).filterNotNull().distinctUntilChanged()
+            .collect { show(String.format(Locale.getDefault(), "%d", it)) }
 
     private fun uploadCommand() {
         ScreenshotService.manualOcr.postValue(true)

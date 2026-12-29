@@ -10,6 +10,7 @@ import androidx.work.WorkerParameters
 import androidx.work.testing.TestListenableWorkerBuilder
 import com.screenlake.data.database.entity.ScreenshotZipEntity
 import com.screenlake.data.database.entity.UserEntity
+import com.screenlake.data.repository.CaptureStateRepository
 import com.screenlake.data.repository.GeneralOperationsRepository
 import com.screenlake.recorder.constants.ConstantSettings
 import com.screenlake.recorder.viewmodels.WorkerProgressManager
@@ -402,7 +403,8 @@ class UploadWorkerOutcomeCharacterizationTest {
                 appContext: Context,
                 workerClassName: String,
                 workerParameters: WorkerParameters
-            ): ListenableWorker = UploadWorker(appContext, workerParameters, handler, repository)
+            ): ListenableWorker =
+                UploadWorker(appContext, workerParameters, handler, repository, CaptureStateRepository())
         })
         .build()
 }

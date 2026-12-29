@@ -14,6 +14,7 @@ import androidx.work.testing.TestListenableWorkerBuilder
 import androidx.work.testing.WorkManagerTestInitHelper
 import com.screenlake.data.database.entity.ScreenshotZipEntity
 import com.screenlake.data.database.entity.UserEntity
+import com.screenlake.data.repository.CaptureStateRepository
 import com.screenlake.data.repository.GeneralOperationsRepository
 import io.mockk.coEvery
 import io.mockk.coVerify
@@ -42,6 +43,7 @@ class UploadWorkerRunTest {
     private val context: Context = ApplicationProvider.getApplicationContext()
     private val repository: GeneralOperationsRepository = mockk(relaxed = true)
     private val handler: UploadHandler = mockk()
+    private val captureState = CaptureStateRepository()
 
     @Before
     fun setUp() {
@@ -76,7 +78,10 @@ class UploadWorkerRunTest {
 
         assertEquals(ListenableWorker.Result.success(), result)
         coVerify(exactly = 1) { handler.uploadFile(File(first.file!!), 1, any(), any(), any()) }
-        coVerify(exactly = 1) { handler.uploadFile(File(second.file!!), 2, any(), any(), any()) }
+        coVerify(exactly = 1) {
+            handler.uploadFile(File(second.file!!), 2, any(), any(), any())
+        } // Each pass reports its own progress; the last pass uploaded its only file.
+        assertEquals(1.0, captureState.uploadProgress.value.uploadFractionComplete!!, 0.0)
     }
 
     @Test
@@ -149,7 +154,7 @@ class UploadWorkerRunTest {
                 appContext: Context,
                 workerClassName: String,
                 workerParameters: WorkerParameters
-            ): ListenableWorker = UploadWorker(appContext, workerParameters, handler, repository)
+            ): ListenableWorker = UploadWorker(appContext, workerParameters, handler, repository, captureState)
         })
         .build()
 }

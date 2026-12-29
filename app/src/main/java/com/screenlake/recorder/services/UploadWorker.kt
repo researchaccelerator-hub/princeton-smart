@@ -19,6 +19,7 @@ import androidx.work.WorkerParameters
 import com.screenlake.R
 import com.screenlake.data.database.entity.ScreenshotZipEntity
 import com.screenlake.data.database.entity.UserEntity
+import com.screenlake.data.repository.CaptureStateRepository
 import com.screenlake.data.repository.GeneralOperationsRepository
 import com.screenlake.recorder.constants.ConstantSettings
 import com.screenlake.recorder.viewmodels.WorkerProgressManager
@@ -47,7 +48,8 @@ class UploadWorker @AssistedInject constructor(
     @Assisted context: Context,
     @Assisted workerParams: WorkerParameters,
     private val uploadHandler: UploadHandler,
-    private val generalOperationsRepository: GeneralOperationsRepository
+    private val generalOperationsRepository: GeneralOperationsRepository,
+    private val captureState: CaptureStateRepository
 ) : CoroutineWorker(context, workerParams) {
 
     private var user: UserEntity? = null
@@ -331,7 +333,7 @@ class UploadWorker @AssistedInject constructor(
                     summary.authenticationFailure = true
                 }
             }
-            ScreenshotService.manualUploadPercentComplete.postValue((index + 1).toDouble() / pending.size)
+            captureState.setUploadFractionComplete((index + 1).toDouble() / pending.size)
             if (summary.transientFailure || summary.authenticationFailure) break
         }
     }

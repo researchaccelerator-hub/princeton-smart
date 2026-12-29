@@ -59,9 +59,9 @@
         <error line="112" column="5" source="standard:kdoc" />
     </file>
     <file name="src/main/java/com/screenlake/recorder/screenshot/ScreenCollector.kt">
-        <error line="15" column="1" source="standard:no-wildcard-imports" />
-        <error line="22" column="1" source="standard:no-wildcard-imports" />
-        <error line="62" column="13" source="standard:property-naming" />
+        <error line="16" column="1" source="standard:no-wildcard-imports" />
+        <error line="23" column="1" source="standard:no-wildcard-imports" />
+        <error line="66" column="13" source="standard:property-naming" />
     </file>
     <file name="src/main/java/com/screenlake/recorder/services/OcrWorker.kt">
         <error line="1" column="1" source="standard:no-empty-file" />
@@ -84,9 +84,9 @@
     </file>
     <file name="src/main/java/com/screenlake/ui/fragments/ScreenRecordFragment.kt">
         <error line="17" column="1" source="standard:no-wildcard-imports" />
-        <error line="74" column="1" source="standard:no-wildcard-imports" />
-        <error line="111" column="17" source="standard:property-naming" />
-        <error line="794" column="121" source="standard:max-line-length" />
+        <error line="78" column="1" source="standard:no-wildcard-imports" />
+        <error line="122" column="17" source="standard:property-naming" />
+        <error line="772" column="121" source="standard:max-line-length" />
     </file>
     <file name="src/main/java/com/screenlake/ui/fragments/SettingsFragment.kt">
         <error line="17" column="1" source="standard:no-wildcard-imports" />

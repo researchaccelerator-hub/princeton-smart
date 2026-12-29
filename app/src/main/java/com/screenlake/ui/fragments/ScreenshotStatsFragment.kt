@@ -24,6 +24,7 @@ import com.screenlake.R
 import com.screenlake.data.database.ScreenshotDatabase
 import com.screenlake.data.database.dao.ScreenshotDao
 import com.screenlake.data.model.AppStat
+import com.screenlake.data.repository.CaptureStateRepository
 import com.screenlake.di.DatabaseModule
 import com.screenlake.recorder.services.ScreenshotService
 import com.screenlake.recorder.services.UploadWorker
@@ -64,6 +65,9 @@ class ScreenshotStatsFragment : Fragment() {
     @Inject
     lateinit var screenshotDao: ScreenshotDao
 
+    @Inject
+    lateinit var captureState: CaptureStateRepository
+
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View? =
         inflater.inflate(R.layout.fragment_screenshot_stats, container, false)
 
@@ -87,7 +91,7 @@ class ScreenshotStatsFragment : Fragment() {
 
         uploadButton.setOnClickListener {
             WorkerProgressManager.clear()
-            if (ScreenshotService.isRunning.value == true) {
+            if (captureState.isRunning == true) {
                 WorkerProgressManager.updateProgress("Manual OCR zip and upload requested.")
                 ScreenshotService.manualOcr.postValue(true)
             } else {

@@ -49,6 +49,7 @@ import com.screenlake.data.database.entity.ScreenshotZipEntity
 import com.screenlake.data.repository.AmplifyRepository
 import com.screenlake.data.repository.CaptureStateRepository
 import com.screenlake.data.repository.GeneralOperationsRepository
+import com.screenlake.data.repository.RunState
 import com.screenlake.data.repository.UploadProgress
 import com.screenlake.databinding.FragmentScreenRecordBinding
 import com.screenlake.di.DatabaseModule
@@ -173,7 +174,7 @@ class ScreenRecordFragment : Fragment(R.layout.fragment_screen_record) {
         // if the user cancelled screen cast permission projection will be null
         if (projection != null) {
             updateMediaProjectionInService(projection!!)
-            ScreenshotService.isRunning.value = true
+            captureState.setRunning(true)
 
             lifecycleScope.launch { saveLog(RECORD_TRIGGERED, "true") }
         }
@@ -466,7 +467,7 @@ class ScreenRecordFragment : Fragment(R.layout.fragment_screen_record) {
             .setTitle(R.string.pause_dialog_title)
             .setIcon(R.drawable.ic_pause_48px)
             .setSingleChoiceItems(listItems, -1) { _, i ->
-                ScreenshotService.pauseTiming.postValue(pauseMinuteOptions[i] * 60000L)
+                captureState.postPauseTiming(pauseMinuteOptions[i] * 60000L)
             }
             .setCancelable(false)
             .setPositiveButton(getString(R.string.done)) { _, _ -> pauseRecording() }
@@ -501,11 +502,6 @@ class ScreenRecordFragment : Fragment(R.layout.fragment_screen_record) {
         context?.startService(stopIntent)
     }
 
-    private fun clearButtonExplainerText() {
-        binding.buttonExplainerText.text = ""
-        binding.explainerText.text = ""
-    }
-
     private fun updateRecording(isRecording: Boolean) {
         this.isRecording = isRecording
     }
@@ -513,52 +509,34 @@ class ScreenRecordFragment : Fragment(R.layout.fragment_screen_record) {
     private fun subscribeToObservers() {
         val backgroundColorTransition = binding.loginFragmentRecordBack.background as TransitionDrawable
 
-        ScreenshotService.isRunning.observe(
-            viewLifecycleOwner,
-            Observer {
-                updateRecording(it)
-                binding.apply {
-                    if (it) {
-                        innerImage.setBackgroundResource(R.drawable.stop_button)
-                        explainerText.text = getString(R.string.recording)
-                        if (innerImage.tag == "record_main") {
-                            backgroundColorTransition.startTransition(CHANGE_BACKGROUND_ANIMATION_TIME)
-                        }
-                        innerImage.tag = "stop_main"
-                        buttonExplainerText.text = ""
-                    } else {
-                        innerImage.setBackgroundResource(R.drawable.record_main)
-                        explainerText.text = getString(R.string.not_recording)
-                        if (innerImage.tag == "stop_main") {
-                            backgroundColorTransition.reverseTransition(CHANGE_BACKGROUND_ANIMATION_TIME)
-                        }
-                        innerImage.tag = "record_main"
+        collectRunState({ it.isRunning }) {
+            updateRecording(it)
+            binding.apply {
+                if (it) {
+                    innerImage.setBackgroundResource(R.drawable.stop_button)
+                    if (innerImage.tag == "record_main") {
+                        backgroundColorTransition.startTransition(CHANGE_BACKGROUND_ANIMATION_TIME)
                     }
+                    innerImage.tag = "stop_main"
+                    buttonExplainerText.text = ""
+                } else {
+                    innerImage.setBackgroundResource(R.drawable.record_main)
+                    if (innerImage.tag == "stop_main") {
+                        backgroundColorTransition.reverseTransition(CHANGE_BACKGROUND_ANIMATION_TIME)
+                    }
+                    innerImage.tag = "record_main"
                 }
             }
-        )
+        }
 
         collectUploadProgress()
 
-        ScreenshotService.isPaused.observe(
-            viewLifecycleOwner,
-            Observer {
-                if (it) {
-                    clearButtonExplainerText()
-                    changePauseToCancel()
-                } else {
-                    clearButtonExplainerText()
-                    changeCancelToPause()
-                }
-            }
-        )
+        collectRunState({ it.isPaused }) {
+            binding.buttonExplainerText.text = ""
+            if (it) changePauseToCancel() else changeCancelToPause()
+        }
 
-        ScreenshotService.pausedTimer.observe(
-            viewLifecycleOwner,
-            Observer {
-                binding.explainerText.text = it
-            }
-        )
+        collectExplainerText()
 
         MainActivity.isWifiConnected.observe(
             viewLifecycleOwner,
@@ -599,7 +577,7 @@ class ScreenRecordFragment : Fragment(R.layout.fragment_screen_record) {
                     triggerVibrateRecordOptions()
                     stopRecording()
                     binding.buttonExplainerText.text = ""
-                    if (ScreenshotService.isPaused.value == true) {
+                    if (captureState.isPaused == true) {
                         changeCancelToPause()
                     }
                 }
@@ -626,13 +604,14 @@ class ScreenRecordFragment : Fragment(R.layout.fragment_screen_record) {
             isTouchedFlag = { isTouchedPause },
             setIsTouchedFlag = { isTouchedPause = it },
             runnableAction = {
-                if (!ScreenshotService.isRunning.isInitialized || ScreenshotService.isRunning.value == false) {
+                // Null (never set in this process) or false: not recording.
+                if (captureState.isRunning != true) {
                     Toast.makeText(activity, R.string.record_must_be_recording_to_pause, Toast.LENGTH_SHORT).show()
                     return@setupTouchListener
                 }
 
                 if (binding.screenRecordFragmentPause.tag == "pause_main") {
-                    if (!ScreenshotService.isRunning.value!!) {
+                    if (!captureState.isRunning!!) {
                         Toast.makeText(activity, R.string.record_not_recording_toast, Toast.LENGTH_LONG).show()
                         return@setupTouchListener
                     }
@@ -725,7 +704,7 @@ class ScreenRecordFragment : Fragment(R.layout.fragment_screen_record) {
 
             // The button tag can lag behind the service; never start a second capture
             // while one is already running.
-            if (ScreenshotService.isRunning.value == true) {
+            if (captureState.isRunning == true) {
                 stopRecording()
             } else {
                 requestPackageUsageStatsPermissions()
@@ -814,6 +793,47 @@ class ScreenRecordFragment : Fragment(R.layout.fragment_screen_record) {
         stopForegroundService(signOut)
         Toast.makeText(activity, getString(R.string.recording_stopped), Toast.LENGTH_LONG).show()
         lifecycleScope.launch { saveLog(RECORD_TRIGGERED, "false") }
+    }
+
+    /**
+     * Shows the status line under the record button, worked out from the whole run state: "not
+     * recording", the pause countdown, or "recording". Three LiveData observers used to write it,
+     * so it showed whichever was written last: a stale countdown could stay after a resume.
+     * Until the service sets the state, the layout's text stays.
+     */
+    private fun collectExplainerText() {
+        viewLifecycleOwner.lifecycleScope.launch {
+            viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                captureState.runState.map { explainerTextFor(it) }.filterNotNull().distinctUntilChanged()
+                    .collect { binding.explainerText.text = it }
+            }
+        }
+    }
+
+    private fun explainerTextFor(state: RunState): String? = when (state.isRunning) {
+        null -> null
+        false -> getString(R.string.not_recording)
+        true -> if (state.isPaused == true) state.pausedTimer.orEmpty() else getString(R.string.recording)
+    }
+
+    /**
+     * Applies one field of [CaptureStateRepository.runState] while the view is started, the way
+     * the LiveData observers it replaces did: nothing until the field is set (null), and on a
+     * return to the screen only a value this view has not applied yet, so the button hint these
+     * collectors clear is not cleared again.
+     */
+    private fun <T : Any> collectRunState(field: (RunState) -> T?, apply: (T) -> Unit) {
+        var applied: T? = null
+        viewLifecycleOwner.lifecycleScope.launch {
+            viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                captureState.runState.map(field).filterNotNull().collect {
+                    if (it != applied) {
+                        applied = it
+                        apply(it)
+                    }
+                }
+            }
+        }
     }
 
     /**

@@ -6,6 +6,7 @@ import com.screenlake.data.database.dao.ScreenshotDao
 import com.screenlake.data.database.entity.ScreenshotEntity
 import com.screenlake.data.enums.MobIleStatusEnum
 import com.screenlake.data.repository.AmplifyRepository
+import com.screenlake.data.repository.CaptureStateRepository
 import com.screenlake.data.repository.GeneralOperationsRepository
 import com.screenlake.di.ApplicationScope
 import com.screenlake.di.IoDispatcher
@@ -41,6 +42,9 @@ class ScreenCollectorSvc @Inject constructor(
 
     @Inject
     lateinit var cloudAuthentication: CloudAuthentication
+
+    @Inject
+    lateinit var captureState: CaptureStateRepository
 
     @Inject
     @ApplicationScope
@@ -140,7 +144,7 @@ class ScreenCollectorSvc @Inject constructor(
             Timber.tag("Metrics").d("Emmitting metrics.")
             System.gc()
 
-            generalOperationsRepository.saveLog(IS_RECORDING, ScreenshotService.isRunning.value.toString())
+            generalOperationsRepository.saveLog(IS_RECORDING, captureState.isRunning.toString())
             generalOperationsRepository.saveLog(IS_CONNECTED, HardwareChecks.isConnected(context).toString())
             generalOperationsRepository.saveLog(IS_POWERED, ScreenshotService.isPowerConnected.value.toString())
             generalOperationsRepository.saveLog(OCR_NOT, getOCRScreenshotCount().toString())
@@ -149,7 +153,7 @@ class ScreenCollectorSvc @Inject constructor(
             val status = amplifyRepository.getMobileStatus(context)
             val statusEnum = MobIleStatusEnum.TERMINATED.toString()
             if (status?.mobileStatus == statusEnum) {
-                ScreenshotService.isRunning.postValue(false)
+                captureState.postRunning(false)
                 amplifyRepository.confirmMobileStatusChange(status.id)
             }
 

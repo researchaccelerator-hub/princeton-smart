@@ -21,9 +21,6 @@ import org.robolectric.annotation.Config
 class ScreenshotServiceInitialValuesCharacterizationTest {
 
     private val liveDatas: Map<String, MutableLiveData<*>> = mapOf(
-        "isPaused" to ScreenshotService.isPaused,
-        "isRunning" to ScreenshotService.isRunning,
-        "pauseTiming" to ScreenshotService.pauseTiming,
         "isActionScreenOff" to ScreenshotService.isActionScreenOff,
         "manualOcr" to ScreenshotService.manualOcr,
         "optimizeUploads" to ScreenshotService.optimizeUploads
@@ -45,17 +42,11 @@ class ScreenshotServiceInitialValuesCharacterizationTest {
     }
 
     @Test
-    fun `initial values reset a paused recording to idle with a 5 minute pause length`() {
-        ScreenshotService.isPaused.value = true
-        ScreenshotService.isRunning.value = true
-        ScreenshotService.pauseTiming.value = 60_000L
+    fun `initial values reset the companion values still held by the service`() {
         ScreenshotService.isActionScreenOff.value = false
 
         ScreenshotService.postInitialValues()
 
-        assertEquals(false, ScreenshotService.isPaused.value)
-        assertEquals(false, ScreenshotService.isRunning.value)
-        assertEquals(300_000L, ScreenshotService.pauseTiming.value)
         assertEquals(true, ScreenshotService.isActionScreenOff.value)
         assertEquals(false, ScreenshotService.manualOcr.value)
         assertEquals(false, ScreenshotService.optimizeUploads.value)

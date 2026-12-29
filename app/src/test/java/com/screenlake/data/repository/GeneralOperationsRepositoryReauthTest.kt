@@ -51,6 +51,8 @@ class GeneralOperationsRepositoryReauthTest {
     private lateinit var panelDao: PanelDao
     private lateinit var cloudAuthentication: CloudAuthentication
 
+    private val captureState = CaptureStateRepository()
+
     private fun buildRepository(): GeneralOperationsRepository {
         val context: Context = ApplicationProvider.getApplicationContext()
         userDao = mockk(relaxed = true)
@@ -78,6 +80,7 @@ class GeneralOperationsRepositoryReauthTest {
             packageEventDao = mockk<PackageEventDao>(relaxed = true)
         )
         repo.cloudAuthentication = cloudAuthentication
+        repo.captureState = captureState
         return repo
     }
 
@@ -113,7 +116,7 @@ class GeneralOperationsRepositoryReauthTest {
     fun `forceSignOutForCredentialExpiry stops recording when it is active`() = runTest {
         val repo = buildRepository()
         val context: Application = ApplicationProvider.getApplicationContext()
-        ScreenshotService.isRunning.value = true
+        captureState.setRunning(true)
 
         repo.forceSignOutForCredentialExpiry(outgoingUser("participant@example.com"))
 
@@ -127,7 +130,7 @@ class GeneralOperationsRepositoryReauthTest {
     fun `forceSignOutForCredentialExpiry does not start the service when recording is not active`() = runTest {
         val repo = buildRepository()
         val context: Application = ApplicationProvider.getApplicationContext()
-        ScreenshotService.isRunning.value = false
+        captureState.setRunning(false)
 
         repo.forceSignOutForCredentialExpiry(outgoingUser("participant@example.com"))
 

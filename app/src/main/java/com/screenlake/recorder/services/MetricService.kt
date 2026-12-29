@@ -3,6 +3,7 @@ package com.screenlake.recorder.services
 import android.app.job.JobParameters
 import android.app.job.JobService
 import com.screenlake.data.database.entity.UserEntity
+import com.screenlake.data.repository.CaptureStateRepository
 import com.screenlake.data.repository.GeneralOperationsRepository
 import com.screenlake.di.ApplicationScope
 import com.screenlake.di.IoDispatcher
@@ -19,6 +20,9 @@ class MetricService : JobService() {
 
     @Inject
     lateinit var generalOperationsRepository: GeneralOperationsRepository
+
+    @Inject
+    lateinit var captureState: CaptureStateRepository
 
     @Inject
     @ApplicationScope
@@ -60,7 +64,7 @@ class MetricService : JobService() {
             // Log metric details to genOp
             generalOperationsRepository.saveLog(
                 "METRIC_SERVICE_RUN_RECORDING",
-                ScreenshotService.isRunning.value.toString()
+                captureState.isRunning.toString()
             )
         } catch (e: Exception) {
             Timber.tag(tag).e(e, "Error while running the metric job.")

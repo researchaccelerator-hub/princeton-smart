@@ -5,7 +5,6 @@ import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import com.screenlake.R
 import com.screenlake.recorder.constants.ResearchConfig
-import com.screenlake.recorder.services.ScreenshotService.Companion.lastReEnableNotificationSent
 
 class MetricWorker(context: Context, workerParams: WorkerParameters) : CoroutineWorker(context, workerParams) {
 
@@ -16,8 +15,6 @@ class MetricWorker(context: Context, workerParams: WorkerParameters) : Coroutine
         if (isOlderThanThirtyMinutes(ScreenshotService.lastIsAliveTime)) {
             val notiManager = NotificationHelper(context)
             notiManager.createNotificationChannel()
-
-            lastReEnableNotificationSent = System.currentTimeMillis()
 
             NotificationHelper(context).showNotification(
                 context.getString(R.string.app_name),

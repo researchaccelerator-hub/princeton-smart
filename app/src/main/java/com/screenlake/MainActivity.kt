@@ -68,7 +68,6 @@ class MainActivity :
         if (resultCode == Activity.RESULT_OK && data != null) {
             logProjectionPromptEvent("result=granted")
             ScreenshotService.suppressMediaProjectionPromptUntilUnlock.set(false)
-            ScreenshotService.isProjectionValid.postValue(true)
             startScreenRecordService(resultCode, data)
         } else {
             logProjectionPromptEvent("result=denied")

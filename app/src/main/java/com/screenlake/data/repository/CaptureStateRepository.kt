@@ -194,11 +194,18 @@ data class CaptureSettings(
 data class ServiceStatus(
     /** Whether the last screenshot zip upload succeeded (CSV uploads are not counted). Null before any. */
     val lastUploadSuccessful: Boolean? = null,
-    /** When an upload last finished, from the S3 response. Null before any. */
+    /**
+     * When the latest screenshot zip upload attempt started: the device clock when its S3 path
+     * was built, before the request is sent. Not a completion time; CSV uploads do not set it.
+     * Null before any.
+     */
     val lastUploadTime: Long? = null,
     /** When the last OCR run started. */
     val lastOcrTime: Long = 0L,
-    /** When the capture loop last took a screenshot; the metric worker warns when it is 30 minutes old. */
+    /**
+     * When the capture loop last started a screenshot attempt (it skips paused and locked
+     * periods). The metric worker warns when it is 30 minutes old.
+     */
     val lastIsAliveTime: Long = 0L
 )
 

@@ -7,6 +7,7 @@ import androidx.test.core.app.ApplicationProvider
 import com.amazonaws.AmazonServiceException
 import com.screenlake.data.database.entity.UserEntity
 import com.screenlake.data.repository.AwsService
+import com.screenlake.data.repository.CaptureStateRepository
 import com.screenlake.data.repository.GeneralOperationsRepository
 import com.screenlake.recorder.constants.ConstantSettings
 import com.screenlake.recorder.upload.AwsConfigurationException
@@ -54,43 +55,31 @@ class RealUploadHandlerOutcomeCharacterizationTest {
     private val util = mockk<Util>(relaxed = true)
     private val created = mutableListOf<File>()
 
-    private var savedSuccessful: Boolean? = null
-    private var savedTime: Long? = null
+    private val captureState = CaptureStateRepository()
 
     @Before
     fun setUp() {
         // Run LiveData tasks immediately: the real main-thread handler is bound to the first
         // test's Robolectric looper, so a later test would never see a postValue.
         LiveDataTestSupport.runTasksImmediately()
-        LiveDataTestSupport.clearPendingPost(
-            ScreenshotService.lastUploadSuccessful,
-            ScreenshotService.lastUploadTime,
-            UploadWorker.uploadFeedback
-        )
-        savedSuccessful = ScreenshotService.lastUploadSuccessful.value
-        savedTime = ScreenshotService.lastUploadTime.value
-        // Observed values are set with setValue-style access below, so start from a known state.
-        ScreenshotService.lastUploadSuccessful.value = null
-        ScreenshotService.lastUploadTime.value = null
+        LiveDataTestSupport.clearPendingPost(UploadWorker.uploadFeedback)
         coEvery { util.generates3ShareUrl(any(), any(), any()) } returns "https://s3.example.invalid/upload"
     }
 
     @After
     fun tearDown() {
         LiveDataTestSupport.restoreExecutor()
-        ScreenshotService.lastUploadSuccessful.value = savedSuccessful
-        ScreenshotService.lastUploadTime.value = savedTime
         created.forEach { it.delete() }
     }
 
     /** postValue runs immediately (see setUp), so the value is readable right after the upload. */
     private fun <T> read(liveData: LiveData<T>): T? = liveData.value
 
-    private fun lastSuccessful() = read(ScreenshotService.lastUploadSuccessful)
+    private fun lastSuccessful() = captureState.status.value.lastUploadSuccessful
 
-    private fun lastTime() = read(ScreenshotService.lastUploadTime)
+    private fun lastTime() = captureState.status.value.lastUploadTime
 
-    private fun handler() = RealUploadHandler(context, awsService, repository, util)
+    private fun handler() = RealUploadHandler(context, awsService, repository, util, captureState)
 
     private fun file(name: String): File = File(context.cacheDir, name).apply {
         writeText("dummy")
@@ -211,7 +200,7 @@ class RealUploadHandlerOutcomeCharacterizationTest {
 
     @Test
     fun `a successful csv upload leaves the last upload status alone`() = runTest {
-        ScreenshotService.lastUploadSuccessful.value = false
+        captureState.setLastUploadResult(false)
         respond(200)
 
         handler().uploadFile(file("log_data_2.csv"), entryId = null, user = user())

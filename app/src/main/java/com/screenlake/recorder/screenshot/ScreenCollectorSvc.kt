@@ -144,7 +144,7 @@ class ScreenCollectorSvc @Inject constructor(
 
             generalOperationsRepository.saveLog(IS_RECORDING, captureState.isRunning.toString())
             generalOperationsRepository.saveLog(IS_CONNECTED, HardwareChecks.isConnected(context).toString())
-            generalOperationsRepository.saveLog(IS_POWERED, ScreenshotService.isPowerConnected.value.toString())
+            generalOperationsRepository.saveLog(IS_POWERED, HardwareChecks.isPowerConnected(context).toString())
             generalOperationsRepository.saveLog(OCR_NOT, getOCRScreenshotCount().toString())
             generalOperationsRepository.saveLog(OCR_DONE, generalOperationsRepository.getScreenshotCount().toString())
 

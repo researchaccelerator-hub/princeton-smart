@@ -21,6 +21,7 @@ import com.screenlake.data.database.dao.UploadDailyDao
 import com.screenlake.data.database.dao.UploadHistoryDao
 import com.screenlake.data.database.dao.UserDao
 import com.screenlake.data.repository.AwsService
+import com.screenlake.data.repository.CaptureStateRepository
 import com.screenlake.data.repository.GeneralOperationsRepository
 import com.screenlake.recorder.authentication.CognitoSessionAuthenticator
 import com.screenlake.recorder.authentication.RealCognitoSessionAuthenticator
@@ -56,8 +57,9 @@ object DatabaseModule {
         context: Context,
         awsService: AwsService,
         generalOperationsRepository: GeneralOperationsRepository,
-        util: Util
-    ): UploadHandler = RealUploadHandler(context, awsService, generalOperationsRepository, util)
+        util: Util,
+        captureState: CaptureStateRepository
+    ): UploadHandler = RealUploadHandler(context, awsService, generalOperationsRepository, util, captureState)
 
     // Fixes a pre-existing gap from Task 3 of the AC-1043 plan: CognitoSessionAuthenticator
     // (interface) and RealCognitoSessionAuthenticator (impl) were added without ever wiring a

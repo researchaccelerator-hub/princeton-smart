@@ -1,18 +1,27 @@
 package com.screenlake.recorder.services
 
 import android.content.Context
+import androidx.hilt.work.HiltWorker
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import com.screenlake.R
+import com.screenlake.data.repository.CaptureStateRepository
 import com.screenlake.recorder.constants.ResearchConfig
+import dagger.assisted.Assisted
+import dagger.assisted.AssistedInject
 
-class MetricWorker(context: Context, workerParams: WorkerParameters) : CoroutineWorker(context, workerParams) {
+@HiltWorker
+class MetricWorker @AssistedInject constructor(
+    @Assisted context: Context,
+    @Assisted workerParams: WorkerParameters,
+    private val captureState: CaptureStateRepository
+) : CoroutineWorker(context, workerParams) {
 
     override suspend fun doWork(): Result {
         val context = this@MetricWorker.applicationContext
         var notificationID = 2
 
-        if (isOlderThanThirtyMinutes(ScreenshotService.lastIsAliveTime)) {
+        if (isOlderThanThirtyMinutes(captureState.status.value.lastIsAliveTime)) {
             val notiManager = NotificationHelper(context)
             notiManager.createNotificationChannel()
 

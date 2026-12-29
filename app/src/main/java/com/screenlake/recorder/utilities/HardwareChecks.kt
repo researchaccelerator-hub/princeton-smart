@@ -10,7 +10,6 @@ import android.os.Environment
 import android.os.StatFs
 import androidx.core.content.ContextCompat
 import com.screenlake.MainActivity
-import com.screenlake.recorder.services.ScreenshotService
 import java.lang.ref.WeakReference
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -39,12 +38,9 @@ object HardwareChecks {
 
         val plugged = intent?.getIntExtra(BatteryManager.EXTRA_PLUGGED, -1)
 
-        val result = plugged == BatteryManager.BATTERY_PLUGGED_AC ||
+        return plugged == BatteryManager.BATTERY_PLUGGED_AC ||
             plugged == BatteryManager.BATTERY_PLUGGED_USB ||
             plugged == BatteryManager.BATTERY_PLUGGED_WIRELESS
-
-        ScreenshotService.isPowerConnected.postValue(result)
-        return result
     }
 
     /**

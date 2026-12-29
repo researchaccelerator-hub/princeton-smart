@@ -97,21 +97,14 @@ class ScreenshotService :
     Service(),
     ScreenStateReceiver.ScreenStateCallback {
     companion object {
-        var lastOcrTime = 0L
         var manualOcr = MutableLiveData<Boolean>()
         var screenshotZipDuplicateTracker = HashSet<String>()
         var isActionScreenOff = MutableLiveData<Boolean>()
-        var lastIsAliveTime = 0L
 
         // Written by ScreenRecordFragment.updateMediaProjectionInService(); the service
         // uses its own private mediaProjection instance, but this companion reference
         // must remain for the fragment to compile.
         var projection: MediaProjection? = null
-
-        var lastUploadSuccessful = MutableLiveData<Boolean>()
-        var lastUploadTime = MutableLiveData<Long>()
-
-        val isPowerConnected = MutableLiveData<Boolean>()
 
         var appNameVsPackageName = mapOf<String, String>()
 
@@ -1045,7 +1038,7 @@ class ScreenshotService :
                         if (captureState.isPaused != true && !isScreenLocked.get()) {
                             try {
                                 withTimeout(SCREENSHOT_TIMEOUT_MS) {
-                                    lastIsAliveTime = System.currentTimeMillis()
+                                    captureState.setLastIsAliveTime(System.currentTimeMillis())
                                     takeScreenshot()
                                 }
                                 if (consecutiveErrors.get() > 0) {
@@ -1908,8 +1901,10 @@ class ScreenshotService :
                     )
                     Timber.tag(TAG).d("Starting OCR: ${screenshots.size} images in the first batch.")
 
-                    if ((screenshots.size >= OCR_IMAGE_THRESHOLD && isOlderThanTwoHours(lastOcrTime)) || bypassGates) {
-                        lastOcrTime = System.currentTimeMillis()
+                    val ocrDue = screenshots.size >= OCR_IMAGE_THRESHOLD &&
+                        isOlderThanTwoHours(captureState.status.value.lastOcrTime)
+                    if (ocrDue || bypassGates) {
+                        captureState.setLastOcrTime(System.currentTimeMillis())
 
                         // A manual request already started a fresh log with its request entry.
                         if (!manualRequest) {

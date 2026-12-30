@@ -136,7 +136,7 @@ class UploadWorkerRunTest {
                     appContext: Context,
                     workerClassName: String,
                     workerParameters: WorkerParameters
-                ): ListenableWorker = ZipFileWorker(appContext, workerParameters, repository)
+                ): ListenableWorker = ZipFileWorker(appContext, workerParameters, repository, CaptureStateRepository())
             })
             .build()
 

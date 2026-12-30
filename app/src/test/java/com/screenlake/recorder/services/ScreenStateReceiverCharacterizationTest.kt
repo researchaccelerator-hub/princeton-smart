@@ -4,12 +4,10 @@ import android.app.Application
 import android.content.Context
 import android.content.Intent
 import androidx.test.core.app.ApplicationProvider
-import com.screenlake.testutil.LiveDataTestSupport
+import com.screenlake.data.repository.CaptureStateRepository
 import dagger.hilt.internal.GeneratedComponentManager
 import io.mockk.mockk
-import org.junit.After
 import org.junit.Assert.assertEquals
-import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -33,7 +31,9 @@ class ScreenStateReceiverCharacterizationTest {
 
     private val context: Context = ApplicationProvider.getApplicationContext()
     private val events = mutableListOf<String>()
-    private var savedGate: Boolean? = null
+
+    // Posted writes run at once, as the old test did with an immediate LiveData executor.
+    private val captureState = CaptureStateRepository().apply { postToMain = { it.run() } }
 
     private val callback = object : ScreenStateReceiver.ScreenStateCallback {
         override fun onScreenOn() {
@@ -47,35 +47,22 @@ class ScreenStateReceiverCharacterizationTest {
         }
     }
 
-    @Before
-    fun setUp() {
-        LiveDataTestSupport.runTasksImmediately()
-        LiveDataTestSupport.clearPendingPost(ScreenshotService.isActionScreenOff)
-        savedGate = ScreenshotService.isActionScreenOff.value
-    }
-
-    @After
-    fun tearDown() {
-        ScreenshotService.isActionScreenOff.value = savedGate
-        LiveDataTestSupport.restoreExecutor()
-    }
-
-    private fun send(action: String) = ScreenStateReceiver(callback).onReceive(context, Intent(action))
+    private fun send(action: String) = ScreenStateReceiver(callback, captureState).onReceive(context, Intent(action))
 
     @Test
     fun `the first screen off after an unlock ends the session and later ones are ignored`() {
-        ScreenshotService.isActionScreenOff.value = true
+        captureState.setScreenOffGateArmed(true)
 
         send(Intent.ACTION_SCREEN_OFF)
         send(Intent.ACTION_SCREEN_OFF)
 
         assertEquals(listOf("off"), events)
-        assertEquals(false, ScreenshotService.isActionScreenOff.value)
+        assertEquals(false, captureState.isScreenOffGateArmed)
     }
 
     @Test
     fun `screen off is ignored when the gate was never armed`() {
-        ScreenshotService.isActionScreenOff.value = null
+        captureState.setScreenOffGateArmed(null)
 
         send(Intent.ACTION_SCREEN_OFF)
 
@@ -84,7 +71,7 @@ class ScreenStateReceiverCharacterizationTest {
 
     @Test
     fun `unlock starts the next session and rearms the gate`() {
-        ScreenshotService.isActionScreenOff.value = false
+        captureState.setScreenOffGateArmed(false)
 
         send(Intent.ACTION_USER_PRESENT)
         send(Intent.ACTION_SCREEN_OFF)
@@ -94,22 +81,22 @@ class ScreenStateReceiverCharacterizationTest {
 
     @Test
     fun `screen on does not touch the gate`() {
-        ScreenshotService.isActionScreenOff.value = false
+        captureState.setScreenOffGateArmed(false)
 
         send(Intent.ACTION_SCREEN_ON)
         send(Intent.ACTION_SCREEN_OFF)
 
         assertEquals(listOf("on"), events)
-        assertEquals(false, ScreenshotService.isActionScreenOff.value)
+        assertEquals(false, captureState.isScreenOffGateArmed)
     }
 
     @Test
     fun `an unrelated action does nothing`() {
-        ScreenshotService.isActionScreenOff.value = true
+        captureState.setScreenOffGateArmed(true)
 
         send(Intent.ACTION_BATTERY_LOW)
 
         assertEquals(emptyList<String>(), events)
-        assertEquals(true, ScreenshotService.isActionScreenOff.value)
+        assertEquals(true, captureState.isScreenOffGateArmed)
     }
 }

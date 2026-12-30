@@ -19,7 +19,7 @@ class TestWorkerFactory(
         workerParameters: WorkerParameters
     ): ListenableWorker? = when (workerClassName) {
         ZipFileWorker::class.java.name ->
-            ZipFileWorker(appContext, workerParameters, generalOperationsRepository)
+            ZipFileWorker(appContext, workerParameters, generalOperationsRepository, CaptureStateRepository())
 
         UploadWorker::class.java.name ->
             UploadWorker(

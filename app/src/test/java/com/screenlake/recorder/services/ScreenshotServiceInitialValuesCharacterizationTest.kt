@@ -1,52 +1,62 @@
 package com.screenlake.recorder.services
 
-import android.app.Application
-import androidx.lifecycle.MutableLiveData
-import com.screenlake.testutil.LiveDataTestSupport
-import org.junit.After
+import com.screenlake.data.repository.CaptureStateRepository
 import org.junit.Assert.assertEquals
-import org.junit.Before
+import org.junit.Assert.assertNull
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
-import org.robolectric.annotation.Config
 
 /**
- * The recording state a fresh service (and a sign-out) starts from: not recording, not paused,
- * a 5 minute pause length, and the screen-off gate armed. The pause and resume transitions
- * themselves live in private service methods and are not covered here.
+ * The screen and OCR flags a fresh service (and a sign-out) start from: no OCR requested and the
+ * screen-off gate armed. The pause and resume transitions themselves live in private service
+ * methods and are not covered here.
  */
-@RunWith(RobolectricTestRunner::class)
-@Config(sdk = [28], application = Application::class)
 class ScreenshotServiceInitialValuesCharacterizationTest {
 
-    private val liveDatas: Map<String, MutableLiveData<*>> = mapOf(
-        "isActionScreenOff" to ScreenshotService.isActionScreenOff,
-        "manualOcr" to ScreenshotService.manualOcr
-    )
-    private val saved = mutableMapOf<String, Any?>()
+    private val mainQueue = ArrayDeque<Runnable>()
+    private val captureState = CaptureStateRepository().apply { postToMain = { mainQueue.addLast(it) } }
 
-    @Before
-    fun setUp() {
-        LiveDataTestSupport.runTasksImmediately()
-        LiveDataTestSupport.clearPendingPost(*liveDatas.values.toTypedArray())
-        liveDatas.forEach { (name, data) -> saved[name] = data.value }
-    }
-
-    @After
-    fun tearDown() {
-        @Suppress("UNCHECKED_CAST")
-        liveDatas.forEach { (name, data) -> (data as MutableLiveData<Any?>).value = saved[name] }
-        LiveDataTestSupport.restoreExecutor()
+    private fun runMainQueue() {
+        while (mainQueue.isNotEmpty()) mainQueue.removeFirst().run()
     }
 
     @Test
-    fun `initial values reset the companion values still held by the service`() {
-        ScreenshotService.isActionScreenOff.value = false
+    fun `both flags start unset in a new process`() {
+        assertNull(captureState.isOcrRequested)
+        assertNull(captureState.isScreenOffGateArmed)
+    }
 
-        ScreenshotService.postInitialValues()
+    @Test
+    fun `initial values reset the flags once the main thread runs the posts`() {
+        captureState.setScreenOffGateArmed(false)
+        captureState.postOcrRequested(true)
+        runMainQueue()
 
-        assertEquals(true, ScreenshotService.isActionScreenOff.value)
-        assertEquals(false, ScreenshotService.manualOcr.value)
+        captureState.postInitialScreenAndOcrFlags()
+        assertEquals(false, captureState.isScreenOffGateArmed)
+        assertEquals(true, captureState.isOcrRequested)
+
+        runMainQueue()
+        assertEquals(true, captureState.isScreenOffGateArmed)
+        assertEquals(false, captureState.isOcrRequested)
+    }
+
+    @Test
+    fun `posts made before the main thread runs are merged and the latest wins`() {
+        captureState.postScreenOffGateArmed(false)
+        captureState.postScreenOffGateArmed(true)
+        captureState.postOcrRequested(true)
+        captureState.postOcrRequested(false)
+
+        runMainQueue()
+
+        assertEquals(true, captureState.isScreenOffGateArmed)
+        assertEquals(false, captureState.ocrRequested.value)
+    }
+
+    @Test
+    fun `a zipped file name is reported as a duplicate the second time`() {
+        assertEquals(true, captureState.recordZippedFileName("a.jpg"))
+        assertEquals(true, captureState.recordZippedFileName("b.jpg"))
+        assertEquals(false, captureState.recordZippedFileName("a.jpg"))
     }
 }

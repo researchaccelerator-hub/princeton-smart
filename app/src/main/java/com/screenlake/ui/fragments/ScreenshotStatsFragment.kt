@@ -153,13 +153,18 @@ class ScreenshotStatsFragment : Fragment() {
         }
 
         val batteryOptimizationSwitch = view.findViewById<SwitchCompat>(R.id.switch_battery_optimization)
+        // Not tappable until the stored value is shown and the listener is attached, so a tap
+        // during a slow load is not overwritten by the loaded value.
+        batteryOptimizationSwitch.isEnabled = false
         viewLifecycleOwner.lifecycleScope.launch {
             // Show the stored value before listening, so loading it does not count as a change.
             batteryOptimizationSwitch.isChecked = settingsRepository.isBatteryOptimizationDisabled()
             batteryOptimizationSwitch.setOnCheckedChangeListener { _, isChecked ->
                 captureState.setOptimizeUploads(isChecked)
-                lifecycleScope.launch { settingsRepository.setBatteryOptimizationDisabled(isChecked) }
+                // App-scoped save: leaving this screen does not cancel it.
+                settingsRepository.setBatteryOptimizationDisabled(isChecked)
             }
+            batteryOptimizationSwitch.isEnabled = true
         }
 
         // Load data

@@ -53,7 +53,6 @@ import com.screenlake.recorder.utilities.BaseUtility.getForegroundTaskPackageNam
 import com.screenlake.recorder.utilities.ScreenshotBitmap
 import com.screenlake.recorder.utilities.TimeUtility
 import com.screenlake.recorder.utilities.record
-import com.screenlake.recorder.utilities.silence
 import com.screenlake.recorder.viewmodels.WorkerProgressManager
 import dagger.hilt.android.AndroidEntryPoint
 import jakarta.inject.Inject
@@ -83,6 +82,7 @@ import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
@@ -304,6 +304,14 @@ class ScreenshotService :
                 captureState.resetCapturedThisRun()
             }
 
+            // Follow the participant's choice for this service's lifetime. A save from the Stats
+            // screen reaches the capture loop, and an older read cannot overwrite a newer choice.
+            coroutineScope.launch {
+                settingsRepository.batteryOptimizationDisabled
+                    .catch { (it as? Exception)?.record() }
+                    .collect { captureState.setOptimizeUploads(it) }
+            }
+
             // Register screen state receiver
             screenStateReceiver = ScreenStateReceiver(this, captureState)
             screenStateReceiver?.register(this)
@@ -384,10 +392,6 @@ class ScreenshotService :
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         try {
-            coroutineScope.launch {
-                silence { captureState.setOptimizeUploads(settingsRepository.isBatteryOptimizationDisabled()) }
-            }
-
             if (intent != null) {
                 when (intent.action) {
                     ACTION_STOP_SERVICE -> handleStop(startId, intent.getBooleanExtra(EXTRA_SIGN_OUT, false))

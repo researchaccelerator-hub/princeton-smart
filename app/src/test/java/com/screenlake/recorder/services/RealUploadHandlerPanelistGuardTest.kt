@@ -3,9 +3,9 @@ package com.screenlake.recorder.services
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import com.screenlake.data.database.entity.UserEntity
+import com.screenlake.data.repository.AccountRepository
 import com.screenlake.data.repository.AwsService
 import com.screenlake.data.repository.CaptureStateRepository
-import com.screenlake.data.repository.GeneralOperationsRepository
 import com.screenlake.data.repository.LogRepository
 import com.screenlake.data.repository.ScreenshotZipRepository
 import com.screenlake.recorder.upload.Util
@@ -22,7 +22,7 @@ import org.robolectric.annotation.Config
 /**
  * A fresh login only ever creates a bare UserEntity with just an email -- the invite code
  * (emailHash) and tenant/panel assignment are either restored (same participant reconnecting,
- * see GeneralOperationsRepository.reconcilePendingReauthUser) or missing entirely (a genuinely
+ * see AccountRepository.reconcilePendingReauthUser) or missing entirely (a genuinely
  * new participant who hasn't entered their invite code yet). Uploading before that information
  * is present would write to a placeholder or literally-"null" S3 path, so uploadFile() must
  * refuse to even attempt it.
@@ -33,14 +33,14 @@ class RealUploadHandlerPanelistGuardTest {
 
     private val context: Context = ApplicationProvider.getApplicationContext()
     private val awsService = mockk<AwsService>()
-    private val generalOperationsRepository = mockk<GeneralOperationsRepository>(relaxed = true)
+    private val accountRepository = mockk<AccountRepository>(relaxed = true)
     private val logRepository = mockk<LogRepository>(relaxed = true)
     private val util = mockk<Util>()
 
     private fun buildHandler() = RealUploadHandler(
         context,
         awsService,
-        generalOperationsRepository,
+        accountRepository,
         mockk<ScreenshotZipRepository>(relaxed = true),
         logRepository,
         util,

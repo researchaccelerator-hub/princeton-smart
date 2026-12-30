@@ -8,7 +8,7 @@ import javax.inject.Singleton
 @Singleton
 class UserRepository @Inject constructor(private val userDao: UserDao) {
 
-    suspend fun userExist() = userDao.userExists()
+    suspend fun userExists() = userDao.userExists()
 
     suspend fun getUser() = userDao.getUser()
 

@@ -4,17 +4,19 @@ import android.content.Context
 import androidx.work.ListenableWorker
 import androidx.work.WorkerFactory
 import androidx.work.WorkerParameters
+import com.screenlake.data.repository.AccountRepository
 import com.screenlake.data.repository.CaptureStateRepository
-import com.screenlake.data.repository.GeneralOperationsRepository
 import com.screenlake.data.repository.LogRepository
 import com.screenlake.data.repository.ScreenshotZipRepository
+import com.screenlake.data.repository.UserRepository
 import com.screenlake.recorder.services.UploadWorker
 import io.mockk.mockk
 
 class TestWorkerFactoryCredentialFailure(
-    private val generalOperationsRepository: GeneralOperationsRepository,
+    private val userRepository: UserRepository,
     private val logRepository: LogRepository = mockk(relaxed = true),
-    private val screenshotZipRepository: ScreenshotZipRepository = mockk(relaxed = true)
+    private val screenshotZipRepository: ScreenshotZipRepository = mockk(relaxed = true),
+    private val accountRepository: AccountRepository = mockk(relaxed = true)
 ) : WorkerFactory() {
     override fun createWorker(
         appContext: Context,
@@ -26,7 +28,8 @@ class TestWorkerFactoryCredentialFailure(
                 appContext,
                 workerParameters,
                 uploadHandler = CredentialExpiredUploadHandler(),
-                generalOperationsRepository,
+                accountRepository,
+                userRepository,
                 screenshotZipRepository,
                 logRepository,
                 CaptureStateRepository()

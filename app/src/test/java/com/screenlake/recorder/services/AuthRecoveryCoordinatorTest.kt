@@ -6,7 +6,7 @@ import android.app.NotificationManager
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import com.screenlake.data.database.entity.UserEntity
-import com.screenlake.data.repository.GeneralOperationsRepository
+import com.screenlake.data.repository.AccountRepository
 import com.screenlake.data.repository.LogRepository
 import com.screenlake.recorder.constants.ConstantSettings
 import io.mockk.coVerify
@@ -32,7 +32,7 @@ import org.robolectric.annotation.Config
 class AuthRecoveryCoordinatorTest {
 
     private val context: Context = ApplicationProvider.getApplicationContext()
-    private val repository = mockk<GeneralOperationsRepository>(relaxed = true)
+    private val repository = mockk<AccountRepository>(relaxed = true)
     private val logRepository = mockk<LogRepository>(relaxed = true)
     private val user = UserEntity(email = "participant@example.com", emailHash = "1234")
     private val threshold = ConstantSettings.CREDENTIAL_FAILURE_NOTIFICATION_THRESHOLD

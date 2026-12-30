@@ -10,10 +10,11 @@ import androidx.work.WorkerParameters
 import androidx.work.testing.TestListenableWorkerBuilder
 import com.screenlake.data.database.entity.ScreenshotZipEntity
 import com.screenlake.data.database.entity.UserEntity
+import com.screenlake.data.repository.AccountRepository
 import com.screenlake.data.repository.CaptureStateRepository
-import com.screenlake.data.repository.GeneralOperationsRepository
 import com.screenlake.data.repository.LogRepository
 import com.screenlake.data.repository.ScreenshotZipRepository
+import com.screenlake.data.repository.UserRepository
 import com.screenlake.recorder.constants.ConstantSettings
 import com.screenlake.recorder.viewmodels.WorkerProgressManager
 import io.mockk.coEvery
@@ -45,7 +46,8 @@ import org.robolectric.annotation.Config
 class UploadWorkerOutcomeCharacterizationTest {
 
     private val context: Context = ApplicationProvider.getApplicationContext()
-    private val repository: GeneralOperationsRepository = mockk(relaxed = true)
+    private val repository: AccountRepository = mockk(relaxed = true)
+    private val userRepository: UserRepository = mockk(relaxed = true)
     private val logRepository: LogRepository = mockk(relaxed = true)
     private val zipRepository: ScreenshotZipRepository = mockk(relaxed = true)
     private val handler: UploadHandler = mockk()
@@ -62,8 +64,8 @@ class UploadWorkerOutcomeCharacterizationTest {
         savedIsRunning = UploadWorker.isRunning
         UploadWorker.isRunning = false
         WorkerProgressManager.clear()
-        coEvery { repository.userExists() } returns true
-        coEvery { repository.getUser() } returns UserEntity(email = "p@example.org")
+        coEvery { userRepository.userExists() } returns true
+        coEvery { userRepository.getUser() } returns UserEntity(email = "p@example.org")
         coEvery { zipRepository.getZipsToUpload() } returns emptyList()
         every { repository.incrementCredentialFailureCount() } returns 1
         coEvery { handler.isNetworkConnected() } returns true
@@ -93,7 +95,7 @@ class UploadWorkerOutcomeCharacterizationTest {
 
     @Test
     fun `without a registered user the run succeeds and never touches the network`() = runBlocking {
-        coEvery { repository.userExists() } returns false
+        coEvery { userRepository.userExists() } returns false
         coEvery { zipRepository.getZipsToUpload() } returns listOf(zip(1))
 
         assertEquals(Result.success(), worker().doWork())
@@ -412,6 +414,7 @@ class UploadWorkerOutcomeCharacterizationTest {
                 workerParameters,
                 handler,
                 repository,
+                userRepository,
                 zipRepository,
                 logRepository,
                 CaptureStateRepository()

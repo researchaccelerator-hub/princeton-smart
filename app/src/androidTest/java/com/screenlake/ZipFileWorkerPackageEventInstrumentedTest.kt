@@ -8,10 +8,10 @@ import androidx.work.testing.TestListenableWorkerBuilder
 import com.screenlake.data.TestWorkerFactory
 import com.screenlake.data.database.entity.PackageEventEntity
 import com.screenlake.data.database.entity.UserEntity
-import com.screenlake.data.repository.GeneralOperationsRepository
 import com.screenlake.data.repository.PackageEventRepository
 import com.screenlake.data.repository.ScreenshotRepository
 import com.screenlake.data.repository.ScreenshotZipRepository
+import com.screenlake.data.repository.UserRepository
 import com.screenlake.recorder.constants.ResearchConfig
 import com.screenlake.recorder.services.ZipFileWorker
 import io.mockk.coEvery
@@ -32,7 +32,7 @@ import timber.log.Timber
 class ZipFileWorkerPackageEventInstrumentedTest {
 
     private lateinit var context: Context
-    private lateinit var genOp: GeneralOperationsRepository
+    private lateinit var userRepository: UserRepository
     private lateinit var packageEvents: PackageEventRepository
     private lateinit var screenshots: ScreenshotRepository
     private lateinit var zips: ScreenshotZipRepository
@@ -41,7 +41,7 @@ class ZipFileWorkerPackageEventInstrumentedTest {
     fun setUp() {
         Timber.plant(Timber.DebugTree())
         context = ApplicationProvider.getApplicationContext()
-        genOp = mockk(relaxed = true)
+        userRepository = mockk(relaxed = true)
         packageEvents = mockk(relaxed = true)
         screenshots = mockk(relaxed = true)
         zips = mockk(relaxed = true)
@@ -68,7 +68,7 @@ class ZipFileWorkerPackageEventInstrumentedTest {
         ).apply { id = 1 }
 
         coEvery { screenshots.getScreenshotCount() } returns 0
-        coEvery { genOp.getUser() } returns UserEntity(
+        coEvery { userRepository.getUser() } returns UserEntity(
             email = "test@example.com",
             panelId = "1",
             panelName = "Test Panel",
@@ -95,7 +95,7 @@ class ZipFileWorkerPackageEventInstrumentedTest {
         every { ResearchConfig.LOG_PACKAGE_EVENTS } returns true
 
         coEvery { screenshots.getScreenshotCount() } returns 0
-        coEvery { genOp.getUser() } returns UserEntity(
+        coEvery { userRepository.getUser() } returns UserEntity(
             email = "test@example.com",
             panelId = "1",
             panelName = "Test Panel",
@@ -131,7 +131,7 @@ class ZipFileWorkerPackageEventInstrumentedTest {
         ).apply { id = 1 }
 
         coEvery { screenshots.getScreenshotCount() } returns 0
-        coEvery { genOp.getUser() } returns UserEntity(
+        coEvery { userRepository.getUser() } returns UserEntity(
             email = "test@example.com",
             panelId = "1",
             panelName = "Test Panel",
@@ -154,7 +154,7 @@ class ZipFileWorkerPackageEventInstrumentedTest {
     }
 
     private fun workerFactory() = TestWorkerFactory(
-        genOp,
+        userRepository,
         packageEventRepository = packageEvents,
         screenshotRepository = screenshots,
         screenshotZipRepository = zips

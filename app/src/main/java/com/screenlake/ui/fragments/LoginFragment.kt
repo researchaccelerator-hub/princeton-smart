@@ -31,8 +31,8 @@ import com.screenlake.R
 import com.screenlake.data.database.dao.LogEventDao
 import com.screenlake.data.database.entity.LogEventEntity
 import com.screenlake.data.database.entity.UserEntity
+import com.screenlake.data.repository.AccountRepository
 import com.screenlake.data.repository.AmplifyRepository
-import com.screenlake.data.repository.GeneralOperationsRepository
 import com.screenlake.data.repository.LogRepository
 import com.screenlake.databinding.FragmentLoginBinding
 import com.screenlake.recorder.authentication.CloudAuthentication
@@ -63,7 +63,7 @@ class LoginFragment : Fragment() {
     lateinit var cloudAuthentication: CloudAuthentication
 
     @Inject
-    lateinit var generalOperationsRepository: GeneralOperationsRepository
+    lateinit var accountRepository: AccountRepository
 
     @Inject
     lateinit var logRepository: LogRepository
@@ -284,7 +284,7 @@ class LoginFragment : Fragment() {
             }
             // A different account: record whose data it is and remove that user without signing
             // out the account that just signed in; the different-account warning follows.
-            generalOperationsRepository.signOutKeepingData(stored)
+            accountRepository.signOutKeepingData(stored)
         }
 
         if (!userModel.userExist()) {
@@ -292,7 +292,7 @@ class LoginFragment : Fragment() {
 
             val userEmail = user?.email
             if (!userEmail.isNullOrBlank()) {
-                if (generalOperationsRepository.pendingReauthUserDiffersFrom(userEmail)) {
+                if (accountRepository.pendingReauthUserDiffersFrom(userEmail)) {
                     confirmDifferentAccount(user)
                 } else {
                     completeLogin(user)
@@ -310,7 +310,7 @@ class LoginFragment : Fragment() {
     /**
      * Saves the signed-in participant and their credentials, and resumes uploads. The same
      * participant signing in after a sign-out that kept data gets their invite code and panel
-     * back (GeneralOperationsRepository.reconcilePendingReauthUser).
+     * back (AccountRepository.reconcilePendingReauthUser).
      */
     private suspend fun completeLogin(user: UserEntity) {
         userModel.insertUser(user)

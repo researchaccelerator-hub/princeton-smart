@@ -2,7 +2,7 @@ package com.screenlake.recorder.viewmodels
 
 import androidx.lifecycle.ViewModel
 import com.screenlake.data.database.entity.UserEntity
-import com.screenlake.data.repository.GeneralOperationsRepository
+import com.screenlake.data.repository.AccountRepository
 import com.screenlake.data.repository.UserRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
@@ -10,10 +10,10 @@ import javax.inject.Inject
 @HiltViewModel
 class UserViewModel @Inject constructor(
     private val userRepository: UserRepository,
-    private val generalOperationsRepository: GeneralOperationsRepository
+    private val accountRepository: AccountRepository
 ) : ViewModel() {
 
-    suspend fun userExist(): Boolean = userRepository.userExist()
+    suspend fun userExist(): Boolean = userRepository.userExists()
 
     suspend fun getUser(): UserEntity = userRepository.getUser()
 
@@ -25,10 +25,10 @@ class UserViewModel @Inject constructor(
      *
      * Passing the full [user] (rather than just its email) lets reconciliation restore the
      * invite code / tenant / panel fields onto it in place, before it's inserted, when the same
-     * participant is reconnecting -- see GeneralOperationsRepository.reconcilePendingReauthUser.
+     * participant is reconnecting -- see AccountRepository.reconcilePendingReauthUser.
      */
     suspend fun insertUser(user: UserEntity) {
-        generalOperationsRepository.reconcilePendingReauthUser(user)
+        accountRepository.reconcilePendingReauthUser(user)
         userRepository.insertUser(user)
     }
 

@@ -20,9 +20,9 @@ import com.screenlake.data.database.dao.TopicSeenDao
 import com.screenlake.data.database.dao.UploadDailyDao
 import com.screenlake.data.database.dao.UploadHistoryDao
 import com.screenlake.data.database.dao.UserDao
+import com.screenlake.data.repository.AccountRepository
 import com.screenlake.data.repository.AwsService
 import com.screenlake.data.repository.CaptureStateRepository
-import com.screenlake.data.repository.GeneralOperationsRepository
 import com.screenlake.data.repository.LogRepository
 import com.screenlake.data.repository.ScreenshotZipRepository
 import com.screenlake.recorder.authentication.CognitoSessionAuthenticator
@@ -60,7 +60,7 @@ object DatabaseModule {
     fun provideUploadHandler(
         context: Context,
         awsService: AwsService,
-        generalOperationsRepository: GeneralOperationsRepository,
+        accountRepository: AccountRepository,
         screenshotZipRepository: ScreenshotZipRepository,
         logRepository: LogRepository,
         util: Util,
@@ -68,7 +68,7 @@ object DatabaseModule {
     ): UploadHandler = RealUploadHandler(
         context,
         awsService,
-        generalOperationsRepository,
+        accountRepository,
         screenshotZipRepository,
         logRepository,
         util,

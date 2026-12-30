@@ -4,9 +4,9 @@ import android.content.Context
 import androidx.lifecycle.MutableLiveData
 import com.screenlake.data.database.entity.ScreenshotZipEntity
 import com.screenlake.data.database.entity.UserEntity
+import com.screenlake.data.repository.AccountRepository
 import com.screenlake.data.repository.AwsService
 import com.screenlake.data.repository.CaptureStateRepository
-import com.screenlake.data.repository.GeneralOperationsRepository
 import com.screenlake.data.repository.LogRepository
 import com.screenlake.data.repository.ScreenshotZipRepository
 import com.screenlake.recorder.constants.ConstantSettings
@@ -35,7 +35,7 @@ import timber.log.Timber
 class RealUploadHandler @Inject constructor(
     private val context: Context,
     private val awsService: AwsService,
-    private val generalOperationsRepository: GeneralOperationsRepository,
+    private val accountRepository: AccountRepository,
     private val screenshotZipRepository: ScreenshotZipRepository,
     private val logRepository: LogRepository,
     private val util: Util,
@@ -219,7 +219,7 @@ class RealUploadHandler @Inject constructor(
 
     /**
      * True when the participant hasn't been assigned an invite code / tenant / panel yet -- a
-     * fresh login only ever populates email (see GeneralOperationsRepository.recordPendingReauthUser
+     * fresh login only ever populates email (see AccountRepository.recordPendingReauthUser
      * for why), so uploading before this is filled in would either write to a placeholder path or,
      * for the invite code specifically, a path containing the literal string "null".
      */
@@ -288,7 +288,7 @@ class RealUploadHandler @Inject constructor(
             if (test) UploadWorker.uploadFeedback.postValue("Upload succeeded -> $uploadPath")
             Timber.tag(TAG).d("Upload succeeded")
 
-            generalOperationsRepository.resetCredentialFailureCount()
+            accountRepository.resetCredentialFailureCount()
             NotificationHelper(context).cancelNotification(ConstantSettings.CREDENTIAL_EXPIRED_NOTIFICATION_ID)
             return UploadResult.SUCCESS
         } else {

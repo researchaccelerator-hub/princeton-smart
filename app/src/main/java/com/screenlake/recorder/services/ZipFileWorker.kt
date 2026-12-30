@@ -12,12 +12,12 @@ import com.screenlake.data.database.entity.ScreenshotZipEntity
 import com.screenlake.data.database.entity.UserEntity
 import com.screenlake.data.repository.AccessibilityEventRepository
 import com.screenlake.data.repository.CaptureStateRepository
-import com.screenlake.data.repository.GeneralOperationsRepository
 import com.screenlake.data.repository.LogRepository
 import com.screenlake.data.repository.PackageEventRepository
 import com.screenlake.data.repository.ScreenshotRepository
 import com.screenlake.data.repository.ScreenshotZipRepository
 import com.screenlake.data.repository.SessionRepository
+import com.screenlake.data.repository.UserRepository
 import com.screenlake.recorder.constants.ConstantSettings
 import com.screenlake.recorder.constants.ResearchConfig
 import com.screenlake.recorder.screenshot.DataTransformation
@@ -47,7 +47,7 @@ import timber.log.Timber
 class ZipFileWorker @AssistedInject constructor(
     @Assisted context: Context,
     @Assisted workerParams: WorkerParameters,
-    private val generalOperationsRepository: GeneralOperationsRepository,
+    private val userRepository: UserRepository,
     private val screenshotZipRepository: ScreenshotZipRepository,
     private val screenshotRepository: ScreenshotRepository,
     private val logRepository: LogRepository,
@@ -154,7 +154,7 @@ class ZipFileWorker @AssistedInject constructor(
         var lastProcessedId: Int? = null
 
         if (screenshotCount > 0) {
-            userObj = userObj ?: withContext(Dispatchers.IO) { generalOperationsRepository.getUser() }
+            userObj = userObj ?: withContext(Dispatchers.IO) { userRepository.getUser() }
             var hasMoreScreenshots = true
 
             // Loop until all screenshots are processed
@@ -391,7 +391,7 @@ class ZipFileWorker @AssistedInject constructor(
         val packageEvents = packageEventRepository.getPending()
         if (packageEvents.isEmpty()) return
 
-        userObj = userObj ?: withContext(Dispatchers.IO) { generalOperationsRepository.getUser() }
+        userObj = userObj ?: withContext(Dispatchers.IO) { userRepository.getUser() }
 
         val zipFileId = UUID.randomUUID()
         val csvFiles = mutableListOf<File>()

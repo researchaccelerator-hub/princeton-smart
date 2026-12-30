@@ -4,7 +4,6 @@ import android.app.Application
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import com.screenlake.data.database.dao.PanelDao
-import com.screenlake.data.database.dao.RestrictedAppDao
 import com.screenlake.data.database.dao.UserDao
 import com.screenlake.data.database.entity.UserEntity
 import com.screenlake.recorder.authentication.CloudAuthentication
@@ -31,7 +30,7 @@ import org.robolectric.Shadows.shadowOf
  * creates a bare UserEntity with just an email.
  */
 @RunWith(RobolectricTestRunner::class)
-class GeneralOperationsRepositoryReauthTest {
+class AccountRepositoryReauthTest {
 
     private lateinit var userDao: UserDao
     private lateinit var screenshotRepository: ScreenshotRepository
@@ -44,7 +43,7 @@ class GeneralOperationsRepositoryReauthTest {
 
     private val captureState = CaptureStateRepository()
 
-    private fun buildRepository(): GeneralOperationsRepository {
+    private fun buildRepository(): AccountRepository {
         val context: Context = ApplicationProvider.getApplicationContext()
         userDao = mockk(relaxed = true)
         screenshotRepository = mockk(relaxed = true)
@@ -55,19 +54,19 @@ class GeneralOperationsRepositoryReauthTest {
         panelDao = mockk(relaxed = true)
         cloudAuthentication = mockk(relaxed = true)
 
-        val repo = GeneralOperationsRepository(
+        val repo = AccountRepository(
             context = context,
             panelDao = panelDao,
             userDao = userDao,
-            restrictedAppDao = mockk<RestrictedAppDao>(relaxed = true)
+            cloudAuthentication = cloudAuthentication,
+            captureState = captureState,
+            logRepository = mockk(relaxed = true),
+            accessibilityEventRepository = accessibilityEventRepository,
+            packageEventRepository = packageEventRepository,
+            sessionRepository = sessionRepository,
+            screenshotRepository = screenshotRepository,
+            screenshotZipRepository = screenshotZipRepository
         )
-        repo.cloudAuthentication = cloudAuthentication
-        repo.captureState = captureState
-        repo.accessibilityEventRepository = accessibilityEventRepository
-        repo.packageEventRepository = packageEventRepository
-        repo.sessionRepository = sessionRepository
-        repo.screenshotRepository = screenshotRepository
-        repo.screenshotZipRepository = screenshotZipRepository
         return repo
     }
 

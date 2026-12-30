@@ -6,9 +6,7 @@ import android.content.SharedPreferences
 import com.screenlake.MainActivity
 import com.screenlake.R
 import com.screenlake.data.database.dao.PanelDao
-import com.screenlake.data.database.dao.RestrictedAppDao
 import com.screenlake.data.database.dao.UserDao
-import com.screenlake.data.database.entity.RestrictedAppPersistentEntity
 import com.screenlake.data.database.entity.UserEntity
 import com.screenlake.recorder.authentication.CloudAuthentication
 import com.screenlake.recorder.constants.ConstantSettings
@@ -19,40 +17,26 @@ import javax.inject.Inject
 import javax.inject.Singleton
 import timber.log.Timber
 
+/**
+ * The participant's account on this phone: signing out (clearing or keeping their data), the
+ * clean-up on update, the consecutive credential failure count, and reconnecting after a sign-out
+ * that kept data. What remained of GeneralOperationsRepository after AC-1564 split out the data
+ * tables; user lookups are in [UserRepository] and the app list in [RestrictedAppRepository].
+ */
 @Singleton
-class GeneralOperationsRepository @Inject constructor(
+class AccountRepository @Inject constructor(
     private val context: Context,
     private val panelDao: PanelDao,
     private val userDao: UserDao,
-    private val restrictedAppDao: RestrictedAppDao
+    private val cloudAuthentication: CloudAuthentication,
+    private val captureState: CaptureStateRepository,
+    private val logRepository: LogRepository,
+    private val accessibilityEventRepository: AccessibilityEventRepository,
+    private val packageEventRepository: PackageEventRepository,
+    private val sessionRepository: SessionRepository,
+    private val screenshotRepository: ScreenshotRepository,
+    private val screenshotZipRepository: ScreenshotZipRepository
 ) {
-
-    @Inject
-    lateinit var cloudAuthentication: CloudAuthentication
-
-    @Inject
-    lateinit var amplifyRepository: AmplifyRepository
-
-    @Inject
-    lateinit var captureState: CaptureStateRepository
-
-    @Inject
-    lateinit var logRepository: LogRepository
-
-    @Inject
-    lateinit var accessibilityEventRepository: AccessibilityEventRepository
-
-    @Inject
-    lateinit var packageEventRepository: PackageEventRepository
-
-    @Inject
-    lateinit var sessionRepository: SessionRepository
-
-    @Inject
-    lateinit var screenshotRepository: ScreenshotRepository
-
-    @Inject
-    lateinit var screenshotZipRepository: ScreenshotZipRepository
 
     private val framesPerSecondConst: Double = ScreenshotService.framesPerSecondConst
 
@@ -128,7 +112,7 @@ class GeneralOperationsRepository @Inject constructor(
         sessionRepository.deleteAll()
     }
 
-    fun getString(resId: Int) = context.getString(resId)
+    private fun getString(resId: Int) = context.getString(resId)
 
     private suspend fun deleteUser() {
         userDao.deleteUser()
@@ -137,10 +121,6 @@ class GeneralOperationsRepository @Inject constructor(
     private suspend fun deleteAllPanels() {
         panelDao.deletePanels()
     }
-
-    suspend fun getUser(): UserEntity = userDao.getUser()
-
-    suspend fun userExists(): Boolean = userDao.userExists()
 
     fun incrementCredentialFailureCount(): Int {
         val prefs = context.getSharedPreferences(CREDENTIAL_RECOVERY_PREFS, Context.MODE_PRIVATE)
@@ -334,8 +314,6 @@ class GeneralOperationsRepository @Inject constructor(
         accessibilityEventRepository.deleteAll()
         packageEventRepository.deleteAll()
     }
-
-    fun getALlApps(): List<RestrictedAppPersistentEntity> = restrictedAppDao.getAllRestrictedApps()
 
     companion object {
         private const val CREDENTIAL_RECOVERY_PREFS = "credential_recovery_prefs"

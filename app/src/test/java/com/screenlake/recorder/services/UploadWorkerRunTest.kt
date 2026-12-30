@@ -15,13 +15,14 @@ import androidx.work.testing.WorkManagerTestInitHelper
 import com.screenlake.data.database.entity.ScreenshotZipEntity
 import com.screenlake.data.database.entity.UserEntity
 import com.screenlake.data.repository.AccessibilityEventRepository
+import com.screenlake.data.repository.AccountRepository
 import com.screenlake.data.repository.CaptureStateRepository
-import com.screenlake.data.repository.GeneralOperationsRepository
 import com.screenlake.data.repository.LogRepository
 import com.screenlake.data.repository.PackageEventRepository
 import com.screenlake.data.repository.ScreenshotRepository
 import com.screenlake.data.repository.ScreenshotZipRepository
 import com.screenlake.data.repository.SessionRepository
+import com.screenlake.data.repository.UserRepository
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.mockk
@@ -47,7 +48,8 @@ import org.robolectric.annotation.Config
 class UploadWorkerRunTest {
 
     private val context: Context = ApplicationProvider.getApplicationContext()
-    private val repository: GeneralOperationsRepository = mockk(relaxed = true)
+    private val repository: AccountRepository = mockk(relaxed = true)
+    private val userRepository: UserRepository = mockk(relaxed = true)
     private val logRepository: LogRepository = mockk(relaxed = true)
     private val screenshotRepository: ScreenshotRepository = mockk(relaxed = true)
     private val zipRepository: ScreenshotZipRepository = mockk(relaxed = true)
@@ -56,8 +58,8 @@ class UploadWorkerRunTest {
 
     @Before
     fun setUp() {
-        coEvery { repository.userExists() } returns true
-        coEvery { repository.getUser() } returns UserEntity(email = "p@example.org")
+        coEvery { userRepository.userExists() } returns true
+        coEvery { userRepository.getUser() } returns UserEntity(email = "p@example.org")
         coEvery { handler.isNetworkConnected() } returns true
         coEvery { handler.prepareUploadSession() } returns UploadResult.SUCCESS
     }
@@ -148,7 +150,7 @@ class UploadWorkerRunTest {
                 ): ListenableWorker = ZipFileWorker(
                     appContext,
                     workerParameters,
-                    repository,
+                    userRepository,
                     zipRepository,
                     screenshotRepository,
                     logRepository,
@@ -179,6 +181,7 @@ class UploadWorkerRunTest {
                 workerParameters,
                 handler,
                 repository,
+                userRepository,
                 zipRepository,
                 logRepository,
                 captureState

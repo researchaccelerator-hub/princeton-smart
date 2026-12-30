@@ -3,9 +3,9 @@ package com.screenlake.recorder.services
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import com.screenlake.data.database.entity.UserEntity
+import com.screenlake.data.repository.AccountRepository
 import com.screenlake.data.repository.AwsService
 import com.screenlake.data.repository.CaptureStateRepository
-import com.screenlake.data.repository.GeneralOperationsRepository
 import com.screenlake.data.repository.LogRepository
 import com.screenlake.data.repository.ScreenshotZipRepository
 import com.screenlake.recorder.constants.ConstantSettings
@@ -39,14 +39,14 @@ class RealUploadHandlerCredentialFailureTest {
 
     private val context: Context = ApplicationProvider.getApplicationContext()
     private val awsService = mockk<AwsService>()
-    private val generalOperationsRepository = mockk<GeneralOperationsRepository>(relaxed = true)
+    private val accountRepository = mockk<AccountRepository>(relaxed = true)
     private val logRepository = mockk<LogRepository>(relaxed = true)
     private val util = mockk<Util>(relaxed = true)
 
     private fun buildHandler() = RealUploadHandler(
         context,
         awsService,
-        generalOperationsRepository,
+        accountRepository,
         mockk<ScreenshotZipRepository>(relaxed = true),
         logRepository,
         util,
@@ -94,7 +94,7 @@ class RealUploadHandlerCredentialFailureTest {
         assertTrue(file.exists())
         coVerify { logRepository.saveLog(ConstantSettings.UPLOAD_CREDENTIAL_FAILURE, any()) }
         // Counting and the sign-out decision belong to AuthRecoveryCoordinator, once per run.
-        verify(exactly = 0) { generalOperationsRepository.incrementCredentialFailureCount() }
+        verify(exactly = 0) { accountRepository.incrementCredentialFailureCount() }
         file.delete()
     }
 

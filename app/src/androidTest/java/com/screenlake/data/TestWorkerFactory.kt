@@ -5,26 +5,28 @@ import androidx.work.ListenableWorker
 import androidx.work.WorkerFactory
 import androidx.work.WorkerParameters
 import com.screenlake.data.repository.AccessibilityEventRepository
+import com.screenlake.data.repository.AccountRepository
 import com.screenlake.data.repository.CaptureStateRepository
-import com.screenlake.data.repository.GeneralOperationsRepository
 import com.screenlake.data.repository.LogRepository
 import com.screenlake.data.repository.PackageEventRepository
 import com.screenlake.data.repository.ScreenshotRepository
 import com.screenlake.data.repository.ScreenshotZipRepository
 import com.screenlake.data.repository.SessionRepository
+import com.screenlake.data.repository.UserRepository
 import com.screenlake.recorder.services.UploadWorker
 import com.screenlake.recorder.services.ZipFileWorker
 import io.mockk.mockk
 
 class TestWorkerFactory(
-    private val generalOperationsRepository: GeneralOperationsRepository,
+    private val userRepository: UserRepository,
     private val isNetworkConnected: Boolean = true,
     private val logRepository: LogRepository = mockk(relaxed = true),
     private val accessibilityEventRepository: AccessibilityEventRepository = mockk(relaxed = true),
     private val packageEventRepository: PackageEventRepository = mockk(relaxed = true),
     private val sessionRepository: SessionRepository = mockk(relaxed = true),
     private val screenshotRepository: ScreenshotRepository = mockk(relaxed = true),
-    private val screenshotZipRepository: ScreenshotZipRepository = mockk(relaxed = true)
+    private val screenshotZipRepository: ScreenshotZipRepository = mockk(relaxed = true),
+    private val accountRepository: AccountRepository = mockk(relaxed = true)
 ) : WorkerFactory() {
     override fun createWorker(
         appContext: Context,
@@ -35,7 +37,7 @@ class TestWorkerFactory(
             ZipFileWorker(
                 appContext,
                 workerParameters,
-                generalOperationsRepository,
+                userRepository,
                 screenshotZipRepository,
                 screenshotRepository,
                 logRepository,
@@ -50,7 +52,8 @@ class TestWorkerFactory(
                 appContext,
                 workerParameters,
                 uploadHandler = TestUploadHandler(screenshotZipRepository, isNetworkConnected),
-                generalOperationsRepository,
+                accountRepository,
+                userRepository,
                 screenshotZipRepository,
                 logRepository,
                 CaptureStateRepository()
@@ -61,7 +64,8 @@ class TestWorkerFactory(
                 appContext,
                 workerParameters,
                 uploadHandler = ExceptionThrowingUploadHandler(),
-                generalOperationsRepository,
+                accountRepository,
+                userRepository,
                 screenshotZipRepository,
                 logRepository,
                 CaptureStateRepository()

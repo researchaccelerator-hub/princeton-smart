@@ -13,8 +13,8 @@ import com.screenlake.data.TestWorkerFactoryException
 import com.screenlake.data.database.ScreenshotDatabase
 import com.screenlake.data.database.entity.ScreenshotZipEntity
 import com.screenlake.data.database.entity.UserEntity
-import com.screenlake.data.repository.GeneralOperationsRepository
 import com.screenlake.data.repository.ScreenshotZipRepository
+import com.screenlake.data.repository.UserRepository
 import com.screenlake.di.DatabaseModule
 import com.screenlake.recorder.services.UploadWorker
 import io.mockk.coEvery
@@ -40,7 +40,7 @@ class UploadWorkerInstrumentedTest {
     private lateinit var context: Context
     private lateinit var uploadWorker: UploadWorker
     private lateinit var appDatabase: ScreenshotDatabase
-    private lateinit var genOp: GeneralOperationsRepository
+    private lateinit var userRepository: UserRepository
     private lateinit var zipRepository: ScreenshotZipRepository
 
     /**
@@ -54,7 +54,7 @@ class UploadWorkerInstrumentedTest {
         // Initialize Timber for logging
         Timber.plant(Timber.DebugTree())
 
-        genOp = mockk(relaxed = true)
+        userRepository = mockk(relaxed = true)
         zipRepository = mockk(relaxed = true)
         // Get application context
         context = ApplicationProvider.getApplicationContext()
@@ -65,7 +65,7 @@ class UploadWorkerInstrumentedTest {
             .build()
 
         // Create a custom WorkerFactory to inject dependencies
-        val workerFactory = TestWorkerFactory(genOp, screenshotZipRepository = zipRepository)
+        val workerFactory = TestWorkerFactory(userRepository, screenshotZipRepository = zipRepository)
 
         // Build the UploadWorker using the TestWorkerFactory
         uploadWorker = TestListenableWorkerBuilder<UploadWorker>(context)
@@ -119,7 +119,7 @@ class UploadWorkerInstrumentedTest {
     @Test
     fun testDoWork_noNetwork() = runBlocking {
         // Use the custom WorkerFactory that simulates no network
-        val workerFactory = TestWorkerFactory(genOp, false, screenshotZipRepository = zipRepository)
+        val workerFactory = TestWorkerFactory(userRepository, false, screenshotZipRepository = zipRepository)
 
         // Build the worker
         val uploadWorkerLocal = TestListenableWorkerBuilder<UploadWorker>(context)
@@ -171,7 +171,7 @@ class UploadWorkerInstrumentedTest {
     @Test
     fun testDoWork_exceptionDuringUpload() = runBlocking {
         // Use the custom WorkerFactory that throws an exception
-        val workerFactory = TestWorkerFactoryException(genOp, screenshotZipRepository = zipRepository)
+        val workerFactory = TestWorkerFactoryException(userRepository, screenshotZipRepository = zipRepository)
 
         // Build the worker
         val uploadWorker = TestListenableWorkerBuilder<UploadWorker>(context)
@@ -234,7 +234,7 @@ class UploadWorkerInstrumentedTest {
      */
     @Test
     fun testDoWork_credentialExpired_returnsRetry() = runBlocking {
-        val workerFactory = TestWorkerFactoryCredentialFailure(genOp, screenshotZipRepository = zipRepository)
+        val workerFactory = TestWorkerFactoryCredentialFailure(userRepository, screenshotZipRepository = zipRepository)
 
         val uploadWorkerLocal = TestListenableWorkerBuilder<UploadWorker>(context)
             .setWorkerFactory(workerFactory)
@@ -244,13 +244,13 @@ class UploadWorkerInstrumentedTest {
         val zipsToUpload = insertZipsToUpload(user)
         createDummyZipFiles(zipsToUpload)
 
-        // genOp is a relaxed mock, not backed by the real DAO the helpers above write to, so
+        // userRepository is a relaxed mock, not backed by the real DAO the helpers above write to, so
         // it must be stubbed here or the upload loop sees an empty list and never invokes the
         // upload handler at all. userExists() also needs stubbing since its unstubbed relaxed
         // default (false) trips UploadWorker's "no user registered yet" guard before the
         // upload handler is ever reached.
         coEvery { zipRepository.getZipsToUpload() } returns zipsToUpload
-        coEvery { genOp.userExists() } returns true
+        coEvery { userRepository.userExists() } returns true
 
         val result = uploadWorkerLocal.doWork()
 

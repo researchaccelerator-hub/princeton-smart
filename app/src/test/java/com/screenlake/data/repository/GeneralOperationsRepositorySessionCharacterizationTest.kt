@@ -63,7 +63,6 @@ class GeneralOperationsRepositorySessionCharacterizationTest {
             .allowMainThreadQueries().build()
         repo = GeneralOperationsRepository(
             context = context,
-            accessibilityEventDao = mockk(relaxed = true),
             appSegmentDao = db.getAppSegmentDao(),
             panelDao = mockk(relaxed = true),
             sessionDao = db.getSessionDao(),
@@ -72,8 +71,7 @@ class GeneralOperationsRepositorySessionCharacterizationTest {
             userDao = mockk(relaxed = true),
             uploadHistoryDao = mockk(relaxed = true),
             uploadDailyDao = mockk(relaxed = true),
-            restrictedAppDao = mockk(relaxed = true),
-            packageEventDao = mockk(relaxed = true)
+            restrictedAppDao = mockk(relaxed = true)
         )
         repo.captureState = CaptureStateRepository().apply {
             setSessionIdForTest("session-1")

@@ -10,9 +10,11 @@ import com.screenlake.BuildConfig
 import com.screenlake.data.database.entity.ScreenshotEntity
 import com.screenlake.data.database.entity.ScreenshotZipEntity
 import com.screenlake.data.database.entity.UserEntity
+import com.screenlake.data.repository.AccessibilityEventRepository
 import com.screenlake.data.repository.CaptureStateRepository
 import com.screenlake.data.repository.GeneralOperationsRepository
 import com.screenlake.data.repository.LogRepository
+import com.screenlake.data.repository.PackageEventRepository
 import com.screenlake.recorder.constants.ConstantSettings
 import com.screenlake.recorder.constants.ResearchConfig
 import com.screenlake.recorder.screenshot.DataTransformation
@@ -44,6 +46,8 @@ class ZipFileWorker @AssistedInject constructor(
     @Assisted workerParams: WorkerParameters,
     private val generalOperationsRepository: GeneralOperationsRepository,
     private val logRepository: LogRepository,
+    private val accessibilityEventRepository: AccessibilityEventRepository,
+    private val packageEventRepository: PackageEventRepository,
     private val captureState: CaptureStateRepository
 ) : CoroutineWorker(context, workerParams) {
 
@@ -265,7 +269,7 @@ class ZipFileWorker @AssistedInject constructor(
         zipFileId: UUID,
         csvFiles: MutableList<File>
     ) {
-        val accessibilityEvents = generalOperationsRepository.getASEvents()
+        val accessibilityEvents = accessibilityEventRepository.getPending()
         if (accessibilityEvents.isNotEmpty()) {
             val modifiedASEvents = DataTransformation.groupAccessibilityEventsAndScreenshots(
                 accessibilityEvents,
@@ -275,7 +279,7 @@ class ZipFileWorker @AssistedInject constructor(
             val accessibilityEventsCSVsFile = "app_accessibility_data_csv_$zipFileId.csv"
             writeFileOnInternalStorage(accessibilityEventsCSVsFile, accessibilityEventsCSVs, path)
             csvFiles.add(File(path, accessibilityEventsCSVsFile))
-            generalOperationsRepository.deleteAccessibilityEvents(accessibilityEvents.mapNotNull { it.id })
+            accessibilityEventRepository.delete(accessibilityEvents.mapNotNull { it.id })
         }
     }
 
@@ -378,7 +382,7 @@ class ZipFileWorker @AssistedInject constructor(
     private suspend fun processPendingPackageEvents(path: String) {
         if (!ResearchConfig.LOG_PACKAGE_EVENTS) return
 
-        val packageEvents = generalOperationsRepository.getPendingPackageEvents()
+        val packageEvents = packageEventRepository.getPending()
         if (packageEvents.isEmpty()) return
 
         userObj = userObj ?: withContext(Dispatchers.IO) { generalOperationsRepository.getUser() }
@@ -397,7 +401,7 @@ class ZipFileWorker @AssistedInject constructor(
         createCsvZipFile(csvFiles, path, zipFileId)
         csvFiles.forEach { it.withLogging("Zip Worker", "Delete") { file -> file.delete() } }
 
-        generalOperationsRepository.deletePackageEvents(packageEvents.mapNotNull { it.id })
+        packageEventRepository.delete(packageEvents.mapNotNull { it.id })
     }
 
     private fun writeManifestCsv(path: String, zipFileId: UUID): File {

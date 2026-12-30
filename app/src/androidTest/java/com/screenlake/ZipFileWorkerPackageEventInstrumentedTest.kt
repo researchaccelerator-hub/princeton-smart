@@ -9,6 +9,7 @@ import com.screenlake.data.TestWorkerFactory
 import com.screenlake.data.database.entity.PackageEventEntity
 import com.screenlake.data.database.entity.UserEntity
 import com.screenlake.data.repository.GeneralOperationsRepository
+import com.screenlake.data.repository.PackageEventRepository
 import com.screenlake.recorder.constants.ResearchConfig
 import com.screenlake.recorder.services.ZipFileWorker
 import io.mockk.coEvery
@@ -30,12 +31,14 @@ class ZipFileWorkerPackageEventInstrumentedTest {
 
     private lateinit var context: Context
     private lateinit var genOp: GeneralOperationsRepository
+    private lateinit var packageEvents: PackageEventRepository
 
     @Before
     fun setUp() {
         Timber.plant(Timber.DebugTree())
         context = ApplicationProvider.getApplicationContext()
         genOp = mockk(relaxed = true)
+        packageEvents = mockk(relaxed = true)
     }
 
     @After
@@ -67,16 +70,16 @@ class ZipFileWorkerPackageEventInstrumentedTest {
             tenantId = "tenant123",
             tenantName = "TestTenant"
         )
-        coEvery { genOp.getPendingPackageEvents() } returns listOf(pendingEvent)
+        coEvery { packageEvents.getPending() } returns listOf(pendingEvent)
 
         val zipFileWorker = TestListenableWorkerBuilder<ZipFileWorker>(context)
-            .setWorkerFactory(TestWorkerFactory(genOp))
+            .setWorkerFactory(TestWorkerFactory(genOp, packageEventRepository = packageEvents))
             .build()
 
         val result = zipFileWorker.doWork()
 
         assertEquals(ListenableWorker.Result.success(), result)
-        coVerify(exactly = 1) { genOp.deletePackageEvents(listOf(1)) }
+        coVerify(exactly = 1) { packageEvents.delete(listOf(1)) }
         coVerify(exactly = 1) { genOp.insertScreenshotZip(any()) }
     }
 
@@ -94,16 +97,16 @@ class ZipFileWorkerPackageEventInstrumentedTest {
             tenantId = "tenant123",
             tenantName = "TestTenant"
         )
-        coEvery { genOp.getPendingPackageEvents() } returns emptyList()
+        coEvery { packageEvents.getPending() } returns emptyList()
 
         val zipFileWorker = TestListenableWorkerBuilder<ZipFileWorker>(context)
-            .setWorkerFactory(TestWorkerFactory(genOp))
+            .setWorkerFactory(TestWorkerFactory(genOp, packageEventRepository = packageEvents))
             .build()
 
         val result = zipFileWorker.doWork()
 
         assertEquals(ListenableWorker.Result.success(), result)
-        coVerify(exactly = 0) { genOp.deletePackageEvents(any()) }
+        coVerify(exactly = 0) { packageEvents.delete(any()) }
         coVerify(exactly = 0) { genOp.insertScreenshotZip(any()) }
     }
 
@@ -130,17 +133,17 @@ class ZipFileWorkerPackageEventInstrumentedTest {
             tenantId = "tenant123",
             tenantName = "TestTenant"
         )
-        coEvery { genOp.getPendingPackageEvents() } returns listOf(pendingEvent)
+        coEvery { packageEvents.getPending() } returns listOf(pendingEvent)
 
         val zipFileWorker = TestListenableWorkerBuilder<ZipFileWorker>(context)
-            .setWorkerFactory(TestWorkerFactory(genOp))
+            .setWorkerFactory(TestWorkerFactory(genOp, packageEventRepository = packageEvents))
             .build()
 
         val result = zipFileWorker.doWork()
 
         assertEquals(ListenableWorker.Result.success(), result)
-        coVerify(exactly = 0) { genOp.getPendingPackageEvents() }
-        coVerify(exactly = 0) { genOp.deletePackageEvents(any()) }
+        coVerify(exactly = 0) { packageEvents.getPending() }
+        coVerify(exactly = 0) { packageEvents.delete(any()) }
         coVerify(exactly = 0) { genOp.insertScreenshotZip(any()) }
     }
 }

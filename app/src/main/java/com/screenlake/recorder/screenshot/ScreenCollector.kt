@@ -7,6 +7,7 @@ import com.screenlake.data.database.entity.ScreenshotZipEntity
 import com.screenlake.data.database.entity.UploadDailyEntity
 import com.screenlake.data.database.entity.UploadHistoryEntity
 import com.screenlake.data.database.entity.UserEntity
+import com.screenlake.data.repository.AccessibilityEventRepository
 import com.screenlake.data.repository.CaptureStateRepository
 import com.screenlake.data.repository.GeneralOperationsRepository
 import com.screenlake.data.repository.LogRepository
@@ -28,6 +29,9 @@ import timber.log.Timber
 class ScreenCollector @Inject constructor(private var context: Context) {
     @Inject
     lateinit var generalOperationsRepository: GeneralOperationsRepository
+
+    @Inject
+    lateinit var accessibilityEventRepository: AccessibilityEventRepository
 
     @Inject
     lateinit var logRepository: LogRepository
@@ -95,7 +99,7 @@ class ScreenCollector @Inject constructor(private var context: Context) {
             }
 
             if (!screenshots.isNullOrEmpty()) {
-                val accessibilityEvents = generalOperationsRepository.getASEvents()
+                val accessibilityEvents = accessibilityEventRepository.getPending()
                 if (!accessibilityEvents.isNullOrEmpty()) {
                     val modifiedASEvents = DataTransformation.groupAccessibilityEventsAndScreenshots(
                         accessibilityEvents,
@@ -110,7 +114,7 @@ class ScreenCollector @Inject constructor(private var context: Context) {
                     )
                     toZip.add(File(path, accessibilityEventsCSVsFile))
 
-                    generalOperationsRepository.deleteAccessibilityEvents(accessibilityEvents.mapNotNull { it.id })
+                    accessibilityEventRepository.delete(accessibilityEvents.mapNotNull { it.id })
                 }
 
                 val screenshotCsv = DataTransformation.createScreenshotCsv(screenshots)

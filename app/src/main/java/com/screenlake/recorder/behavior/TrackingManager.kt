@@ -2,8 +2,8 @@ package com.screenlake.recorder.behavior
 
 import android.view.accessibility.AccessibilityNodeInfo
 import com.screenlake.data.database.entity.AccessibilityEventEntity
+import com.screenlake.data.repository.AccessibilityEventRepository
 import com.screenlake.data.repository.CaptureStateRepository
-import com.screenlake.data.repository.GeneralOperationsRepository
 import com.screenlake.recorder.behavior.behaviors.handlers.AllTextHandler
 import com.screenlake.recorder.behavior.behaviors.handlers.EventHandler
 import com.screenlake.recorder.behavior.behaviors.handlers.SelectedEventHandler
@@ -12,7 +12,7 @@ import javax.inject.Singleton
 
 @Singleton
 class TrackingManager @Inject constructor(
-    generalOperationsRepository: GeneralOperationsRepository,
+    accessibilityEventRepository: AccessibilityEventRepository,
     captureState: CaptureStateRepository
 ) {
     // List of event handlers
@@ -41,8 +41,8 @@ class TrackingManager @Inject constructor(
     // Constructor
     init {
         // Initialize eventHandlers with appropriate event handler instances
-        eventHandlers.add(SelectedEventHandler(generalOperationsRepository, captureState))
-        AllTextHandler(generalOperationsRepository, captureState).let { eventHandlers.add(it) }
+        eventHandlers.add(SelectedEventHandler(accessibilityEventRepository, captureState))
+        AllTextHandler(accessibilityEventRepository, captureState).let { eventHandlers.add(it) }
         // Add more event handlers as needed
     }
 }

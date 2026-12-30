@@ -3,9 +3,7 @@ package com.screenlake.data.repository
 import android.app.Application
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
-import com.screenlake.data.database.dao.AccessibilityEventDao
 import com.screenlake.data.database.dao.AppSegmentDao
-import com.screenlake.data.database.dao.PackageEventDao
 import com.screenlake.data.database.dao.PanelDao
 import com.screenlake.data.database.dao.RestrictedAppDao
 import com.screenlake.data.database.dao.ScreenshotDao
@@ -46,7 +44,8 @@ class GeneralOperationsRepositoryReauthTest {
     private lateinit var screenshotZipDao: ScreenshotZipDao
     private lateinit var sessionDao: SessionDao
     private lateinit var appSegmentDao: AppSegmentDao
-    private lateinit var accessibilityEventDao: AccessibilityEventDao
+    private lateinit var accessibilityEventRepository: AccessibilityEventRepository
+    private lateinit var packageEventRepository: PackageEventRepository
     private lateinit var panelDao: PanelDao
     private lateinit var cloudAuthentication: CloudAuthentication
 
@@ -59,13 +58,13 @@ class GeneralOperationsRepositoryReauthTest {
         screenshotZipDao = mockk(relaxed = true)
         sessionDao = mockk(relaxed = true)
         appSegmentDao = mockk(relaxed = true)
-        accessibilityEventDao = mockk(relaxed = true)
+        accessibilityEventRepository = mockk(relaxed = true)
+        packageEventRepository = mockk(relaxed = true)
         panelDao = mockk(relaxed = true)
         cloudAuthentication = mockk(relaxed = true)
 
         val repo = GeneralOperationsRepository(
             context = context,
-            accessibilityEventDao = accessibilityEventDao,
             appSegmentDao = appSegmentDao,
             panelDao = panelDao,
             sessionDao = sessionDao,
@@ -74,11 +73,12 @@ class GeneralOperationsRepositoryReauthTest {
             userDao = userDao,
             uploadHistoryDao = mockk<UploadHistoryDao>(relaxed = true),
             uploadDailyDao = mockk<UploadDailyDao>(relaxed = true),
-            restrictedAppDao = mockk<RestrictedAppDao>(relaxed = true),
-            packageEventDao = mockk<PackageEventDao>(relaxed = true)
+            restrictedAppDao = mockk<RestrictedAppDao>(relaxed = true)
         )
         repo.cloudAuthentication = cloudAuthentication
         repo.captureState = captureState
+        repo.accessibilityEventRepository = accessibilityEventRepository
+        repo.packageEventRepository = packageEventRepository
         return repo
     }
 
@@ -186,7 +186,8 @@ class GeneralOperationsRepositoryReauthTest {
         coVerify { screenshotZipDao.nukeTable() }
         coVerify { sessionDao.nukeTable() }
         coVerify { appSegmentDao.nukeTable() }
-        coVerify { accessibilityEventDao.deleteAccessibilityEvents() }
+        coVerify { accessibilityEventRepository.deleteAll() }
+        coVerify { packageEventRepository.deleteAll() }
         coVerify { panelDao.deletePanels() }
         // A genuinely new participant must not inherit the previous participant's invite code.
         assertEquals(null, newParticipant.emailHash)

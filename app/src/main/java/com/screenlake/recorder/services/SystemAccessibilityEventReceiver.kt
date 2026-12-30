@@ -4,8 +4,8 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import com.screenlake.data.database.entity.AccessibilityEventEntity
+import com.screenlake.data.repository.AccessibilityEventRepository
 import com.screenlake.data.repository.CaptureStateRepository
-import com.screenlake.data.repository.GeneralOperationsRepository
 import com.screenlake.di.ApplicationScope
 import com.screenlake.di.IoDispatcher
 import com.screenlake.recorder.utilities.TimeUtility
@@ -28,7 +28,7 @@ import timber.log.Timber
 class SystemAccessibilityEventReceiver(private val mContext: Context? = null) : BroadcastReceiver() {
 
     @Inject
-    lateinit var generalOperationsRepository: GeneralOperationsRepository
+    lateinit var accessibilityEventRepository: AccessibilityEventRepository
 
     @Inject
     lateinit var captureState: CaptureStateRepository
@@ -64,7 +64,7 @@ class SystemAccessibilityEventReceiver(private val mContext: Context? = null) : 
      */
     private fun handleScreenOff() {
         TouchAccessibilityService.isScreenOn.postValue(false)
-        generalOperationsRepository.markAccessibilitySessionInactive()
+        accessibilityEventRepository.markSessionInactive()
         if (sessionStart) {
             saveSessionEnd()
         }
@@ -96,7 +96,7 @@ class SystemAccessibilityEventReceiver(private val mContext: Context? = null) : 
         sessionStart = true
         screenOff = false
         TouchAccessibilityService.isScreenOn.postValue(true)
-        generalOperationsRepository.markAccessibilitySessionActive()
+        accessibilityEventRepository.markSessionActive()
 
         // Save the session start event in the database
         save("SESSION_START", startTime)
@@ -131,7 +131,7 @@ class SystemAccessibilityEventReceiver(private val mContext: Context? = null) : 
                     appIntervalId = TouchAccessibilityService.appIntervalId,
                     accessibilitySessionId = TouchAccessibilityService.appAccessibilitySessionId
                 )
-                generalOperationsRepository.save(event)
+                accessibilityEventRepository.save(event)
             } catch (ex: Exception) {
                 Timber.w(ex.stackTraceToString())
             }

@@ -5,8 +5,8 @@ import android.view.accessibility.AccessibilityNodeInfo
 import android.webkit.URLUtil
 import com.screenlake.data.database.entity.AccessibilityEventEntity
 import com.screenlake.data.enums.BehavioralEvents
+import com.screenlake.data.repository.AccessibilityEventRepository
 import com.screenlake.data.repository.CaptureStateRepository
-import com.screenlake.data.repository.GeneralOperationsRepository
 import com.screenlake.recorder.constants.ConstantSettings
 import com.screenlake.recorder.services.TouchAccessibilityService
 import com.screenlake.recorder.services.util.ScreenshotData
@@ -21,7 +21,7 @@ import timber.log.Timber
 
 @Singleton
 class AllTextHandler @Inject constructor(
-    private val generalOperationsRepository: GeneralOperationsRepository,
+    private val accessibilityEventRepository: AccessibilityEventRepository,
     private val captureState: CaptureStateRepository
 ) : EventHandler {
     private var previousKey = ""
@@ -173,10 +173,10 @@ class AllTextHandler @Inject constructor(
     }
 
     fun save(accessibilityEvent: AccessibilityEventEntity) {
-        generalOperationsRepository.save(accessibilityEvent)
+        accessibilityEventRepository.save(accessibilityEvent)
     }
 
     suspend fun save(accessibilityEvents: List<AccessibilityEventEntity>) {
-        generalOperationsRepository.save(accessibilityEvents)
+        accessibilityEventRepository.saveAll(accessibilityEvents)
     }
 }

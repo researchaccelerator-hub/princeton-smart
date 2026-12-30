@@ -4,7 +4,6 @@ import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import com.screenlake.data.database.dao.AccessibilityEventDao
 import com.screenlake.data.database.dao.AppSegmentDao
-import com.screenlake.data.database.dao.LogEventDao
 import com.screenlake.data.database.dao.PackageEventDao
 import com.screenlake.data.database.dao.PanelDao
 import com.screenlake.data.database.dao.RestrictedAppDao
@@ -28,7 +27,6 @@ class GeneralOperationsRepositoryAccessibilitySessionActiveTest {
         val context: Context = ApplicationProvider.getApplicationContext()
         return GeneralOperationsRepository(
             context = context,
-            logEventDao = mockk<LogEventDao>(relaxed = true),
             accessibilityEventDao = mockk<AccessibilityEventDao>(relaxed = true),
             appSegmentDao = mockk<AppSegmentDao>(relaxed = true),
             panelDao = mockk<PanelDao>(relaxed = true),
@@ -74,7 +72,6 @@ class GeneralOperationsRepositoryAccessibilitySessionActiveTest {
         val context: Context = ApplicationProvider.getApplicationContext()
         val repo1 = GeneralOperationsRepository(
             context = context,
-            logEventDao = mockk<LogEventDao>(relaxed = true),
             accessibilityEventDao = mockk<AccessibilityEventDao>(relaxed = true),
             appSegmentDao = mockk<AppSegmentDao>(relaxed = true),
             panelDao = mockk<PanelDao>(relaxed = true),
@@ -91,7 +88,6 @@ class GeneralOperationsRepositoryAccessibilitySessionActiveTest {
 
         val repo2 = GeneralOperationsRepository(
             context = context,
-            logEventDao = mockk<LogEventDao>(relaxed = true),
             accessibilityEventDao = mockk<AccessibilityEventDao>(relaxed = true),
             appSegmentDao = mockk<AppSegmentDao>(relaxed = true),
             panelDao = mockk<PanelDao>(relaxed = true),

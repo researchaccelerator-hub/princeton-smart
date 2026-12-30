@@ -63,7 +63,6 @@ class GeneralOperationsRepositorySessionCharacterizationTest {
             .allowMainThreadQueries().build()
         repo = GeneralOperationsRepository(
             context = context,
-            logEventDao = mockk(relaxed = true),
             accessibilityEventDao = mockk(relaxed = true),
             appSegmentDao = db.getAppSegmentDao(),
             panelDao = mockk(relaxed = true),

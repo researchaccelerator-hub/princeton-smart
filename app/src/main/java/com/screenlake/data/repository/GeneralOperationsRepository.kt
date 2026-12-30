@@ -7,7 +7,6 @@ import com.screenlake.MainActivity
 import com.screenlake.R
 import com.screenlake.data.database.dao.AccessibilityEventDao
 import com.screenlake.data.database.dao.AppSegmentDao
-import com.screenlake.data.database.dao.LogEventDao
 import com.screenlake.data.database.dao.PackageEventDao
 import com.screenlake.data.database.dao.PanelDao
 import com.screenlake.data.database.dao.RestrictedAppDao
@@ -46,7 +45,6 @@ import com.screenlake.recorder.screenshot.DataTransformation
 import com.screenlake.recorder.services.RecordingState
 import com.screenlake.recorder.services.ScreenshotService
 import com.screenlake.recorder.utilities.TimeUtility
-import com.screenlake.recorder.utilities.silence
 import java.io.File
 import java.util.Date
 import java.util.UUID
@@ -60,7 +58,6 @@ import timber.log.Timber
 @Singleton
 class GeneralOperationsRepository @Inject constructor(
     private val context: Context,
-    private val logEventDao: LogEventDao,
     private val accessibilityEventDao: AccessibilityEventDao,
     private val appSegmentDao: AppSegmentDao,
     private val panelDao: PanelDao,
@@ -86,6 +83,9 @@ class GeneralOperationsRepository @Inject constructor(
 
     @Inject
     lateinit var captureState: CaptureStateRepository
+
+    @Inject
+    lateinit var logRepository: LogRepository
 
     @Inject
     @IoDispatcher
@@ -144,7 +144,7 @@ class GeneralOperationsRepository @Inject constructor(
         captureState.postInitialRunState()
         captureState.resetCapturedThisRun()
 
-        saveLog(ConstantSettings.LOGGED_OUT)
+        logRepository.saveLog(ConstantSettings.LOGGED_OUT)
     }
 
     suspend fun saveAllSessionSegments() {
@@ -271,32 +271,14 @@ class GeneralOperationsRepository @Inject constructor(
         packageEventDao.nukeTable()
     }
 
-    suspend fun saveLog(event: String, msg: String = "") = silence {
-        logEventDao.saveException(
-            LogEventEntity(event, msg, amplifyRepository.email)
-        )
-    }
+    @Deprecated("Use LogRepository", ReplaceWith("logRepository.saveLog(event, msg)"))
+    suspend fun saveLog(event: String, msg: String = "") = logRepository.saveLog(event, msg)
 
-    /**
-     * Like [saveLog], for background events (boot, shutdown) that can run in a fresh process
-     * before any screen has set [AmplifyRepository.email]. Falls back to the stored user, and
-     * still logs the event when no user is stored.
-     */
-    suspend fun saveLogForStoredUser(event: String, msg: String = "") = silence {
-        val email = amplifyRepository.email.ifBlank {
-            runCatching { userDao.getUser().email }.getOrNull().orEmpty()
-        }
-        logEventDao.saveException(LogEventEntity(event, msg, email))
-    }
+    @Deprecated("Use LogRepository", ReplaceWith("logRepository.saveLogForStoredUser(event, msg)"))
+    suspend fun saveLogForStoredUser(event: String, msg: String = "") = logRepository.saveLogForStoredUser(event, msg)
 
-    /**
-     * Writes a log row without making the caller wait, for callers that are not in a coroutine
-     * or must not block. Runs on the app scope, so the write finishes even if the caller (a
-     * service, receiver or worker) is destroyed first.
-     */
-    fun saveLogInBackground(event: String, msg: String = "") {
-        appScope.launch(ioDispatcher) { saveLog(event, msg) }
-    }
+    @Deprecated("Use LogRepository", ReplaceWith("logRepository.saveLogInBackground(event, msg)"))
+    fun saveLogInBackground(event: String, msg: String = "") = logRepository.saveLogInBackground(event, msg)
 
     fun save(accessibilityEvent: AccessibilityEventEntity) {
         appScope.launch(ioDispatcher) {
@@ -629,9 +611,8 @@ class GeneralOperationsRepository @Inject constructor(
         appSegmentDao.deleteAppSegments(appSegmentIds)
     }
 
-    fun deleteLogEvents(logEvents: List<Int>) {
-        logEventDao.deleteLogEvents(logEvents)
-    }
+    @Deprecated("Use LogRepository", ReplaceWith("logRepository.deleteLogEvents(logEvents)"))
+    fun deleteLogEvents(logEvents: List<Int>) = logRepository.deleteLogEvents(logEvents)
 
     fun insertScreenshotZip(screenshotZip: ScreenshotZipEntity) {
         screenshotZipDao.insertZipObj(screenshotZip)
@@ -677,12 +658,11 @@ class GeneralOperationsRepository @Inject constructor(
 
     suspend fun getAllSessionsWithoutAppSegments(): List<String> = screenshotDao.getAllSessionsWithoutAppSegments()
 
-    suspend fun getLogs(limit: Int, offset: Int): List<LogEventEntity> = logEventDao.getLogsFrom(
-        limit = limit,
-        offset = offset
-    )
+    @Deprecated("Use LogRepository", ReplaceWith("logRepository.getLogs(limit, offset)"))
+    suspend fun getLogs(limit: Int, offset: Int): List<LogEventEntity> = logRepository.getLogs(limit, offset)
 
-    suspend fun logCount(): Int = logEventDao.logCount()
+    @Deprecated("Use LogRepository", ReplaceWith("logRepository.logCount()"))
+    suspend fun logCount(): Int = logRepository.logCount()
 
     private suspend fun getScreenshotsBySessionId(sessionId: String): List<ScreenshotEntity> =
         screenshotDao.getScreenshotsBySessionId(sessionId)

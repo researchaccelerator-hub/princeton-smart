@@ -4,7 +4,6 @@ import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import com.screenlake.data.database.dao.AccessibilityEventDao
 import com.screenlake.data.database.dao.AppSegmentDao
-import com.screenlake.data.database.dao.LogEventDao
 import com.screenlake.data.database.dao.PackageEventDao
 import com.screenlake.data.database.dao.PanelDao
 import com.screenlake.data.database.dao.RestrictedAppDao
@@ -34,7 +33,6 @@ class GeneralOperationsRepositoryCredentialFailureTest {
         userDao = mockk(relaxed = true)
         return GeneralOperationsRepository(
             context = context,
-            logEventDao = mockk(relaxed = true),
             accessibilityEventDao = mockk<AccessibilityEventDao>(relaxed = true),
             appSegmentDao = mockk<AppSegmentDao>(relaxed = true),
             panelDao = mockk<PanelDao>(relaxed = true),

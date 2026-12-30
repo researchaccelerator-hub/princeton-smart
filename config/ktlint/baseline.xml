@@ -101,7 +101,7 @@
         <error line="75" column="121" source="standard:max-line-length" />
     </file>
     <file name="src/test/java/com/screenlake/data/repository/GeneralOperationsRepositoryReauthTest.kt">
-        <error line="263" column="121" source="standard:max-line-length" />
+        <error line="261" column="121" source="standard:max-line-length" />
     </file>
     <file name="src/test/java/com/screenlake/recorder/services/util/CognitoErrorHelperTest.kt">
         <error line="122" column="121" source="standard:max-line-length" />

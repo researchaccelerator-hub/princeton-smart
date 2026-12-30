@@ -20,6 +20,11 @@ import com.screenlake.data.database.dao.TopicSeenDao
 import com.screenlake.data.database.dao.UploadDailyDao
 import com.screenlake.data.database.dao.UploadHistoryDao
 import com.screenlake.data.database.dao.UserDao
+import com.screenlake.data.repository.AwsService
+import com.screenlake.data.repository.CaptureStateRepository
+import com.screenlake.data.repository.GeneralOperationsRepository
+import com.screenlake.data.repository.LogRepository
+import com.screenlake.data.repository.ScreenshotZipRepository
 import com.screenlake.recorder.authentication.CognitoSessionAuthenticator
 import com.screenlake.recorder.authentication.RealCognitoSessionAuthenticator
 import com.screenlake.recorder.services.RealUploadHandler
@@ -49,8 +54,26 @@ object DatabaseModule {
         .fallbackToDestructiveMigration()
         .build()
 
+    // Built here, not resolved through Hilt: RealUploadHandler is annotated @Singleton and holds
+    // per-run state, and this binding has always given each resolution its own instance.
     @Provides
-    fun provideUploadHandler(impl: RealUploadHandler): UploadHandler = impl
+    fun provideUploadHandler(
+        context: Context,
+        awsService: AwsService,
+        generalOperationsRepository: GeneralOperationsRepository,
+        screenshotZipRepository: ScreenshotZipRepository,
+        logRepository: LogRepository,
+        util: Util,
+        captureState: CaptureStateRepository
+    ): UploadHandler = RealUploadHandler(
+        context,
+        awsService,
+        generalOperationsRepository,
+        screenshotZipRepository,
+        logRepository,
+        util,
+        captureState
+    )
 
     // Fixes a pre-existing gap from Task 3 of the AC-1043 plan: CognitoSessionAuthenticator
     // (interface) and RealCognitoSessionAuthenticator (impl) were added without ever wiring a

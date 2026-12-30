@@ -16,6 +16,7 @@ import com.screenlake.data.database.entity.ScreenshotZipEntity
 import com.screenlake.data.database.entity.UserEntity
 import com.screenlake.data.repository.CaptureStateRepository
 import com.screenlake.data.repository.GeneralOperationsRepository
+import com.screenlake.data.repository.LogRepository
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.mockk
@@ -42,6 +43,7 @@ class UploadWorkerRunTest {
 
     private val context: Context = ApplicationProvider.getApplicationContext()
     private val repository: GeneralOperationsRepository = mockk(relaxed = true)
+    private val logRepository: LogRepository = mockk(relaxed = true)
     private val handler: UploadHandler = mockk()
     private val captureState = CaptureStateRepository()
 
@@ -136,7 +138,8 @@ class UploadWorkerRunTest {
                     appContext: Context,
                     workerClassName: String,
                     workerParameters: WorkerParameters
-                ): ListenableWorker = ZipFileWorker(appContext, workerParameters, repository, CaptureStateRepository())
+                ): ListenableWorker =
+                    ZipFileWorker(appContext, workerParameters, repository, logRepository, CaptureStateRepository())
             })
             .build()
 
@@ -154,7 +157,8 @@ class UploadWorkerRunTest {
                 appContext: Context,
                 workerClassName: String,
                 workerParameters: WorkerParameters
-            ): ListenableWorker = UploadWorker(appContext, workerParameters, handler, repository, captureState)
+            ): ListenableWorker =
+                UploadWorker(appContext, workerParameters, handler, repository, logRepository, captureState)
         })
         .build()
 }

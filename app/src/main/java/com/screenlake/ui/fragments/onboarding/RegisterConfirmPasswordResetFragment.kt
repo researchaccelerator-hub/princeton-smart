@@ -16,7 +16,7 @@ import androidx.navigation.fragment.findNavController
 import com.amplifyframework.auth.AuthException
 import com.amplifyframework.core.Amplify
 import com.screenlake.R
-import com.screenlake.data.repository.GeneralOperationsRepository
+import com.screenlake.data.repository.LogRepository
 import com.screenlake.databinding.FragmentConfirmPasswordResetBinding
 import com.screenlake.recorder.authentication.CloudAuthentication
 import com.screenlake.recorder.services.util.CognitoErrorHelper
@@ -36,7 +36,7 @@ class RegisterConfirmPasswordResetFragment : Fragment() {
     lateinit var cloudAuthentication: CloudAuthentication
 
     @Inject
-    lateinit var generalOperationsRepository: GeneralOperationsRepository
+    lateinit var logRepository: LogRepository
 
     private var _binding: FragmentConfirmPasswordResetBinding? = null
     private val binding get() = _binding!!
@@ -144,7 +144,7 @@ class RegisterConfirmPasswordResetFragment : Fragment() {
         ) { error: AuthException ->
             isResetRequestSent.postValue(false)
             resetErrorMsg.postValue(CognitoErrorHelper.getReadableMessage(appContext, error))
-            generalOperationsRepository.saveLogInBackground(
+            logRepository.saveLogInBackground(
                 "Exception",
                 ScreenshotData.ocrCleanUp(error.stackTraceToString())
             )

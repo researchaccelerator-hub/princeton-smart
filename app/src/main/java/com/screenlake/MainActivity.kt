@@ -31,6 +31,7 @@ import androidx.preference.PreferenceManager
 import com.amplifyframework.core.Amplify
 import com.screenlake.data.repository.CaptureStateRepository
 import com.screenlake.data.repository.GeneralOperationsRepository
+import com.screenlake.data.repository.LogRepository
 import com.screenlake.databinding.ActivityMainBinding
 import com.screenlake.recorder.constants.ConstantSettings
 import com.screenlake.recorder.constants.ResearchConfig
@@ -55,6 +56,9 @@ class MainActivity :
 
     @Inject
     lateinit var generalOperationsRepository: GeneralOperationsRepository
+
+    @Inject
+    lateinit var logRepository: LogRepository
 
     @Inject
     lateinit var captureState: CaptureStateRepository
@@ -266,7 +270,7 @@ class MainActivity :
     private fun logProjectionPromptEvent(message: String) {
         Timber.i("Projection consent prompt: $message")
         lifecycleScope.launch(Dispatchers.IO) {
-            generalOperationsRepository.saveLog("SCREEN_SHARING_PROMPT", message)
+            logRepository.saveLog("SCREEN_SHARING_PROMPT", message)
         }
     }
 

@@ -5,7 +5,7 @@ import android.app.job.JobService
 import android.content.Context
 import com.google.firebase.crashlytics.FirebaseCrashlytics
 import com.screenlake.data.database.entity.ScreenshotEntity
-import com.screenlake.data.repository.GeneralOperationsRepository
+import com.screenlake.data.repository.LogRepository
 import com.screenlake.di.ApplicationScope
 import com.screenlake.di.IoDispatcher
 import com.screenlake.recorder.authentication.CloudAuthentication
@@ -27,7 +27,7 @@ class ScreenCollectorService : JobService() {
     lateinit var context: Context
 
     @Inject
-    lateinit var generalOperationsRepository: GeneralOperationsRepository
+    lateinit var logRepository: LogRepository
 
     @Inject
     lateinit var screenCollector: ScreenCollector
@@ -47,7 +47,7 @@ class ScreenCollectorService : JobService() {
 
     private val handler = CoroutineExceptionHandler { _, exception ->
         Timber.tag(TAG_SCREEN_COLLECTOR_SVC).d("ScreenCollector Service ExceptionHandler got ${exception.stackTrace}")
-        generalOperationsRepository.saveLogInBackground(
+        logRepository.saveLogInBackground(
             "Exception",
             ScreenshotData.ocrCleanUp(exception.stackTraceToString())
         )

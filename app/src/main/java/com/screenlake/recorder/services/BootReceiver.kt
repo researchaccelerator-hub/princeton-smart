@@ -3,7 +3,7 @@ package com.screenlake.recorder.services
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import com.screenlake.data.repository.GeneralOperationsRepository
+import com.screenlake.data.repository.LogRepository
 import com.screenlake.di.ApplicationScope
 import com.screenlake.di.IoDispatcher
 import dagger.hilt.android.AndroidEntryPoint
@@ -24,7 +24,7 @@ import kotlinx.coroutines.launch
 @AndroidEntryPoint
 class BootReceiver : BroadcastReceiver() {
     @Inject
-    lateinit var generalOperationsRepository: GeneralOperationsRepository
+    lateinit var logRepository: LogRepository
 
     @Inject
     @ApplicationScope
@@ -41,7 +41,7 @@ class BootReceiver : BroadcastReceiver() {
         val pendingResult = goAsync()
         appScope.launch(ioDispatcher) {
             try {
-                generalOperationsRepository.saveLogForStoredUser(POWER_STATE_EVENT, state)
+                logRepository.saveLogForStoredUser(POWER_STATE_EVENT, state)
             } finally {
                 pendingResult.finish()
             }

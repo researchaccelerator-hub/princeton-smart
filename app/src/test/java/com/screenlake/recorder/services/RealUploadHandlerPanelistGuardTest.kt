@@ -6,6 +6,7 @@ import com.screenlake.data.database.entity.UserEntity
 import com.screenlake.data.repository.AwsService
 import com.screenlake.data.repository.CaptureStateRepository
 import com.screenlake.data.repository.GeneralOperationsRepository
+import com.screenlake.data.repository.LogRepository
 import com.screenlake.recorder.upload.Util
 import io.mockk.coVerify
 import io.mockk.mockk
@@ -32,10 +33,17 @@ class RealUploadHandlerPanelistGuardTest {
     private val context: Context = ApplicationProvider.getApplicationContext()
     private val awsService = mockk<AwsService>()
     private val generalOperationsRepository = mockk<GeneralOperationsRepository>(relaxed = true)
+    private val logRepository = mockk<LogRepository>(relaxed = true)
     private val util = mockk<Util>()
 
-    private fun buildHandler() =
-        RealUploadHandler(context, awsService, generalOperationsRepository, util, CaptureStateRepository())
+    private fun buildHandler() = RealUploadHandler(
+        context,
+        awsService,
+        generalOperationsRepository,
+        logRepository,
+        util,
+        CaptureStateRepository()
+    )
 
     private fun tempFile(): File {
         val f = File.createTempFile("panelisttest", ".zip", context.cacheDir)
@@ -72,7 +80,7 @@ class RealUploadHandlerPanelistGuardTest {
         runBlocking { handler.uploadFile(file, entryId = 1, user = user) }
 
         coVerify(exactly = 0) { util.generates3ShareUrl(any(), any(), any()) }
-        coVerify { generalOperationsRepository.saveLog("UPLOAD_MISSING_PANELIST_INFO", any()) }
+        coVerify { logRepository.saveLog("UPLOAD_MISSING_PANELIST_INFO", any()) }
         file.delete()
     }
 

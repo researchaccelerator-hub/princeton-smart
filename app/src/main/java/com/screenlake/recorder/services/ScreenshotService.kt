@@ -37,6 +37,7 @@ import com.screenlake.data.database.entity.UserEntity
 import com.screenlake.data.model.AppInfo
 import com.screenlake.data.repository.CaptureStateRepository
 import com.screenlake.data.repository.GeneralOperationsRepository
+import com.screenlake.data.repository.LogRepository
 import com.screenlake.data.repository.SettingsRepository
 import com.screenlake.di.ApplicationScope
 import com.screenlake.di.IoDispatcher
@@ -203,6 +204,9 @@ class ScreenshotService :
 
     @Inject
     lateinit var generalOperationsRepository: GeneralOperationsRepository
+
+    @Inject
+    lateinit var logRepository: LogRepository
 
     @Inject
     lateinit var captureState: CaptureStateRepository
@@ -456,7 +460,7 @@ class ScreenshotService :
                             setupMediaProjection(newResultCode, newData)
                         } else {
                             appScope.launch(ioDispatcher) {
-                                generalOperationsRepository.saveLog(
+                                logRepository.saveLog(
                                     "MEDIA_PROJECTION",
                                     "Permission denied for initial start"
                                 )
@@ -472,7 +476,7 @@ class ScreenshotService :
         } catch (e: Exception) {
             Timber.e(e, "Error in onStartCommand")
             appScope.launch(ioDispatcher) {
-                generalOperationsRepository.saveLog("MEDIA_PROJECTION", "${e.message} -> ${e.stackTrace}")
+                logRepository.saveLog("MEDIA_PROJECTION", "${e.message} -> ${e.stackTrace}")
             }
             showErrorNotification(
                 getString(com.screenlake.R.string.notif_error_service_start_title),
@@ -530,7 +534,7 @@ class ScreenshotService :
         } catch (e: Exception) {
             Timber.e(e, "Error starting foreground service")
             appScope.launch(ioDispatcher) {
-                generalOperationsRepository.saveLog("MEDIA_PROJECTION", "${e.message} -> ${e.stackTrace}")
+                logRepository.saveLog("MEDIA_PROJECTION", "${e.message} -> ${e.stackTrace}")
             }
             // Fallback to starting foreground without type
             try {
@@ -545,7 +549,7 @@ class ScreenshotService :
             } catch (e2: Exception) {
                 Timber.e(e2, "Critical error starting foreground service")
                 appScope.launch(ioDispatcher) {
-                    generalOperationsRepository.saveLog("MEDIA_PROJECTION", "${e.message} -> ${e.stackTrace}")
+                    logRepository.saveLog("MEDIA_PROJECTION", "${e.message} -> ${e.stackTrace}")
                 }
                 stopSelf()
             }
@@ -620,7 +624,7 @@ class ScreenshotService :
             Timber.e(e, "Error setting up media projection")
             captureState.endProjectionPrompt()
             appScope.launch(ioDispatcher) {
-                generalOperationsRepository.saveLog("MEDIA_PROJECTION", "${e.message} -> ${e.stackTrace}")
+                logRepository.saveLog("MEDIA_PROJECTION", "${e.message} -> ${e.stackTrace}")
             }
             showErrorNotification(
                 getString(com.screenlake.R.string.notif_error_setup_title),
@@ -653,7 +657,7 @@ class ScreenshotService :
             notificationManager.notify(RESTART_NOTIFICATION_ID, notification)
         } catch (e: Exception) {
             appScope.launch(ioDispatcher) {
-                generalOperationsRepository.saveLog("PROJECTION_NOTIFICATION", "${e.message} -> ${e.stackTrace}")
+                logRepository.saveLog("PROJECTION_NOTIFICATION", "${e.message} -> ${e.stackTrace}")
             }
             Timber.e(e, "Error showing projection stopped notification")
         }
@@ -699,7 +703,7 @@ class ScreenshotService :
         } catch (e: Exception) {
             Timber.e(e, "Error showing error notification")
             appScope.launch(ioDispatcher) {
-                generalOperationsRepository.saveLog("PROJECTION_NOTIFICATION", "${e.message} -> ${e.stackTrace}")
+                logRepository.saveLog("PROJECTION_NOTIFICATION", "${e.message} -> ${e.stackTrace}")
             }
         }
     }
@@ -799,7 +803,7 @@ class ScreenshotService :
         } catch (e: Exception) {
             Timber.e(e, "Error loading initial data with timeout")
             appScope.launch(ioDispatcher) {
-                generalOperationsRepository.saveLog("START_CAPTURE", "${e.message} -> ${e.stackTrace}")
+                logRepository.saveLog("START_CAPTURE", "${e.message} -> ${e.stackTrace}")
             }
             // Continue anyway, will use empty data
         }
@@ -1064,7 +1068,7 @@ class ScreenshotService :
                 } catch (e: Exception) {
                     Timber.e(e, "Error during error recovery")
                     appScope.launch(ioDispatcher) {
-                        generalOperationsRepository.saveLog("SCREENSHOT_ERROR", "${e.message} -> ${e.stackTrace}")
+                        logRepository.saveLog("SCREENSHOT_ERROR", "${e.message} -> ${e.stackTrace}")
                     }
                     showErrorNotification(
                         getString(com.screenlake.R.string.notif_error_critical_title),
@@ -1306,20 +1310,20 @@ class ScreenshotService :
         } catch (e: IOException) {
             e.record()
             appScope.launch(ioDispatcher) {
-                generalOperationsRepository.saveLog("IMAGE_READER", "${e.message} -> ${e.stackTrace}")
+                logRepository.saveLog("IMAGE_READER", "${e.message} -> ${e.stackTrace}")
             }
             Timber.e(e, "I/O error saving screenshot")
             throw e
         } catch (e: OutOfMemoryError) {
             appScope.launch(ioDispatcher) {
-                generalOperationsRepository.saveLog("IMAGE_READER", "${e.message} -> ${e.stackTrace}")
+                logRepository.saveLog("IMAGE_READER", "${e.message} -> ${e.stackTrace}")
             }
             Timber.e(e, "Out of memory when creating bitmap")
             throw e
         } catch (e: Exception) {
             e.record()
             appScope.launch(ioDispatcher) {
-                generalOperationsRepository.saveLog("IMAGE_READER", "${e.message} -> ${e.stackTrace}")
+                logRepository.saveLog("IMAGE_READER", "${e.message} -> ${e.stackTrace}")
             }
             Timber.e(e, "Error saving screenshot")
             throw e
@@ -1330,7 +1334,7 @@ class ScreenshotService :
             } catch (e: IOException) {
                 e.record()
                 appScope.launch(ioDispatcher) {
-                    generalOperationsRepository.saveLog("IMAGE_READER", "${e.message} -> ${e.stackTrace}")
+                    logRepository.saveLog("IMAGE_READER", "${e.message} -> ${e.stackTrace}")
                 }
                 Timber.e(e, "Error closing FileOutputStream")
             }
@@ -1378,14 +1382,14 @@ class ScreenshotService :
                 previousImageReader?.close()
             } catch (e: Exception) {
                 appScope.launch(ioDispatcher) {
-                    generalOperationsRepository.saveLog("STOP_CAPTURE_RESET", "${e.message} -> ${e.stackTrace}")
+                    logRepository.saveLog("STOP_CAPTURE_RESET", "${e.message} -> ${e.stackTrace}")
                 }
                 e.record()
                 Timber.e(e, "Error closing previous image reader during reset")
             }
         } catch (e: Exception) {
             appScope.launch(ioDispatcher) {
-                generalOperationsRepository.saveLog("STOP_CAPTURE_RESET", "${e.message} -> ${e.stackTrace}")
+                logRepository.saveLog("STOP_CAPTURE_RESET", "${e.message} -> ${e.stackTrace}")
             }
             e.record()
             Timber.e(e, "Error replacing image reader surface during reset")
@@ -1415,7 +1419,7 @@ class ScreenshotService :
             suppressNextVirtualDisplayStop.set(false)
             e.record()
             appScope.launch(ioDispatcher) {
-                generalOperationsRepository.saveLog("STOP_CAPTURE", "${e.message} -> ${e.stackTrace}")
+                logRepository.saveLog("STOP_CAPTURE", "${e.message} -> ${e.stackTrace}")
             }
             Timber.e(e, "Error releasing virtual display")
         }
@@ -1425,7 +1429,7 @@ class ScreenshotService :
             imageReader?.close()
         } catch (e: Exception) {
             appScope.launch(ioDispatcher) {
-                generalOperationsRepository.saveLog("STOP_CAPTURE", "${e.message} -> ${e.stackTrace}")
+                logRepository.saveLog("STOP_CAPTURE", "${e.message} -> ${e.stackTrace}")
             }
             e.record()
             Timber.e(e, "Error closing image reader")
@@ -1442,7 +1446,7 @@ class ScreenshotService :
             suppressNextProjectionStopPrompt.set(false)
             e.record()
             appScope.launch(ioDispatcher) {
-                generalOperationsRepository.saveLog("STOP_CAPTURE", "${e.message} -> ${e.stackTrace}")
+                logRepository.saveLog("STOP_CAPTURE", "${e.message} -> ${e.stackTrace}")
             }
             Timber.e(e, "Error stopping media projection")
         }
@@ -1482,7 +1486,7 @@ class ScreenshotService :
         } catch (e: Exception) {
             e.record()
             appScope.launch(ioDispatcher) {
-                generalOperationsRepository.saveLog("ON_DESTROY", "${e.message} -> ${e.stackTrace}")
+                logRepository.saveLog("ON_DESTROY", "${e.message} -> ${e.stackTrace}")
             }
             Timber.e(e, "Error cancelling coroutine scope")
         }
@@ -1610,7 +1614,7 @@ class ScreenshotService :
     private fun logProjectionPromptEvent(message: String) {
         Timber.i("Projection consent prompt: $message")
         coroutineScope.launch(Dispatchers.IO) {
-            generalOperationsRepository.saveLog("SCREEN_SHARING_PROMPT", message)
+            logRepository.saveLog("SCREEN_SHARING_PROMPT", message)
         }
     }
 
@@ -1660,7 +1664,7 @@ class ScreenshotService :
 
         Timber.i("Screen-sharing state: $transitionMessage")
         coroutineScope.launch(Dispatchers.IO) {
-            generalOperationsRepository.saveLog("SCREEN_SHARING_STATE", transitionMessage)
+            logRepository.saveLog("SCREEN_SHARING_STATE", transitionMessage)
         }
     }
 
@@ -1897,7 +1901,7 @@ class ScreenshotService :
                 } catch (ex: CancellationException) {
                     throw ex
                 } catch (ex: Exception) {
-                    generalOperationsRepository.saveLog("OCR_ERROR", "OCR failed: ${ex.stackTraceToString()}")
+                    logRepository.saveLog("OCR_ERROR", "OCR failed: ${ex.stackTraceToString()}")
                     ex.record()
                 } finally {
                     // A manual request always zips and uploads, even with nothing new to OCR,
@@ -2002,7 +2006,7 @@ class ScreenshotService :
 
     private suspend fun logOcrFailure(filePath: String?, msg: String) {
         Timber.tag(TAG).w("Could not process OCR for file: $filePath")
-        generalOperationsRepository.saveLog("OCRProcess", "Could not process OCR for filePath $filePath -> $msg")
+        logRepository.saveLog("OCRProcess", "Could not process OCR for filePath $filePath -> $msg")
     }
 
     /**

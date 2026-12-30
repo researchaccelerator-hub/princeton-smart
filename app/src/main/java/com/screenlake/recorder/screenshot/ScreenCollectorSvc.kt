@@ -8,6 +8,7 @@ import com.screenlake.data.enums.MobIleStatusEnum
 import com.screenlake.data.repository.AmplifyRepository
 import com.screenlake.data.repository.CaptureStateRepository
 import com.screenlake.data.repository.GeneralOperationsRepository
+import com.screenlake.data.repository.LogRepository
 import com.screenlake.di.ApplicationScope
 import com.screenlake.di.IoDispatcher
 import com.screenlake.recorder.authentication.AuthRecoveryManager
@@ -36,6 +37,7 @@ class ScreenCollectorSvc @Inject constructor(
     private val amplifyRepository: AmplifyRepository,
     private val screenshotDao: ScreenshotDao,
     private val generalOperationsRepository: GeneralOperationsRepository,
+    private val logRepository: LogRepository,
     private val screenCollector: ScreenCollector,
     private val authRecoveryManager: AuthRecoveryManager,
     private val captureState: CaptureStateRepository
@@ -142,11 +144,11 @@ class ScreenCollectorSvc @Inject constructor(
             Timber.tag("Metrics").d("Emmitting metrics.")
             System.gc()
 
-            generalOperationsRepository.saveLog(IS_RECORDING, captureState.isRunning.toString())
-            generalOperationsRepository.saveLog(IS_CONNECTED, HardwareChecks.isConnected(context).toString())
-            generalOperationsRepository.saveLog(IS_POWERED, HardwareChecks.isPowerConnected(context).toString())
-            generalOperationsRepository.saveLog(OCR_NOT, getOCRScreenshotCount().toString())
-            generalOperationsRepository.saveLog(OCR_DONE, generalOperationsRepository.getScreenshotCount().toString())
+            logRepository.saveLog(IS_RECORDING, captureState.isRunning.toString())
+            logRepository.saveLog(IS_CONNECTED, HardwareChecks.isConnected(context).toString())
+            logRepository.saveLog(IS_POWERED, HardwareChecks.isPowerConnected(context).toString())
+            logRepository.saveLog(OCR_NOT, getOCRScreenshotCount().toString())
+            logRepository.saveLog(OCR_DONE, generalOperationsRepository.getScreenshotCount().toString())
 
             val status = amplifyRepository.getMobileStatus(context)
             val statusEnum = MobIleStatusEnum.TERMINATED.toString()

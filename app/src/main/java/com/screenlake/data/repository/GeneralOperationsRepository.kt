@@ -20,7 +20,6 @@ import com.screenlake.data.database.dao.UploadHistoryDao
 import com.screenlake.data.database.dao.UserDao
 import com.screenlake.data.database.entity.AccessibilityEventEntity
 import com.screenlake.data.database.entity.AppSegmentEntity
-import com.screenlake.data.database.entity.LogEventEntity
 import com.screenlake.data.database.entity.PackageEventEntity
 import com.screenlake.data.database.entity.RestrictedAppPersistentEntity
 import com.screenlake.data.database.entity.ScreenshotEntity
@@ -270,15 +269,6 @@ class GeneralOperationsRepository @Inject constructor(
     private suspend fun deleteAllPackageEvents() {
         packageEventDao.nukeTable()
     }
-
-    @Deprecated("Use LogRepository", ReplaceWith("logRepository.saveLog(event, msg)"))
-    suspend fun saveLog(event: String, msg: String = "") = logRepository.saveLog(event, msg)
-
-    @Deprecated("Use LogRepository", ReplaceWith("logRepository.saveLogForStoredUser(event, msg)"))
-    suspend fun saveLogForStoredUser(event: String, msg: String = "") = logRepository.saveLogForStoredUser(event, msg)
-
-    @Deprecated("Use LogRepository", ReplaceWith("logRepository.saveLogInBackground(event, msg)"))
-    fun saveLogInBackground(event: String, msg: String = "") = logRepository.saveLogInBackground(event, msg)
 
     fun save(accessibilityEvent: AccessibilityEventEntity) {
         appScope.launch(ioDispatcher) {
@@ -611,9 +601,6 @@ class GeneralOperationsRepository @Inject constructor(
         appSegmentDao.deleteAppSegments(appSegmentIds)
     }
 
-    @Deprecated("Use LogRepository", ReplaceWith("logRepository.deleteLogEvents(logEvents)"))
-    fun deleteLogEvents(logEvents: List<Int>) = logRepository.deleteLogEvents(logEvents)
-
     fun insertScreenshotZip(screenshotZip: ScreenshotZipEntity) {
         screenshotZipDao.insertZipObj(screenshotZip)
     }
@@ -657,12 +644,6 @@ class GeneralOperationsRepository @Inject constructor(
         )
 
     suspend fun getAllSessionsWithoutAppSegments(): List<String> = screenshotDao.getAllSessionsWithoutAppSegments()
-
-    @Deprecated("Use LogRepository", ReplaceWith("logRepository.getLogs(limit, offset)"))
-    suspend fun getLogs(limit: Int, offset: Int): List<LogEventEntity> = logRepository.getLogs(limit, offset)
-
-    @Deprecated("Use LogRepository", ReplaceWith("logRepository.logCount()"))
-    suspend fun logCount(): Int = logRepository.logCount()
 
     private suspend fun getScreenshotsBySessionId(sessionId: String): List<ScreenshotEntity> =
         screenshotDao.getScreenshotsBySessionId(sessionId)

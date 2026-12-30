@@ -9,6 +9,7 @@ import com.screenlake.data.database.entity.UploadHistoryEntity
 import com.screenlake.data.database.entity.UserEntity
 import com.screenlake.data.repository.CaptureStateRepository
 import com.screenlake.data.repository.GeneralOperationsRepository
+import com.screenlake.data.repository.LogRepository
 import com.screenlake.recorder.constants.ConstantSettings
 import com.screenlake.recorder.constants.ConstantSettings.ZIPPING
 import com.screenlake.recorder.services.ScreenshotService
@@ -27,6 +28,9 @@ import timber.log.Timber
 class ScreenCollector @Inject constructor(private var context: Context) {
     @Inject
     lateinit var generalOperationsRepository: GeneralOperationsRepository
+
+    @Inject
+    lateinit var logRepository: LogRepository
 
     @Inject
     lateinit var captureState: CaptureStateRepository
@@ -142,7 +146,7 @@ class ScreenCollector @Inject constructor(private var context: Context) {
                 }
 
                 Timber.tag(TAG_ZipUpScreenShots).d("IsZipping ${screenshots.size}")
-                generalOperationsRepository.saveLog(ZIPPING, screenshots.count().toString())
+                logRepository.saveLog(ZIPPING, screenshots.count().toString())
 
                 val file = File(path, "image_zip_${zipFileId}_${screenshots.size}.zip")
                 updateDailyCounter(toZip.count().minus(1))
@@ -185,19 +189,19 @@ class ScreenCollector @Inject constructor(private var context: Context) {
      * @return The logs as a CSV string.
      */
     private suspend fun getAndSaveLogs(): String {
-        val logCount = generalOperationsRepository.logCount()
+        val logCount = logRepository.logCount()
         var logs: List<LogEventEntity>? = null
         var logTextFile = ""
 
         Timber.tag("LogEvent").d("LogEvents $logCount")
         if (logCount > 25) {
-            logs = generalOperationsRepository.getLogs(1000, 0)
+            logs = logRepository.getLogs(1000, 0)
             logTextFile = DataTransformation.getAndSaveLogs(logs)
         }
 
         if (logTextFile.isNotEmpty() && logs != null) {
             for (batchLogs in logs.chunked(100)) {
-                generalOperationsRepository.deleteLogEvents(batchLogs.mapNotNull { it.id })
+                logRepository.deleteLogEvents(batchLogs.mapNotNull { it.id })
             }
         }
 
@@ -272,7 +276,7 @@ class ScreenCollector @Inject constructor(private var context: Context) {
             writer.flush()
             writer.close()
         } catch (e: Exception) {
-            generalOperationsRepository.saveLogInBackground(
+            logRepository.saveLogInBackground(
                 "Exception",
                 ScreenshotData.ocrCleanUp(e.stackTraceToString())
             )

@@ -7,6 +7,7 @@ import com.screenlake.data.database.entity.UserEntity
 import com.screenlake.data.repository.AwsService
 import com.screenlake.data.repository.CaptureStateRepository
 import com.screenlake.data.repository.GeneralOperationsRepository
+import com.screenlake.data.repository.LogRepository
 import com.screenlake.recorder.constants.ConstantSettings
 import com.screenlake.recorder.services.util.ScreenshotData
 import com.screenlake.recorder.upload.AwsConfigurationException
@@ -34,6 +35,7 @@ class RealUploadHandler @Inject constructor(
     private val context: Context,
     private val awsService: AwsService,
     private val generalOperationsRepository: GeneralOperationsRepository,
+    private val logRepository: LogRepository,
     private val util: Util,
     private val captureState: CaptureStateRepository
 ) : UploadHandler {
@@ -47,16 +49,16 @@ class RealUploadHandler @Inject constructor(
         util.prepareUploadSession(context)
         UploadResult.SUCCESS
     } catch (error: CredentialExpiredException) {
-        generalOperationsRepository.saveLog(
+        logRepository.saveLog(
             ConstantSettings.UPLOAD_CREDENTIAL_FAILURE,
             "Credential refresh and silent reauth both failed -> ${error.message}"
         )
         UploadResult.AUTHENTICATION_FAILURE
     } catch (error: AwsTransientException) {
-        generalOperationsRepository.saveLog("UPLOAD_AWS_TRANSIENT_FAILURE", error.message.orEmpty())
+        logRepository.saveLog("UPLOAD_AWS_TRANSIENT_FAILURE", error.message.orEmpty())
         UploadResult.TRANSIENT_FAILURE
     } catch (error: AwsConfigurationException) {
-        generalOperationsRepository.saveLog("UPLOAD_AWS_CONFIGURATION_FAILURE", error.message.orEmpty())
+        logRepository.saveLog("UPLOAD_AWS_CONFIGURATION_FAILURE", error.message.orEmpty())
         UploadResult.CONFIGURATION_FAILURE
     }
 
@@ -68,7 +70,7 @@ class RealUploadHandler @Inject constructor(
         testContext: Context?
     ): UploadResult {
         if (isMissingPanelistInfo(user)) {
-            generalOperationsRepository.saveLog(
+            logRepository.saveLog(
                 "UPLOAD_MISSING_PANELIST_INFO",
                 "Skipping upload for ${file.name}: missing invite code or tenant/panel assignment " +
                     "(emailHash=${user?.emailHash}, tenantId=${user?.tenantId}, panelId=${user?.panelId}). " +
@@ -111,7 +113,7 @@ class RealUploadHandler @Inject constructor(
             )
         } catch (credError: CredentialExpiredException) {
             onUploadFailed(file)
-            generalOperationsRepository.saveLog(
+            logRepository.saveLog(
                 ConstantSettings.UPLOAD_CREDENTIAL_FAILURE,
                 "Credential refresh and silent reauth both failed for file: ${file.name} -> ${credError.message}"
             )
@@ -120,16 +122,16 @@ class RealUploadHandler @Inject constructor(
             UploadResult.AUTHENTICATION_FAILURE
         } catch (error: AwsTransientException) {
             onUploadFailed(file)
-            generalOperationsRepository.saveLog("UPLOAD_AWS_TRANSIENT_FAILURE", "${file.name}: ${error.message}")
+            logRepository.saveLog("UPLOAD_AWS_TRANSIENT_FAILURE", "${file.name}: ${error.message}")
             WorkerProgressManager.updateProgress("Upload delayed for ${file.name}: ${error.message}")
             UploadResult.TRANSIENT_FAILURE
         } catch (error: AwsConfigurationException) {
             onUploadFailed(file)
-            generalOperationsRepository.saveLog("UPLOAD_AWS_CONFIGURATION_FAILURE", "${file.name}: ${error.message}")
+            logRepository.saveLog("UPLOAD_AWS_CONFIGURATION_FAILURE", "${file.name}: ${error.message}")
             UploadResult.CONFIGURATION_FAILURE
         } catch (error: Exception) {
             onUploadFailed(file)
-            generalOperationsRepository.saveLog(
+            logRepository.saveLog(
                 ConstantSettings.UPLOAD_FAILED,
                 "Upload failed with message -> ${error.message} stacktrace -> ${ScreenshotData.ocrCleanUp(
                     error.stackTraceToString()
@@ -162,7 +164,7 @@ class RealUploadHandler @Inject constructor(
     /** Errors outside AWS's own responses: network problems retry, anything else is not retried. */
     private suspend fun classifyException(error: Exception): UploadResult = when {
         UploadFailureClassifier.isAuthenticationFailure(error) -> {
-            generalOperationsRepository.saveLog("UPLOAD_AUTH_FAILURE_CONFIRMED", error.javaClass.simpleName)
+            logRepository.saveLog("UPLOAD_AUTH_FAILURE_CONFIRMED", error.javaClass.simpleName)
             UploadResult.AUTHENTICATION_FAILURE
         }
 
@@ -277,7 +279,7 @@ class RealUploadHandler @Inject constructor(
     ): UploadResult {
         if (result?.isSuccessful == true) {
             // Log successful upload
-            generalOperationsRepository.saveLog("LAST_UPLOAD", result.message())
+            logRepository.saveLog("LAST_UPLOAD", result.message())
             if (file.extension != "csv") captureState.setLastUploadResult(true)
             file.delete()
             entryId?.let { generalOperationsRepository.deleteZip(it) }
@@ -290,7 +292,7 @@ class RealUploadHandler @Inject constructor(
         } else {
             val code = result?.code() ?: -1
             val msg = result?.message() ?: "no message"
-            generalOperationsRepository.saveLog(
+            logRepository.saveLog(
                 "UPLOAD_HTTP_FAIL",
                 "Upload failed HTTP $code ($msg) for path: $uploadPath"
             )
@@ -300,7 +302,7 @@ class RealUploadHandler @Inject constructor(
             Timber.tag(TAG).d("Upload failed HTTP $code ($msg)")
             return when {
                 code == 401 || code == 403 -> {
-                    generalOperationsRepository.saveLog("UPLOAD_AUTH_FAILURE_CONFIRMED", "http_$code")
+                    logRepository.saveLog("UPLOAD_AUTH_FAILURE_CONFIRMED", "http_$code")
                     UploadResult.AUTHENTICATION_FAILURE
                 }
 

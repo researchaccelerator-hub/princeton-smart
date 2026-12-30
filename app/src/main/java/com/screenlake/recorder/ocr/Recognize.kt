@@ -8,6 +8,7 @@ import com.screenlake.data.database.dao.UserDao
 import com.screenlake.data.database.entity.ScreenshotEntity
 import com.screenlake.data.repository.CaptureStateRepository
 import com.screenlake.data.repository.GeneralOperationsRepository
+import com.screenlake.data.repository.LogRepository
 import com.screenlake.recorder.constants.ConstantSettings
 import com.screenlake.recorder.services.util.ScreenshotData
 import com.screenlake.recorder.utilities.record
@@ -24,6 +25,7 @@ import timber.log.Timber
 class Recognize @Inject constructor(
     private val userDao: UserDao,
     private val generalOperationsRepository: GeneralOperationsRepository,
+    private val logRepository: LogRepository,
     private val captureState: CaptureStateRepository
 ) {
 
@@ -65,7 +67,7 @@ class Recognize @Inject constructor(
         } catch (e: IllegalArgumentException) {
             this.isInitialized = false
 
-            generalOperationsRepository.saveLogInBackground(
+            logRepository.saveLogInBackground(
                 "INIT_TESSERACT",
                 "OCR failed with message -> ${e.message} stacktrace -> ${e.stackTraceToString()}."
             )
@@ -163,7 +165,7 @@ class Recognize @Inject constructor(
                         screenshot.text = "" // Set empty text since OCR failed
 
                         e.record()
-                        generalOperationsRepository.saveLog(
+                        logRepository.saveLog(
                             "OCR_FAILED",
                             "OCR failed with message -> ${e.message} stacktrace -> ${e.stackTraceToString()}."
                         )
@@ -176,7 +178,7 @@ class Recognize @Inject constructor(
                     screenshot.isOcrComplete = true
                     screenshot.text = "" // Set empty text since OCR timed out
 
-                    generalOperationsRepository.saveLog(
+                    logRepository.saveLog(
                         "OCR_TIMEOUT",
                         "OCR processing timed out for ${screenshot.filePath}"
                     )
@@ -195,7 +197,7 @@ class Recognize @Inject constructor(
                 screenshot.isOcrComplete = true
                 screenshot.text = ""
 
-                generalOperationsRepository.saveLog(
+                logRepository.saveLog(
                     "OCR_UNEXPECTED_ERROR",
                     "Unexpected error in processImage: ${e.message} stacktrace -> ${e.stackTraceToString()}."
                 )
@@ -210,7 +212,7 @@ class Recognize @Inject constructor(
             screenshot.isOcrComplete = true
             screenshot.text = ""
 
-            generalOperationsRepository.saveLog(
+            logRepository.saveLog(
                 "OCR_OUT_OF_MEMORY",
                 "Out of memory during OCR: ${e.message}"
             )

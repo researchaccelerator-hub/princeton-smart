@@ -9,6 +9,7 @@ import com.screenlake.data.database.entity.UserEntity
 import com.screenlake.data.repository.AwsService
 import com.screenlake.data.repository.CaptureStateRepository
 import com.screenlake.data.repository.GeneralOperationsRepository
+import com.screenlake.data.repository.LogRepository
 import com.screenlake.recorder.constants.ConstantSettings
 import com.screenlake.recorder.upload.AwsConfigurationException
 import com.screenlake.recorder.upload.AwsTransientException
@@ -52,6 +53,7 @@ class RealUploadHandlerOutcomeCharacterizationTest {
     private val context: Context = ApplicationProvider.getApplicationContext()
     private val awsService = mockk<AwsService>()
     private val repository = mockk<GeneralOperationsRepository>(relaxed = true)
+    private val logRepository = mockk<LogRepository>(relaxed = true)
     private val util = mockk<Util>(relaxed = true)
     private val created = mutableListOf<File>()
 
@@ -79,7 +81,7 @@ class RealUploadHandlerOutcomeCharacterizationTest {
 
     private fun lastTime() = captureState.status.value.lastUploadTime
 
-    private fun handler() = RealUploadHandler(context, awsService, repository, util, captureState)
+    private fun handler() = RealUploadHandler(context, awsService, repository, logRepository, util, captureState)
 
     private fun file(name: String): File = File(context.cacheDir, name).apply {
         writeText("dummy")
@@ -140,7 +142,7 @@ class RealUploadHandlerOutcomeCharacterizationTest {
         }
         coVerify(exactly = 0) { repository.deleteZip(any()) }
         coVerify(exactly = 0) { repository.resetCredentialFailureCount() }
-        coVerify(exactly = table.size) { repository.saveLog("UPLOAD_HTTP_FAIL", any()) }
+        coVerify(exactly = table.size) { logRepository.saveLog("UPLOAD_HTTP_FAIL", any()) }
     }
 
     @Test
@@ -151,7 +153,7 @@ class RealUploadHandlerOutcomeCharacterizationTest {
         handler().uploadFile(f, entryId = 5, user = user())
 
         coVerify {
-            repository.saveLog(
+            logRepository.saveLog(
                 "UPLOAD_HTTP_FAIL",
                 "Upload failed HTTP 503 (Response.error()) for path: " +
                     "academia/tenant/tenant_9_Acme/panel/panel_3/V_12/panelist/hash1/log_failure.zip"
@@ -183,7 +185,7 @@ class RealUploadHandlerOutcomeCharacterizationTest {
         assertFalse(f.exists())
         coVerify(exactly = 1) { repository.deleteZip(42) }
         verify(exactly = 1) { repository.resetCredentialFailureCount() }
-        coVerify { repository.saveLog("LAST_UPLOAD", any()) }
+        coVerify { logRepository.saveLog("LAST_UPLOAD", any()) }
         assertEquals(true, lastSuccessful())
     }
 
@@ -231,7 +233,7 @@ class RealUploadHandlerOutcomeCharacterizationTest {
         assertEquals(UploadResult.TRANSIENT_FAILURE, handler().uploadFile(f, entryId = 1, user = user()))
 
         assertTrue(f.exists())
-        coVerify { repository.saveLog(ConstantSettings.UPLOAD_FAILED, match { it.contains("connection reset") }) }
+        coVerify { logRepository.saveLog(ConstantSettings.UPLOAD_FAILED, match { it.contains("connection reset") }) }
         assertEquals(false, lastSuccessful())
     }
 
@@ -252,7 +254,7 @@ class RealUploadHandlerOutcomeCharacterizationTest {
         respondWith(error)
 
         assertEquals(UploadResult.AUTHENTICATION_FAILURE, handler().uploadFile(file("auth.zip"), 1, user()))
-        coVerify { repository.saveLog("UPLOAD_AUTH_FAILURE_CONFIRMED", "AmazonServiceException") }
+        coVerify { logRepository.saveLog("UPLOAD_AUTH_FAILURE_CONFIRMED", "AmazonServiceException") }
     }
 
     @Test
@@ -285,7 +287,7 @@ class RealUploadHandlerOutcomeCharacterizationTest {
         assertEquals(UploadResult.CONFIGURATION_FAILURE, handler().uploadFile(f, 1, user()))
 
         assertTrue(f.exists())
-        coVerify { repository.saveLog("UPLOAD_AWS_CONFIGURATION_FAILURE", "cfg.zip: no bucket") }
+        coVerify { logRepository.saveLog("UPLOAD_AWS_CONFIGURATION_FAILURE", "cfg.zip: no bucket") }
         assertEquals(false, lastSuccessful())
     }
 
@@ -297,7 +299,7 @@ class RealUploadHandlerOutcomeCharacterizationTest {
         assertEquals(UploadResult.TRANSIENT_FAILURE, handler().uploadFile(f, 1, user()))
 
         assertTrue(f.exists())
-        coVerify { repository.saveLog("UPLOAD_AWS_TRANSIENT_FAILURE", "sign.zip: slow") }
+        coVerify { logRepository.saveLog("UPLOAD_AWS_TRANSIENT_FAILURE", "sign.zip: slow") }
     }
 
     // ---- retry after a rejected upload ----
@@ -331,8 +333,8 @@ class RealUploadHandlerOutcomeCharacterizationTest {
 
         handler().uploadFile(file("twice.zip"), 1, user())
 
-        coVerify(exactly = 1) { repository.saveLog("UPLOAD_AUTH_FAILURE_CONFIRMED", "http_401") }
-        coVerify(exactly = 1) { repository.saveLog("UPLOAD_AUTH_FAILURE_CONFIRMED", "http_403") }
+        coVerify(exactly = 1) { logRepository.saveLog("UPLOAD_AUTH_FAILURE_CONFIRMED", "http_401") }
+        coVerify(exactly = 1) { logRepository.saveLog("UPLOAD_AUTH_FAILURE_CONFIRMED", "http_403") }
     }
 
     @Test
@@ -355,7 +357,7 @@ class RealUploadHandlerOutcomeCharacterizationTest {
         coEvery { util.prepareUploadSession(any()) } throws CredentialExpiredException("gone")
         assertEquals(UploadResult.AUTHENTICATION_FAILURE, handler().prepareUploadSession())
         coVerify {
-            repository.saveLog(
+            logRepository.saveLog(
                 ConstantSettings.UPLOAD_CREDENTIAL_FAILURE,
                 "Credential refresh and silent reauth both failed -> gone"
             )
@@ -363,11 +365,11 @@ class RealUploadHandlerOutcomeCharacterizationTest {
 
         coEvery { util.prepareUploadSession(any()) } throws AwsTransientException("offline")
         assertEquals(UploadResult.TRANSIENT_FAILURE, handler().prepareUploadSession())
-        coVerify { repository.saveLog("UPLOAD_AWS_TRANSIENT_FAILURE", "offline") }
+        coVerify { logRepository.saveLog("UPLOAD_AWS_TRANSIENT_FAILURE", "offline") }
 
         coEvery { util.prepareUploadSession(any()) } throws AwsConfigurationException("no pool")
         assertEquals(UploadResult.CONFIGURATION_FAILURE, handler().prepareUploadSession())
-        coVerify { repository.saveLog("UPLOAD_AWS_CONFIGURATION_FAILURE", "no pool") }
+        coVerify { logRepository.saveLog("UPLOAD_AWS_CONFIGURATION_FAILURE", "no pool") }
     }
 
     // ---- destination paths ----

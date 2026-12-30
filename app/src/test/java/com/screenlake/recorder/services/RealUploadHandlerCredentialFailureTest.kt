@@ -6,6 +6,7 @@ import com.screenlake.data.database.entity.UserEntity
 import com.screenlake.data.repository.AwsService
 import com.screenlake.data.repository.CaptureStateRepository
 import com.screenlake.data.repository.GeneralOperationsRepository
+import com.screenlake.data.repository.LogRepository
 import com.screenlake.recorder.constants.ConstantSettings
 import com.screenlake.recorder.upload.AwsTransientException
 import com.screenlake.recorder.upload.CredentialExpiredException
@@ -38,10 +39,17 @@ class RealUploadHandlerCredentialFailureTest {
     private val context: Context = ApplicationProvider.getApplicationContext()
     private val awsService = mockk<AwsService>()
     private val generalOperationsRepository = mockk<GeneralOperationsRepository>(relaxed = true)
+    private val logRepository = mockk<LogRepository>(relaxed = true)
     private val util = mockk<Util>(relaxed = true)
 
-    private fun buildHandler() =
-        RealUploadHandler(context, awsService, generalOperationsRepository, util, CaptureStateRepository())
+    private fun buildHandler() = RealUploadHandler(
+        context,
+        awsService,
+        generalOperationsRepository,
+        logRepository,
+        util,
+        CaptureStateRepository()
+    )
 
     private fun tempFile(): File {
         val f = File.createTempFile("credtest", ".zip", context.cacheDir)
@@ -82,7 +90,7 @@ class RealUploadHandlerCredentialFailureTest {
 
         assertEquals(UploadResult.AUTHENTICATION_FAILURE, result)
         assertTrue(file.exists())
-        coVerify { generalOperationsRepository.saveLog(ConstantSettings.UPLOAD_CREDENTIAL_FAILURE, any()) }
+        coVerify { logRepository.saveLog(ConstantSettings.UPLOAD_CREDENTIAL_FAILURE, any()) }
         // Counting and the sign-out decision belong to AuthRecoveryCoordinator, once per run.
         verify(exactly = 0) { generalOperationsRepository.incrementCredentialFailureCount() }
         file.delete()

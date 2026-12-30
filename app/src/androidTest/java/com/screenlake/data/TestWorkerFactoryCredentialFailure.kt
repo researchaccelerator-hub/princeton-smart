@@ -7,12 +7,14 @@ import androidx.work.WorkerParameters
 import com.screenlake.data.repository.CaptureStateRepository
 import com.screenlake.data.repository.GeneralOperationsRepository
 import com.screenlake.data.repository.LogRepository
+import com.screenlake.data.repository.ScreenshotZipRepository
 import com.screenlake.recorder.services.UploadWorker
 import io.mockk.mockk
 
 class TestWorkerFactoryCredentialFailure(
     private val generalOperationsRepository: GeneralOperationsRepository,
-    private val logRepository: LogRepository = mockk(relaxed = true)
+    private val logRepository: LogRepository = mockk(relaxed = true),
+    private val screenshotZipRepository: ScreenshotZipRepository = mockk(relaxed = true)
 ) : WorkerFactory() {
     override fun createWorker(
         appContext: Context,
@@ -25,6 +27,7 @@ class TestWorkerFactoryCredentialFailure(
                 workerParameters,
                 uploadHandler = CredentialExpiredUploadHandler(),
                 generalOperationsRepository,
+                screenshotZipRepository,
                 logRepository,
                 CaptureStateRepository()
             )

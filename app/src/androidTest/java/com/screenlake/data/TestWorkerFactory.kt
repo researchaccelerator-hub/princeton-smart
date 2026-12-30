@@ -9,6 +9,8 @@ import com.screenlake.data.repository.CaptureStateRepository
 import com.screenlake.data.repository.GeneralOperationsRepository
 import com.screenlake.data.repository.LogRepository
 import com.screenlake.data.repository.PackageEventRepository
+import com.screenlake.data.repository.ScreenshotRepository
+import com.screenlake.data.repository.ScreenshotZipRepository
 import com.screenlake.data.repository.SessionRepository
 import com.screenlake.recorder.services.UploadWorker
 import com.screenlake.recorder.services.ZipFileWorker
@@ -20,7 +22,9 @@ class TestWorkerFactory(
     private val logRepository: LogRepository = mockk(relaxed = true),
     private val accessibilityEventRepository: AccessibilityEventRepository = mockk(relaxed = true),
     private val packageEventRepository: PackageEventRepository = mockk(relaxed = true),
-    private val sessionRepository: SessionRepository = mockk(relaxed = true)
+    private val sessionRepository: SessionRepository = mockk(relaxed = true),
+    private val screenshotRepository: ScreenshotRepository = mockk(relaxed = true),
+    private val screenshotZipRepository: ScreenshotZipRepository = mockk(relaxed = true)
 ) : WorkerFactory() {
     override fun createWorker(
         appContext: Context,
@@ -32,6 +36,8 @@ class TestWorkerFactory(
                 appContext,
                 workerParameters,
                 generalOperationsRepository,
+                screenshotZipRepository,
+                screenshotRepository,
                 logRepository,
                 accessibilityEventRepository,
                 packageEventRepository,
@@ -43,8 +49,9 @@ class TestWorkerFactory(
             UploadWorker(
                 appContext,
                 workerParameters,
-                uploadHandler = TestUploadHandler(generalOperationsRepository, isNetworkConnected),
+                uploadHandler = TestUploadHandler(screenshotZipRepository, isNetworkConnected),
                 generalOperationsRepository,
+                screenshotZipRepository,
                 logRepository,
                 CaptureStateRepository()
             )
@@ -55,6 +62,7 @@ class TestWorkerFactory(
                 workerParameters,
                 uploadHandler = ExceptionThrowingUploadHandler(),
                 generalOperationsRepository,
+                screenshotZipRepository,
                 logRepository,
                 CaptureStateRepository()
             )

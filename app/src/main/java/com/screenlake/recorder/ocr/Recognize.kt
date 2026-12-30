@@ -7,8 +7,8 @@ import com.googlecode.tesseract.android.TessBaseAPI
 import com.screenlake.data.database.dao.UserDao
 import com.screenlake.data.database.entity.ScreenshotEntity
 import com.screenlake.data.repository.CaptureStateRepository
-import com.screenlake.data.repository.GeneralOperationsRepository
 import com.screenlake.data.repository.LogRepository
+import com.screenlake.data.repository.ScreenshotRepository
 import com.screenlake.recorder.constants.ConstantSettings
 import com.screenlake.recorder.services.util.ScreenshotData
 import com.screenlake.recorder.utilities.record
@@ -24,7 +24,7 @@ import timber.log.Timber
 @Singleton
 class Recognize @Inject constructor(
     private val userDao: UserDao,
-    private val generalOperationsRepository: GeneralOperationsRepository,
+    private val screenshotRepository: ScreenshotRepository,
     private val logRepository: LogRepository,
     private val captureState: CaptureStateRepository
 ) {
@@ -149,7 +149,7 @@ class Recognize @Inject constructor(
                         Timber.tag(TAG).e(e, "Tesseract operation failed")
 
                         screenshot.filePath?.let { File(it).delete() }
-                        screenshot.id?.let { generalOperationsRepository.deleteScreenshots(listOf(it)) }
+                        screenshot.id?.let { screenshotRepository.deleteScreenshots(listOf(it)) }
 
                         // If we get here and insideTesseract is still true, we might need to recover
                         if (insideTesseract) {

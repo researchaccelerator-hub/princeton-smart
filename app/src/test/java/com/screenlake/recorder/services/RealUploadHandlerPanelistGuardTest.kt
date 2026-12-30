@@ -7,6 +7,7 @@ import com.screenlake.data.repository.AwsService
 import com.screenlake.data.repository.CaptureStateRepository
 import com.screenlake.data.repository.GeneralOperationsRepository
 import com.screenlake.data.repository.LogRepository
+import com.screenlake.data.repository.ScreenshotZipRepository
 import com.screenlake.recorder.upload.Util
 import io.mockk.coVerify
 import io.mockk.mockk
@@ -40,6 +41,7 @@ class RealUploadHandlerPanelistGuardTest {
         context,
         awsService,
         generalOperationsRepository,
+        mockk<ScreenshotZipRepository>(relaxed = true),
         logRepository,
         util,
         CaptureStateRepository()

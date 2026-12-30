@@ -19,6 +19,8 @@ import com.screenlake.data.repository.CaptureStateRepository
 import com.screenlake.data.repository.GeneralOperationsRepository
 import com.screenlake.data.repository.LogRepository
 import com.screenlake.data.repository.PackageEventRepository
+import com.screenlake.data.repository.ScreenshotRepository
+import com.screenlake.data.repository.ScreenshotZipRepository
 import com.screenlake.data.repository.SessionRepository
 import io.mockk.coEvery
 import io.mockk.coVerify
@@ -47,6 +49,8 @@ class UploadWorkerRunTest {
     private val context: Context = ApplicationProvider.getApplicationContext()
     private val repository: GeneralOperationsRepository = mockk(relaxed = true)
     private val logRepository: LogRepository = mockk(relaxed = true)
+    private val screenshotRepository: ScreenshotRepository = mockk(relaxed = true)
+    private val zipRepository: ScreenshotZipRepository = mockk(relaxed = true)
     private val handler: UploadHandler = mockk()
     private val captureState = CaptureStateRepository()
 
@@ -76,7 +80,7 @@ class UploadWorkerRunTest {
     fun `a zip that finishes during the run is uploaded by the same run`() = runBlocking {
         val first = zip(1)
         val second = zip(2)
-        coEvery { repository.getZipsToUpload() } returnsMany listOf(listOf(first), listOf(second), emptyList())
+        coEvery { zipRepository.getZipsToUpload() } returnsMany listOf(listOf(first), listOf(second), emptyList())
         coEvery { handler.uploadFile(any(), any(), any(), any(), any()) } returns UploadResult.SUCCESS
 
         val result = worker().doWork()
@@ -92,7 +96,7 @@ class UploadWorkerRunTest {
     @Test
     fun `a file that keeps failing is tried once per run`() = runBlocking {
         val stuck = zip(1)
-        coEvery { repository.getZipsToUpload() } returns listOf(stuck)
+        coEvery { zipRepository.getZipsToUpload() } returns listOf(stuck)
         coEvery { handler.uploadFile(any(), any(), any(), any(), any()) } returns UploadResult.CONFIGURATION_FAILURE
 
         val result = worker().doWork()
@@ -134,7 +138,7 @@ class UploadWorkerRunTest {
 
     @Test
     fun `a zip error ends the run without failing a queued zip`() = runBlocking {
-        coEvery { repository.getScreenshotCount() } throws IllegalStateException("broken row")
+        coEvery { screenshotRepository.getScreenshotCount() } throws IllegalStateException("broken row")
         val zipWorker = TestListenableWorkerBuilder<ZipFileWorker>(context)
             .setWorkerFactory(object : WorkerFactory() {
                 override fun createWorker(
@@ -145,6 +149,8 @@ class UploadWorkerRunTest {
                     appContext,
                     workerParameters,
                     repository,
+                    zipRepository,
+                    screenshotRepository,
                     logRepository,
                     mockk<AccessibilityEventRepository>(relaxed = true),
                     mockk<PackageEventRepository>(relaxed = true),
@@ -168,8 +174,15 @@ class UploadWorkerRunTest {
                 appContext: Context,
                 workerClassName: String,
                 workerParameters: WorkerParameters
-            ): ListenableWorker =
-                UploadWorker(appContext, workerParameters, handler, repository, logRepository, captureState)
+            ): ListenableWorker = UploadWorker(
+                appContext,
+                workerParameters,
+                handler,
+                repository,
+                zipRepository,
+                logRepository,
+                captureState
+            )
         })
         .build()
 }

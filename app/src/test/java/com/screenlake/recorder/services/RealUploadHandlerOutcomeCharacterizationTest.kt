@@ -10,6 +10,7 @@ import com.screenlake.data.repository.AwsService
 import com.screenlake.data.repository.CaptureStateRepository
 import com.screenlake.data.repository.GeneralOperationsRepository
 import com.screenlake.data.repository.LogRepository
+import com.screenlake.data.repository.ScreenshotZipRepository
 import com.screenlake.recorder.constants.ConstantSettings
 import com.screenlake.recorder.upload.AwsConfigurationException
 import com.screenlake.recorder.upload.AwsTransientException
@@ -54,6 +55,7 @@ class RealUploadHandlerOutcomeCharacterizationTest {
     private val awsService = mockk<AwsService>()
     private val repository = mockk<GeneralOperationsRepository>(relaxed = true)
     private val logRepository = mockk<LogRepository>(relaxed = true)
+    private val zipRepository = mockk<ScreenshotZipRepository>(relaxed = true)
     private val util = mockk<Util>(relaxed = true)
     private val created = mutableListOf<File>()
 
@@ -81,7 +83,15 @@ class RealUploadHandlerOutcomeCharacterizationTest {
 
     private fun lastTime() = captureState.status.value.lastUploadTime
 
-    private fun handler() = RealUploadHandler(context, awsService, repository, logRepository, util, captureState)
+    private fun handler() = RealUploadHandler(
+        context,
+        awsService,
+        repository,
+        zipRepository,
+        logRepository,
+        util,
+        captureState
+    )
 
     private fun file(name: String): File = File(context.cacheDir, name).apply {
         writeText("dummy")
@@ -140,7 +150,7 @@ class RealUploadHandlerOutcomeCharacterizationTest {
             assertEquals("HTTP $code", expected, result)
             assertTrue("file kept for HTTP $code", f.exists())
         }
-        coVerify(exactly = 0) { repository.deleteZip(any()) }
+        coVerify(exactly = 0) { zipRepository.deleteZip(any()) }
         coVerify(exactly = 0) { repository.resetCredentialFailureCount() }
         coVerify(exactly = table.size) { logRepository.saveLog("UPLOAD_HTTP_FAIL", any()) }
     }
@@ -183,7 +193,7 @@ class RealUploadHandlerOutcomeCharacterizationTest {
 
         assertEquals(UploadResult.SUCCESS, result)
         assertFalse(f.exists())
-        coVerify(exactly = 1) { repository.deleteZip(42) }
+        coVerify(exactly = 1) { zipRepository.deleteZip(42) }
         verify(exactly = 1) { repository.resetCredentialFailureCount() }
         coVerify { logRepository.saveLog("LAST_UPLOAD", any()) }
         assertEquals(true, lastSuccessful())
@@ -197,7 +207,7 @@ class RealUploadHandlerOutcomeCharacterizationTest {
         assertEquals(UploadResult.SUCCESS, handler().uploadFile(f, entryId = null, user = user()))
 
         assertFalse(f.exists())
-        coVerify(exactly = 0) { repository.deleteZip(any()) }
+        coVerify(exactly = 0) { zipRepository.deleteZip(any()) }
     }
 
     @Test

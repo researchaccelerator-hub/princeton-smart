@@ -7,6 +7,7 @@ import com.screenlake.data.repository.AwsService
 import com.screenlake.data.repository.CaptureStateRepository
 import com.screenlake.data.repository.GeneralOperationsRepository
 import com.screenlake.data.repository.LogRepository
+import com.screenlake.data.repository.ScreenshotZipRepository
 import com.screenlake.recorder.constants.ConstantSettings
 import com.screenlake.recorder.upload.AwsTransientException
 import com.screenlake.recorder.upload.CredentialExpiredException
@@ -46,6 +47,7 @@ class RealUploadHandlerCredentialFailureTest {
         context,
         awsService,
         generalOperationsRepository,
+        mockk<ScreenshotZipRepository>(relaxed = true),
         logRepository,
         util,
         CaptureStateRepository()

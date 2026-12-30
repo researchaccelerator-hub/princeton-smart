@@ -14,6 +14,7 @@ import com.screenlake.data.database.ScreenshotDatabase
 import com.screenlake.data.database.entity.ScreenshotZipEntity
 import com.screenlake.data.database.entity.UserEntity
 import com.screenlake.data.repository.GeneralOperationsRepository
+import com.screenlake.data.repository.ScreenshotZipRepository
 import com.screenlake.di.DatabaseModule
 import com.screenlake.recorder.services.UploadWorker
 import io.mockk.coEvery
@@ -40,6 +41,7 @@ class UploadWorkerInstrumentedTest {
     private lateinit var uploadWorker: UploadWorker
     private lateinit var appDatabase: ScreenshotDatabase
     private lateinit var genOp: GeneralOperationsRepository
+    private lateinit var zipRepository: ScreenshotZipRepository
 
     /**
      * Sets up the test environment before each test.
@@ -53,6 +55,7 @@ class UploadWorkerInstrumentedTest {
         Timber.plant(Timber.DebugTree())
 
         genOp = mockk(relaxed = true)
+        zipRepository = mockk(relaxed = true)
         // Get application context
         context = ApplicationProvider.getApplicationContext()
 
@@ -62,7 +65,7 @@ class UploadWorkerInstrumentedTest {
             .build()
 
         // Create a custom WorkerFactory to inject dependencies
-        val workerFactory = TestWorkerFactory(genOp)
+        val workerFactory = TestWorkerFactory(genOp, screenshotZipRepository = zipRepository)
 
         // Build the UploadWorker using the TestWorkerFactory
         uploadWorker = TestListenableWorkerBuilder<UploadWorker>(context)
@@ -101,7 +104,7 @@ class UploadWorkerInstrumentedTest {
         assertEquals(ListenableWorker.Result.success(), result)
 
         // Verify that the zips have been marked as uploaded or deleted
-        val remainingZips = genOp.getZipsToUpload()
+        val remainingZips = zipRepository.getZipsToUpload()
         assert(remainingZips.isNullOrEmpty()) { "All zips should have been uploaded and removed from the database." }
 
         // Clean up created files
@@ -116,7 +119,7 @@ class UploadWorkerInstrumentedTest {
     @Test
     fun testDoWork_noNetwork() = runBlocking {
         // Use the custom WorkerFactory that simulates no network
-        val workerFactory = TestWorkerFactory(genOp, false)
+        val workerFactory = TestWorkerFactory(genOp, false, screenshotZipRepository = zipRepository)
 
         // Build the worker
         val uploadWorkerLocal = TestListenableWorkerBuilder<UploadWorker>(context)
@@ -155,7 +158,7 @@ class UploadWorkerInstrumentedTest {
         assertEquals(ListenableWorker.Result.success(), result)
 
         // Verify that the missing files were handled and database entries removed
-        val remainingZips = genOp.getZipsToUpload()
+        val remainingZips = zipRepository.getZipsToUpload()
         assert(remainingZips.isNullOrEmpty()) { "Zips with missing files should have been removed from the database." }
     }
 
@@ -168,7 +171,7 @@ class UploadWorkerInstrumentedTest {
     @Test
     fun testDoWork_exceptionDuringUpload() = runBlocking {
         // Use the custom WorkerFactory that throws an exception
-        val workerFactory = TestWorkerFactoryException(genOp)
+        val workerFactory = TestWorkerFactoryException(genOp, screenshotZipRepository = zipRepository)
 
         // Build the worker
         val uploadWorker = TestListenableWorkerBuilder<UploadWorker>(context)
@@ -211,7 +214,7 @@ class UploadWorkerInstrumentedTest {
         assertEquals(ListenableWorker.Result.success(), result)
 
         // Verify that all files have been processed
-        val remainingZips = genOp.getZipsToUpload()
+        val remainingZips = zipRepository.getZipsToUpload()
         assert(remainingZips.isNullOrEmpty()) { "All zips should have been uploaded and removed from the database." }
 
         // Verify that log files have been handled
@@ -231,7 +234,7 @@ class UploadWorkerInstrumentedTest {
      */
     @Test
     fun testDoWork_credentialExpired_returnsRetry() = runBlocking {
-        val workerFactory = TestWorkerFactoryCredentialFailure(genOp)
+        val workerFactory = TestWorkerFactoryCredentialFailure(genOp, screenshotZipRepository = zipRepository)
 
         val uploadWorkerLocal = TestListenableWorkerBuilder<UploadWorker>(context)
             .setWorkerFactory(workerFactory)
@@ -246,7 +249,7 @@ class UploadWorkerInstrumentedTest {
         // upload handler at all. userExists() also needs stubbing since its unstubbed relaxed
         // default (false) trips UploadWorker's "no user registered yet" guard before the
         // upload handler is ever reached.
-        coEvery { genOp.getZipsToUpload() } returns zipsToUpload
+        coEvery { zipRepository.getZipsToUpload() } returns zipsToUpload
         coEvery { genOp.userExists() } returns true
 
         val result = uploadWorkerLocal.doWork()

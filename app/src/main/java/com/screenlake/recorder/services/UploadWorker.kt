@@ -22,6 +22,7 @@ import com.screenlake.data.database.entity.UserEntity
 import com.screenlake.data.repository.CaptureStateRepository
 import com.screenlake.data.repository.GeneralOperationsRepository
 import com.screenlake.data.repository.LogRepository
+import com.screenlake.data.repository.ScreenshotZipRepository
 import com.screenlake.recorder.constants.ConstantSettings
 import com.screenlake.recorder.viewmodels.WorkerProgressManager
 import dagger.assisted.Assisted
@@ -50,6 +51,7 @@ class UploadWorker @AssistedInject constructor(
     @Assisted workerParams: WorkerParameters,
     private val uploadHandler: UploadHandler,
     private val generalOperationsRepository: GeneralOperationsRepository,
+    private val screenshotZipRepository: ScreenshotZipRepository,
     private val logRepository: LogRepository,
     private val captureState: CaptureStateRepository
 ) : CoroutineWorker(context, workerParams) {
@@ -270,7 +272,7 @@ class UploadWorker @AssistedInject constructor(
         val summary = UploadSummary()
         val attempted = mutableSetOf<String>()
         while (true) {
-            val pending = (generalOperationsRepository.getZipsToUpload() + getLocalLogFiles())
+            val pending = (screenshotZipRepository.getZipsToUpload() + getLocalLogFiles())
                 .distinctBy { it.file }
                 .filter { attemptKey(it) !in attempted }
             if (pending.isEmpty()) break
@@ -352,7 +354,7 @@ class UploadWorker @AssistedInject constructor(
     private suspend fun handleFileNotFound(zip: ScreenshotZipEntity, file: File) {
         if (!file.exists()) {
             Timber.tag(TAG).w("Could not upload file ${file.name} because it does not exist on disk.")
-            zip.id?.let { generalOperationsRepository.deleteScreenshotZip(zip) }
+            zip.id?.let { screenshotZipRepository.deleteScreenshotZip(zip) }
         }
     }
 

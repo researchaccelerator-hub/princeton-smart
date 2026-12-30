@@ -7,8 +7,8 @@ import com.screenlake.data.database.entity.ScreenshotEntity
 import com.screenlake.data.enums.MobIleStatusEnum
 import com.screenlake.data.repository.AmplifyRepository
 import com.screenlake.data.repository.CaptureStateRepository
-import com.screenlake.data.repository.GeneralOperationsRepository
 import com.screenlake.data.repository.LogRepository
+import com.screenlake.data.repository.ScreenshotRepository
 import com.screenlake.di.ApplicationScope
 import com.screenlake.di.IoDispatcher
 import com.screenlake.recorder.authentication.AuthRecoveryManager
@@ -36,7 +36,7 @@ class ScreenCollectorSvc @Inject constructor(
     private val context: Context,
     private val amplifyRepository: AmplifyRepository,
     private val screenshotDao: ScreenshotDao,
-    private val generalOperationsRepository: GeneralOperationsRepository,
+    private val screenshotRepository: ScreenshotRepository,
     private val logRepository: LogRepository,
     private val screenCollector: ScreenCollector,
     private val authRecoveryManager: AuthRecoveryManager,
@@ -148,7 +148,7 @@ class ScreenCollectorSvc @Inject constructor(
             logRepository.saveLog(IS_CONNECTED, HardwareChecks.isConnected(context).toString())
             logRepository.saveLog(IS_POWERED, HardwareChecks.isPowerConnected(context).toString())
             logRepository.saveLog(OCR_NOT, getOCRScreenshotCount().toString())
-            logRepository.saveLog(OCR_DONE, generalOperationsRepository.getScreenshotCount().toString())
+            logRepository.saveLog(OCR_DONE, screenshotRepository.getScreenshotCount().toString())
 
             val status = amplifyRepository.getMobileStatus(context)
             val statusEnum = MobIleStatusEnum.TERMINATED.toString()

@@ -15,6 +15,8 @@ import com.screenlake.data.repository.CaptureStateRepository
 import com.screenlake.data.repository.GeneralOperationsRepository
 import com.screenlake.data.repository.LogRepository
 import com.screenlake.data.repository.PackageEventRepository
+import com.screenlake.data.repository.ScreenshotRepository
+import com.screenlake.data.repository.ScreenshotZipRepository
 import com.screenlake.data.repository.SessionRepository
 import com.screenlake.recorder.constants.ConstantSettings
 import com.screenlake.recorder.constants.ResearchConfig
@@ -46,6 +48,8 @@ class ZipFileWorker @AssistedInject constructor(
     @Assisted context: Context,
     @Assisted workerParams: WorkerParameters,
     private val generalOperationsRepository: GeneralOperationsRepository,
+    private val screenshotZipRepository: ScreenshotZipRepository,
+    private val screenshotRepository: ScreenshotRepository,
     private val logRepository: LogRepository,
     private val accessibilityEventRepository: AccessibilityEventRepository,
     private val packageEventRepository: PackageEventRepository,
@@ -138,7 +142,7 @@ class ZipFileWorker @AssistedInject constructor(
         testing: Boolean = false,
         file: File? = null
     ) {
-        val screenshotCount = withContext(Dispatchers.IO) { generalOperationsRepository.getScreenshotCount() }
+        val screenshotCount = withContext(Dispatchers.IO) { screenshotRepository.getScreenshotCount() }
         Timber.tag(TAG).d("Found $screenshotCount to zip. Batch is set to ${ConstantSettings.getBatch()}")
 
         val path = (if (testing) file?.path else applicationContext.filesDir?.path) ?: ""
@@ -159,7 +163,7 @@ class ZipFileWorker @AssistedInject constructor(
                 val csvFiles = mutableListOf<File>()
                 val imageFiles = mutableListOf<File>()
 
-                val screenshots = generalOperationsRepository.getPaginateScreenshotsById(0L, lastProcessedId, limit)
+                val screenshots = screenshotRepository.getPaginateScreenshotsById(0L, lastProcessedId, limit)
 
                 logRepository.saveLog(
                     "<< $runId >>Zip file id: $zipFileId, files [${screenshots.map {
@@ -253,7 +257,7 @@ class ZipFileWorker @AssistedInject constructor(
         screenshotsStart
     } else {
         withContext(Dispatchers.IO) {
-            generalOperationsRepository.getAllScreenshotsSortedByDateWhereOcrIsComplete(limit, offset)
+            screenshotRepository.getAllScreenshotsSortedByDateWhereOcrIsComplete(limit, offset)
         }
     }
 
@@ -319,7 +323,7 @@ class ZipFileWorker @AssistedInject constructor(
             }
         }
 
-        generalOperationsRepository.deleteScreenshots(screenshots.mapNotNull { it.id }.toList())
+        screenshotRepository.deleteScreenshots(screenshots.mapNotNull { it.id }.toList())
     }
 
     /**
@@ -442,7 +446,7 @@ class ZipFileWorker @AssistedInject constructor(
             this.panelName = userObj?.panelName ?: ""
         }
 
-        generalOperationsRepository.insertScreenshotZip(zipObj)
+        screenshotZipRepository.insertScreenshotZip(zipObj)
 
         if (BuildConfig.DEBUG && BuildConfig.DEBUG_ZIP_EXPORT) {
             exportZipForDebugging(zipFile)
@@ -473,7 +477,7 @@ class ZipFileWorker @AssistedInject constructor(
             this.panelName = userObj?.panelName ?: ""
         }
 
-        generalOperationsRepository.insertScreenshotZip(zipObj)
+        screenshotZipRepository.insertScreenshotZip(zipObj)
 
         if (BuildConfig.DEBUG && BuildConfig.DEBUG_ZIP_EXPORT) {
             exportZipForDebugging(zipFile)

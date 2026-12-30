@@ -5,40 +5,24 @@ import android.content.Intent
 import android.content.SharedPreferences
 import com.screenlake.MainActivity
 import com.screenlake.R
-import com.screenlake.data.database.dao.AppSegmentDao
 import com.screenlake.data.database.dao.PanelDao
 import com.screenlake.data.database.dao.RestrictedAppDao
 import com.screenlake.data.database.dao.ScreenshotDao
 import com.screenlake.data.database.dao.ScreenshotZipDao
-import com.screenlake.data.database.dao.ScrollEventDao
-import com.screenlake.data.database.dao.SessionDao
-import com.screenlake.data.database.dao.TopicSeenDao
 import com.screenlake.data.database.dao.UploadDailyDao
 import com.screenlake.data.database.dao.UploadHistoryDao
 import com.screenlake.data.database.dao.UserDao
-import com.screenlake.data.database.entity.AppSegmentEntity
 import com.screenlake.data.database.entity.RestrictedAppPersistentEntity
 import com.screenlake.data.database.entity.ScreenshotEntity
 import com.screenlake.data.database.entity.ScreenshotZipEntity
-import com.screenlake.data.database.entity.ScrollEventSegmentEntity
-import com.screenlake.data.database.entity.SessionEntity
-import com.screenlake.data.database.entity.SessionTempEntity
-import com.screenlake.data.database.entity.TopicSeenIntervalEntity
 import com.screenlake.data.database.entity.UploadDailyEntity
 import com.screenlake.data.database.entity.UploadHistoryEntity
 import com.screenlake.data.database.entity.UserEntity
 import com.screenlake.recorder.authentication.CloudAuthentication
-import com.screenlake.recorder.constants.CaptureSettings
 import com.screenlake.recorder.constants.ConstantSettings
-import com.screenlake.recorder.constants.ConstantSettings.SCREENSHOT_MAPPING
-import com.screenlake.recorder.constants.ResearchConfig
-import com.screenlake.recorder.screenshot.DataTransformation
 import com.screenlake.recorder.services.RecordingState
 import com.screenlake.recorder.services.ScreenshotService
-import com.screenlake.recorder.utilities.TimeUtility
 import java.io.File
-import java.util.Date
-import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
 import timber.log.Timber
@@ -46,9 +30,7 @@ import timber.log.Timber
 @Singleton
 class GeneralOperationsRepository @Inject constructor(
     private val context: Context,
-    private val appSegmentDao: AppSegmentDao,
     private val panelDao: PanelDao,
-    private val sessionDao: SessionDao,
     private val screenshotDao: ScreenshotDao,
     private val screenshotZipDao: ScreenshotZipDao,
     private val userDao: UserDao,
@@ -75,8 +57,9 @@ class GeneralOperationsRepository @Inject constructor(
     @Inject
     lateinit var packageEventRepository: PackageEventRepository
 
-    var currentSession = SessionTempEntity()
-    private var lastActiveTime: Long? = null
+    @Inject
+    lateinit var sessionRepository: SessionRepository
+
     private val framesPerSecondConst: Double = ScreenshotService.framesPerSecondConst
 
     suspend fun clearPhone() {
@@ -114,9 +97,7 @@ class GeneralOperationsRepository @Inject constructor(
 
         deleteAllPanels()
 
-        deleteAllSessions()
-
-        deleteAllAppSegments()
+        sessionRepository.deleteAll()
 
         accessibilityEventRepository.deleteAll()
 
@@ -129,64 +110,6 @@ class GeneralOperationsRepository @Inject constructor(
         captureState.resetCapturedThisRun()
 
         logRepository.saveLog(ConstantSettings.LOGGED_OUT)
-    }
-
-    suspend fun saveAllSessionSegments() {
-        val sessionIds = getAllSessionsWithoutAppSegments()
-
-        for (sessionId in sessionIds) {
-            if (sessionId.isNotEmpty()) {
-                val screenshots = getScreenshotsBySessionId(sessionId)
-                DataTransformation.getAppSegmentData(screenshots).takeIf {
-                    it?.appSegments?.isNotEmpty() == true
-                }.apply {
-                    this?.let { saveAppSegments(it.appSegments) }
-                    this?.let { saveScreenshots(it.screenshots) }
-                }
-            }
-        }
-
-        captureState.setScreenshotInterval(ConstantSettings.SCREENSHOT_MAPPING[framesPerSecondConst])
-    }
-
-    suspend fun buildCurrentSession(localFPS: Double, stopReason: String = "UNKNOWN") {
-        val lastActiveTime1 = getLastTimeSessionActive()
-        val time = TimeUtility.getCurrentTimestamp()
-        currentSession.user = captureState.user.emailHash
-        currentSession.sessionEnd = time.toInstant()
-        currentSession.sessionCountPerDay = getScreenshotCount(TimeUtility.getCurrentTimestampDefaultTimezone()) + 1
-        currentSession.secondsSinceLastActive =
-            (
-                (currentSession.sessionStart?.toEpochMilli() ?: 0L) - (
-                    lastActiveTime1
-                        ?: time.toInstant().toEpochMilli()
-                    )
-                )
-
-        if ((currentSession.secondsSinceLastActive ?: 0L) <= 0L) currentSession.secondsSinceLastActive = 0L
-
-        currentSession.sessionId = captureState.sessionId
-        currentSession.tenantId = UserEntity.TENANT_ID
-        currentSession.panelId = UserEntity.PANEL_ID
-        currentSession.fps = CaptureSettings.sessionFps(
-            ResearchConfig.SCREENSHOTS_ENABLED,
-            SCREENSHOT_MAPPING[framesPerSecondConst]!!
-        )
-        if (currentSession.sessionId.isNullOrEmpty()) {
-            currentSession.sessionId = captureState.sessionId
-        }
-
-        currentSession.stopReason = stopReason
-
-        this.lastActiveTime = currentSession.sessionEnd?.toEpochMilli()
-
-        currentSession.sessionDuration =
-            (
-                (
-                    currentSession.sessionEnd?.toEpochMilli()
-                        ?: 0L
-                    ) - (currentSession.sessionStart?.toEpochMilli() ?: 0L)
-                )
     }
 
     suspend fun clearPhoneOnUpdate() {
@@ -208,9 +131,7 @@ class GeneralOperationsRepository @Inject constructor(
 
         deleteAllScreenshotZip()
 
-        deleteAllSessions()
-
-        deleteAllAppSegments()
+        sessionRepository.deleteAll()
     }
 
     fun getString(resId: Int) = context.getString(resId)
@@ -235,16 +156,8 @@ class GeneralOperationsRepository @Inject constructor(
         screenshotZipDao.nukeTable()
     }
 
-    private suspend fun deleteAllSessions() {
-        sessionDao.nukeTable()
-    }
-
     private suspend fun deleteAllPanels() {
         panelDao.deletePanels()
-    }
-
-    private suspend fun deleteAllAppSegments() {
-        appSegmentDao.nukeTable()
     }
 
     suspend fun deleteZip(id: Int) {
@@ -443,47 +356,12 @@ class GeneralOperationsRepository @Inject constructor(
         deleteAllScreenshot()
         deleteAllScreenshotZip()
         deleteAllPanels()
-        deleteAllSessions()
-        deleteAllAppSegments()
+        sessionRepository.deleteAll()
         accessibilityEventRepository.deleteAll()
         packageEventRepository.deleteAll()
     }
 
-    private suspend fun saveScreenshots(screenshots: List<ScreenshotEntity>) {
-        screenshots.forEach {
-            screenshotDao.insertScreenshot(it)
-        }
-    }
-
     fun getALlApps(): List<RestrictedAppPersistentEntity> = restrictedAppDao.getAllRestrictedApps()
-
-    private suspend fun saveAppSegments(appSegments: Array<AppSegmentEntity>) {
-        appSegments.forEach {
-            appSegmentDao.save(it)
-        }
-    }
-
-    suspend fun saveSession(sessionTemp: SessionTempEntity) {
-        sessionDao.saveSession(sessionTemp.toSession())
-    }
-
-    private suspend fun getScreenshotCount(time: Date): Int {
-        val dateStart = TimeUtility.getStartOfDay(time)
-        val dateEnd = time.toInstant().toString()
-        return sessionDao.getCountByDay(
-            dateStart,
-            dateEnd
-        )
-    }
-
-    private suspend fun getLastTimeSessionActive(): Long? = sessionDao.getMostRecentSingle()?.sessionEndEpoch
-
-    suspend fun getSessions(): List<SessionEntity> = sessionDao.getMostRecent()
-
-    suspend fun getSessionsById(sessionIds: List<String>): List<SessionEntity>? = sessionDao.getSessionByIds(sessionIds)
-
-    suspend fun getAppSegmentsBySessionId(sessionIds: List<String>): List<AppSegmentEntity> =
-        appSegmentDao.getAppSegmentsBySessionId(sessionIds)
 
     suspend fun insertScreenshot(screenshotData: ScreenshotEntity) {
         screenshotDao.insertScreenshot(screenshotData)
@@ -491,18 +369,6 @@ class GeneralOperationsRepository @Inject constructor(
 
     fun deleteScreenshots(screenshots: List<Int>) {
         screenshotDao.deleteScreenshots(screenshots)
-    }
-
-    fun deleteSessions(screenshots: List<String>) {
-        sessionDao.deleteSessions(screenshots)
-    }
-
-    fun deleteSessionsId(screenshots: List<Int>) {
-        sessionDao.deleteSessionsId(screenshots)
-    }
-
-    fun deleteAppSegments(appSegmentIds: List<String>) {
-        appSegmentDao.deleteAppSegments(appSegmentIds)
     }
 
     fun insertScreenshotZip(screenshotZip: ScreenshotZipEntity) {
@@ -546,11 +412,6 @@ class GeneralOperationsRepository @Inject constructor(
             limit = limit,
             offset = offset
         )
-
-    suspend fun getAllSessionsWithoutAppSegments(): List<String> = screenshotDao.getAllSessionsWithoutAppSegments()
-
-    private suspend fun getScreenshotsBySessionId(sessionId: String): List<ScreenshotEntity> =
-        screenshotDao.getScreenshotsBySessionId(sessionId)
 
     fun getPaginateScreenshotsById(start: Long, lastId: Int?, limit: Int): List<ScreenshotEntity> {
         // Instead of using OFFSET, use a WHERE clause with the last ID

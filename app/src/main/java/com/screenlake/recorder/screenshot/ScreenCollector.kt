@@ -11,6 +11,7 @@ import com.screenlake.data.repository.AccessibilityEventRepository
 import com.screenlake.data.repository.CaptureStateRepository
 import com.screenlake.data.repository.GeneralOperationsRepository
 import com.screenlake.data.repository.LogRepository
+import com.screenlake.data.repository.SessionRepository
 import com.screenlake.recorder.constants.ConstantSettings
 import com.screenlake.recorder.constants.ConstantSettings.ZIPPING
 import com.screenlake.recorder.services.ScreenshotService
@@ -29,6 +30,9 @@ import timber.log.Timber
 class ScreenCollector @Inject constructor(private var context: Context) {
     @Inject
     lateinit var generalOperationsRepository: GeneralOperationsRepository
+
+    @Inject
+    lateinit var sessionRepository: SessionRepository
 
     @Inject
     lateinit var accessibilityEventRepository: AccessibilityEventRepository
@@ -127,7 +131,7 @@ class ScreenCollector @Inject constructor(private var context: Context) {
                 }
 
                 val sessions = withContext(Dispatchers.Default) {
-                    generalOperationsRepository.getSessions()
+                    sessionRepository.getSessions()
                 }
 
                 if (!sessions.isNullOrEmpty()) {
@@ -138,7 +142,7 @@ class ScreenCollector @Inject constructor(private var context: Context) {
                 }
 
                 val uniqueSessions = screenshots.map { it.sessionId }.toHashSet().map { it.toString() }
-                val appSegments = generalOperationsRepository.getAppSegmentsBySessionId(uniqueSessions)
+                val appSegments = sessionRepository.getAppSegmentsBySessionId(uniqueSessions)
 
                 if (!appSegments.isNullOrEmpty()) {
                     val appSegmentCsv = DataTransformation.createAppSegmentCSV(appSegments)
@@ -146,7 +150,7 @@ class ScreenCollector @Inject constructor(private var context: Context) {
                     writeFileOnInternalStorage(this@ScreenCollector.context, appSegmentCSVFile, appSegmentCsv)
                     toZip.add(File(path, appSegmentCSVFile))
 
-                    generalOperationsRepository.deleteAppSegments(appSegments.map { it.id.toString() })
+                    sessionRepository.deleteAppSegments(appSegments.map { it.id.toString() })
                 }
 
                 Timber.tag(TAG_ZipUpScreenShots).d("IsZipping ${screenshots.size}")
@@ -173,7 +177,7 @@ class ScreenCollector @Inject constructor(private var context: Context) {
 
                 generalOperationsRepository.deleteScreenshots(screenshots.mapNotNull { it.id })
                 if (sessions != null) {
-                    generalOperationsRepository.deleteSessions(sessions.map { it.id.toString() })
+                    sessionRepository.deleteSessions(sessions.map { it.id.toString() })
                 }
 
                 toZip.forEach { it.delete() }

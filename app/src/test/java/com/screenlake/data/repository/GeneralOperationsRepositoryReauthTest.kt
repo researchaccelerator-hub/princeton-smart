@@ -3,12 +3,10 @@ package com.screenlake.data.repository
 import android.app.Application
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
-import com.screenlake.data.database.dao.AppSegmentDao
 import com.screenlake.data.database.dao.PanelDao
 import com.screenlake.data.database.dao.RestrictedAppDao
 import com.screenlake.data.database.dao.ScreenshotDao
 import com.screenlake.data.database.dao.ScreenshotZipDao
-import com.screenlake.data.database.dao.SessionDao
 import com.screenlake.data.database.dao.UploadDailyDao
 import com.screenlake.data.database.dao.UploadHistoryDao
 import com.screenlake.data.database.dao.UserDao
@@ -42,8 +40,7 @@ class GeneralOperationsRepositoryReauthTest {
     private lateinit var userDao: UserDao
     private lateinit var screenshotDao: ScreenshotDao
     private lateinit var screenshotZipDao: ScreenshotZipDao
-    private lateinit var sessionDao: SessionDao
-    private lateinit var appSegmentDao: AppSegmentDao
+    private lateinit var sessionRepository: SessionRepository
     private lateinit var accessibilityEventRepository: AccessibilityEventRepository
     private lateinit var packageEventRepository: PackageEventRepository
     private lateinit var panelDao: PanelDao
@@ -56,8 +53,7 @@ class GeneralOperationsRepositoryReauthTest {
         userDao = mockk(relaxed = true)
         screenshotDao = mockk(relaxed = true)
         screenshotZipDao = mockk(relaxed = true)
-        sessionDao = mockk(relaxed = true)
-        appSegmentDao = mockk(relaxed = true)
+        sessionRepository = mockk(relaxed = true)
         accessibilityEventRepository = mockk(relaxed = true)
         packageEventRepository = mockk(relaxed = true)
         panelDao = mockk(relaxed = true)
@@ -65,9 +61,7 @@ class GeneralOperationsRepositoryReauthTest {
 
         val repo = GeneralOperationsRepository(
             context = context,
-            appSegmentDao = appSegmentDao,
             panelDao = panelDao,
-            sessionDao = sessionDao,
             screenshotDao = screenshotDao,
             screenshotZipDao = screenshotZipDao,
             userDao = userDao,
@@ -79,6 +73,7 @@ class GeneralOperationsRepositoryReauthTest {
         repo.captureState = captureState
         repo.accessibilityEventRepository = accessibilityEventRepository
         repo.packageEventRepository = packageEventRepository
+        repo.sessionRepository = sessionRepository
         return repo
     }
 
@@ -147,7 +142,7 @@ class GeneralOperationsRepositoryReauthTest {
 
         coVerify(exactly = 0) { screenshotDao.nukeTable() }
         coVerify(exactly = 0) { screenshotZipDao.nukeTable() }
-        coVerify(exactly = 0) { sessionDao.nukeTable() }
+        coVerify(exactly = 0) { sessionRepository.deleteAll() }
     }
 
     @Test
@@ -184,8 +179,7 @@ class GeneralOperationsRepositoryReauthTest {
 
         coVerify { screenshotDao.nukeTable() }
         coVerify { screenshotZipDao.nukeTable() }
-        coVerify { sessionDao.nukeTable() }
-        coVerify { appSegmentDao.nukeTable() }
+        coVerify { sessionRepository.deleteAll() }
         coVerify { accessibilityEventRepository.deleteAll() }
         coVerify { packageEventRepository.deleteAll() }
         coVerify { panelDao.deletePanels() }

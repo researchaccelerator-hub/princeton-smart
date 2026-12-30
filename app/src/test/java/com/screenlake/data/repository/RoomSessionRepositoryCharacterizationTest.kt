@@ -11,7 +11,6 @@ import com.screenlake.data.database.entity.SessionTempEntity
 import com.screenlake.data.database.entity.UserEntity
 import com.screenlake.recorder.utilities.TimeUtility
 import io.mockk.every
-import io.mockk.mockk
 import io.mockk.mockkObject
 import io.mockk.unmockkObject
 import java.time.Instant
@@ -40,11 +39,12 @@ import org.robolectric.annotation.Config
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [28], application = Application::class)
-class GeneralOperationsRepositorySessionCharacterizationTest {
+class RoomSessionRepositoryCharacterizationTest {
 
     private val context: Context = ApplicationProvider.getApplicationContext()
     private lateinit var db: ScreenshotDatabase
-    private lateinit var repo: GeneralOperationsRepository
+    private lateinit var repo: RoomSessionRepository
+    private lateinit var captureState: CaptureStateRepository
 
     private lateinit var originalLocale: Locale
     private lateinit var originalZone: TimeZone
@@ -61,22 +61,11 @@ class GeneralOperationsRepositorySessionCharacterizationTest {
 
         db = Room.inMemoryDatabaseBuilder(context, ScreenshotDatabase::class.java)
             .allowMainThreadQueries().build()
-        repo = GeneralOperationsRepository(
-            context = context,
-            appSegmentDao = db.getAppSegmentDao(),
-            panelDao = mockk(relaxed = true),
-            sessionDao = db.getSessionDao(),
-            screenshotDao = db.getScreenshotDao(),
-            screenshotZipDao = mockk(relaxed = true),
-            userDao = mockk(relaxed = true),
-            uploadHistoryDao = mockk(relaxed = true),
-            uploadDailyDao = mockk(relaxed = true),
-            restrictedAppDao = mockk(relaxed = true)
-        )
-        repo.captureState = CaptureStateRepository().apply {
+        captureState = CaptureStateRepository().apply {
             setSessionIdForTest("session-1")
             setUser(UserEntity(emailHash = "hash1"))
         }
+        repo = RoomSessionRepository(db.getSessionDao(), db.getAppSegmentDao(), db.getScreenshotDao(), captureState)
         mockkObject(TimeUtility)
     }
 
@@ -136,7 +125,7 @@ class GeneralOperationsRepositorySessionCharacterizationTest {
     @Test
     fun `each stop reason is stored as given`() = runBlocking {
         listOf("USER_STOP", "SERVICE_DESTROYED", "SCREEN_OFF", "anything else").forEachIndexed { i, reason ->
-            repo.captureState.setSessionIdForTest("s$i")
+            captureState.setSessionIdForTest("s$i")
             startSession(t0 + i * 10_000L)
             endAndSave(t0 + i * 10_000L + 1_000, reason)
         }
@@ -150,7 +139,7 @@ class GeneralOperationsRepositorySessionCharacterizationTest {
 
     @Test
     fun `tenant and panel come from the placeholder constants, not from the user`() = runBlocking {
-        repo.captureState.setUser(UserEntity(emailHash = "hash1", tenantId = "real_tenant", panelId = "real_panel"))
+        captureState.setUser(UserEntity(emailHash = "hash1", tenantId = "real_tenant", panelId = "real_panel"))
         startSession(t0)
 
         endAndSave(t0 + 1_000)
@@ -175,7 +164,7 @@ class GeneralOperationsRepositorySessionCharacterizationTest {
 
     @Test
     fun `a session with no user hash records a null user`() = runBlocking {
-        repo.captureState.setUser(UserEntity())
+        captureState.setUser(UserEntity())
         startSession(t0)
 
         endAndSave(t0 + 1_000)

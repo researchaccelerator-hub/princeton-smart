@@ -19,6 +19,7 @@ import com.screenlake.data.repository.CaptureStateRepository
 import com.screenlake.data.repository.GeneralOperationsRepository
 import com.screenlake.data.repository.LogRepository
 import com.screenlake.data.repository.PackageEventRepository
+import com.screenlake.data.repository.SessionRepository
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.mockk
@@ -147,6 +148,7 @@ class UploadWorkerRunTest {
                     logRepository,
                     mockk<AccessibilityEventRepository>(relaxed = true),
                     mockk<PackageEventRepository>(relaxed = true),
+                    mockk<SessionRepository>(relaxed = true),
                     CaptureStateRepository()
                 )
             })

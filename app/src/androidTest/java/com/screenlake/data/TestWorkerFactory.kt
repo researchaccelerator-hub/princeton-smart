@@ -9,6 +9,7 @@ import com.screenlake.data.repository.CaptureStateRepository
 import com.screenlake.data.repository.GeneralOperationsRepository
 import com.screenlake.data.repository.LogRepository
 import com.screenlake.data.repository.PackageEventRepository
+import com.screenlake.data.repository.SessionRepository
 import com.screenlake.recorder.services.UploadWorker
 import com.screenlake.recorder.services.ZipFileWorker
 import io.mockk.mockk
@@ -18,7 +19,8 @@ class TestWorkerFactory(
     private val isNetworkConnected: Boolean = true,
     private val logRepository: LogRepository = mockk(relaxed = true),
     private val accessibilityEventRepository: AccessibilityEventRepository = mockk(relaxed = true),
-    private val packageEventRepository: PackageEventRepository = mockk(relaxed = true)
+    private val packageEventRepository: PackageEventRepository = mockk(relaxed = true),
+    private val sessionRepository: SessionRepository = mockk(relaxed = true)
 ) : WorkerFactory() {
     override fun createWorker(
         appContext: Context,
@@ -33,6 +35,7 @@ class TestWorkerFactory(
                 logRepository,
                 accessibilityEventRepository,
                 packageEventRepository,
+                sessionRepository,
                 CaptureStateRepository()
             )
 

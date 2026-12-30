@@ -32,7 +32,7 @@
         <error line="6" column="1" source="standard:no-wildcard-imports" />
     </file>
     <file name="src/main/java/com/screenlake/MainActivity.kt">
-        <error line="66" column="17" source="standard:property-naming" />
+        <error line="70" column="17" source="standard:property-naming" />
     </file>
     <file name="src/main/java/com/screenlake/data/database/dao/AccessibilityEventDao.kt">
         <error line="3" column="1" source="standard:no-wildcard-imports" />
@@ -59,9 +59,9 @@
         <error line="112" column="5" source="standard:kdoc" />
     </file>
     <file name="src/main/java/com/screenlake/recorder/screenshot/ScreenCollector.kt">
-        <error line="16" column="1" source="standard:no-wildcard-imports" />
-        <error line="23" column="1" source="standard:no-wildcard-imports" />
-        <error line="66" column="13" source="standard:property-naming" />
+        <error line="17" column="1" source="standard:no-wildcard-imports" />
+        <error line="24" column="1" source="standard:no-wildcard-imports" />
+        <error line="70" column="13" source="standard:property-naming" />
     </file>
     <file name="src/main/java/com/screenlake/recorder/services/OcrWorker.kt">
         <error line="1" column="1" source="standard:no-empty-file" />
@@ -70,8 +70,8 @@
         <error line="1" column="1" source="standard:no-empty-file" />
     </file>
     <file name="src/main/java/com/screenlake/recorder/services/ZipFileWorker.kt">
-        <error line="164" column="121" source="standard:max-line-length" />
-        <error line="406" column="121" source="standard:max-line-length" />
+        <error line="166" column="121" source="standard:max-line-length" />
+        <error line="408" column="121" source="standard:max-line-length" />
     </file>
     <file name="src/main/java/com/screenlake/recorder/utilities/ZipFile.kt">
         <error line="4" column="1" source="standard:no-wildcard-imports" />

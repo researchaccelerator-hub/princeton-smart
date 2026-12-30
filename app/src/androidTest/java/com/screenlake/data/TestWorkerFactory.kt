@@ -6,12 +6,15 @@ import androidx.work.WorkerFactory
 import androidx.work.WorkerParameters
 import com.screenlake.data.repository.CaptureStateRepository
 import com.screenlake.data.repository.GeneralOperationsRepository
+import com.screenlake.data.repository.LogRepository
 import com.screenlake.recorder.services.UploadWorker
 import com.screenlake.recorder.services.ZipFileWorker
+import io.mockk.mockk
 
 class TestWorkerFactory(
     private val generalOperationsRepository: GeneralOperationsRepository,
-    private val isNetworkConnected: Boolean = true
+    private val isNetworkConnected: Boolean = true,
+    private val logRepository: LogRepository = mockk(relaxed = true)
 ) : WorkerFactory() {
     override fun createWorker(
         appContext: Context,
@@ -19,7 +22,13 @@ class TestWorkerFactory(
         workerParameters: WorkerParameters
     ): ListenableWorker? = when (workerClassName) {
         ZipFileWorker::class.java.name ->
-            ZipFileWorker(appContext, workerParameters, generalOperationsRepository, CaptureStateRepository())
+            ZipFileWorker(
+                appContext,
+                workerParameters,
+                generalOperationsRepository,
+                logRepository,
+                CaptureStateRepository()
+            )
 
         UploadWorker::class.java.name ->
             UploadWorker(
@@ -27,6 +36,7 @@ class TestWorkerFactory(
                 workerParameters,
                 uploadHandler = TestUploadHandler(generalOperationsRepository, isNetworkConnected),
                 generalOperationsRepository,
+                logRepository,
                 CaptureStateRepository()
             )
 
@@ -36,6 +46,7 @@ class TestWorkerFactory(
                 workerParameters,
                 uploadHandler = ExceptionThrowingUploadHandler(),
                 generalOperationsRepository,
+                logRepository,
                 CaptureStateRepository()
             )
 

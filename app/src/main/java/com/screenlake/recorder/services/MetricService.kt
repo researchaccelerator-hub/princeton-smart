@@ -4,7 +4,7 @@ import android.app.job.JobParameters
 import android.app.job.JobService
 import com.screenlake.data.database.entity.UserEntity
 import com.screenlake.data.repository.CaptureStateRepository
-import com.screenlake.data.repository.GeneralOperationsRepository
+import com.screenlake.data.repository.LogRepository
 import com.screenlake.di.ApplicationScope
 import com.screenlake.di.IoDispatcher
 import dagger.hilt.android.AndroidEntryPoint
@@ -19,7 +19,7 @@ import timber.log.Timber
 class MetricService : JobService() {
 
     @Inject
-    lateinit var generalOperationsRepository: GeneralOperationsRepository
+    lateinit var logRepository: LogRepository
 
     @Inject
     lateinit var captureState: CaptureStateRepository
@@ -62,7 +62,7 @@ class MetricService : JobService() {
     private suspend fun runMetricJob(params: JobParameters?) {
         try {
             // Log metric details to genOp
-            generalOperationsRepository.saveLog(
+            logRepository.saveLog(
                 "METRIC_SERVICE_RUN_RECORDING",
                 captureState.isRunning.toString()
             )

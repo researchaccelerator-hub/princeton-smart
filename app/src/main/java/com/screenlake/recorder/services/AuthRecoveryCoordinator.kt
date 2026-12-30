@@ -3,6 +3,7 @@ package com.screenlake.recorder.services
 import android.content.Context
 import com.screenlake.data.database.entity.UserEntity
 import com.screenlake.data.repository.GeneralOperationsRepository
+import com.screenlake.data.repository.LogRepository
 import com.screenlake.recorder.constants.ConstantSettings
 
 /**
@@ -19,13 +20,17 @@ import com.screenlake.recorder.constants.ConstantSettings
  *   same account restores their invite code and panel and resumes uploads; a different account
  *   wipes the previous participant's pending data.
  */
-class AuthRecoveryCoordinator(private val context: Context, private val repository: GeneralOperationsRepository) {
+class AuthRecoveryCoordinator(
+    private val context: Context,
+    private val repository: GeneralOperationsRepository,
+    private val logRepository: LogRepository
+) {
     fun isPending(): Boolean = isPending(context)
 
     /** @return true when recovery has begun and uploads should stop until the participant signs in. */
     suspend fun onAuthenticationFailure(user: UserEntity?, reason: String): Boolean {
         val failures = repository.incrementCredentialFailureCount()
-        repository.saveLog(
+        logRepository.saveLog(
             ConstantSettings.UPLOAD_CREDENTIAL_FAILURE,
             "reason=$reason;consecutiveFailures=$failures"
         )
@@ -39,12 +44,12 @@ class AuthRecoveryCoordinator(private val context: Context, private val reposito
         // Synchronous so a kill right after still finds recovery pending; LoginFragment finishes
         // a recovery that was interrupted before the sign-out below.
         preferences(context).edit().putBoolean(PREF_PENDING, true).commit()
-        repository.saveLog("AUTH_RECOVERY_STARTED", reason)
+        logRepository.saveLog("AUTH_RECOVERY_STARTED", reason)
 
         val notifications = NotificationHelper(context)
         notifications.createNotificationChannel()
         if (notifications.showAuthenticationRecoveryNotification()) {
-            repository.saveLog("AUTH_RECOVERY_NOTIFICATION_SHOWN", "")
+            logRepository.saveLog("AUTH_RECOVERY_NOTIFICATION_SHOWN", "")
         } else {
             preferences(context).edit().putBoolean(PREF_SHOW_IN_APP, true).apply()
         }

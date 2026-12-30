@@ -12,6 +12,7 @@ import com.screenlake.data.database.entity.ScreenshotZipEntity
 import com.screenlake.data.database.entity.UserEntity
 import com.screenlake.data.repository.CaptureStateRepository
 import com.screenlake.data.repository.GeneralOperationsRepository
+import com.screenlake.data.repository.LogRepository
 import com.screenlake.recorder.constants.ConstantSettings
 import com.screenlake.recorder.viewmodels.WorkerProgressManager
 import io.mockk.coEvery
@@ -44,6 +45,7 @@ class UploadWorkerOutcomeCharacterizationTest {
 
     private val context: Context = ApplicationProvider.getApplicationContext()
     private val repository: GeneralOperationsRepository = mockk(relaxed = true)
+    private val logRepository: LogRepository = mockk(relaxed = true)
     private val handler: UploadHandler = mockk()
 
     // Written out, not read from ConstantSettings, so a change to the sign-out threshold
@@ -129,7 +131,7 @@ class UploadWorkerOutcomeCharacterizationTest {
 
         assertEquals(Result.retry(), worker().doWork())
 
-        coVerify { repository.saveLog("uploadZipFilesAsync", "uploadZipFilesAsync already running.") }
+        coVerify { logRepository.saveLog("uploadZipFilesAsync", "uploadZipFilesAsync already running.") }
         coVerify(exactly = 0) { handler.prepareUploadSession() }
         // NOTE: the finally block clears the flag even though this run did not set it, so a
         // second worker is not blocked by the stale value.
@@ -159,7 +161,7 @@ class UploadWorkerOutcomeCharacterizationTest {
         assertFalse(AuthRecoveryCoordinator.isPending(context))
         coVerify(exactly = 0) { repository.forceSignOutForCredentialExpiry(any()) }
         coVerify {
-            repository.saveLog(
+            logRepository.saveLog(
                 ConstantSettings.UPLOAD_CREDENTIAL_FAILURE,
                 "reason=upload_session_credentials;consecutiveFailures=${threshold - 1}"
             )
@@ -215,7 +217,7 @@ class UploadWorkerOutcomeCharacterizationTest {
         coVerify(exactly = 1) { handler.uploadFile(any(), any(), any(), any(), any()) }
         coVerify(exactly = 1) { repository.incrementCredentialFailureCount() }
         coVerify {
-            repository.saveLog(
+            logRepository.saveLog(
                 ConstantSettings.UPLOAD_CREDENTIAL_FAILURE,
                 "reason=upload_rejected;consecutiveFailures=1"
             )
@@ -349,7 +351,7 @@ class UploadWorkerOutcomeCharacterizationTest {
 
         assertEquals(Result.retry(), worker().doWork())
 
-        coVerify { repository.saveLog("UPLOAD_SERVICE_RUN_FAIL", match { it.contains("boom") }) }
+        coVerify { logRepository.saveLog("UPLOAD_SERVICE_RUN_FAIL", match { it.contains("boom") }) }
         assertFalse(UploadWorker.mutex.isLocked)
         assertFalse(UploadWorker.isRunning)
     }
@@ -360,7 +362,7 @@ class UploadWorkerOutcomeCharacterizationTest {
 
         assertEquals(Result.retry(), worker().doWork())
 
-        coVerify { repository.saveLog("UPLOAD_SERVICE_RUN_FAIL", match { it.contains("db closed") }) }
+        coVerify { logRepository.saveLog("UPLOAD_SERVICE_RUN_FAIL", match { it.contains("db closed") }) }
     }
 
     @Test
@@ -404,7 +406,7 @@ class UploadWorkerOutcomeCharacterizationTest {
                 workerClassName: String,
                 workerParameters: WorkerParameters
             ): ListenableWorker =
-                UploadWorker(appContext, workerParameters, handler, repository, CaptureStateRepository())
+                UploadWorker(appContext, workerParameters, handler, repository, logRepository, CaptureStateRepository())
         })
         .build()
 }

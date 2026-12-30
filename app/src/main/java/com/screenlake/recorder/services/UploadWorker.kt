@@ -21,6 +21,7 @@ import com.screenlake.data.database.entity.ScreenshotZipEntity
 import com.screenlake.data.database.entity.UserEntity
 import com.screenlake.data.repository.CaptureStateRepository
 import com.screenlake.data.repository.GeneralOperationsRepository
+import com.screenlake.data.repository.LogRepository
 import com.screenlake.recorder.constants.ConstantSettings
 import com.screenlake.recorder.viewmodels.WorkerProgressManager
 import dagger.assisted.Assisted
@@ -49,6 +50,7 @@ class UploadWorker @AssistedInject constructor(
     @Assisted workerParams: WorkerParameters,
     private val uploadHandler: UploadHandler,
     private val generalOperationsRepository: GeneralOperationsRepository,
+    private val logRepository: LogRepository,
     private val captureState: CaptureStateRepository
 ) : CoroutineWorker(context, workerParams) {
 
@@ -120,7 +122,7 @@ class UploadWorker @AssistedInject constructor(
 
         return try {
             if (isRunning) {
-                generalOperationsRepository.saveLog("uploadZipFilesAsync", "uploadZipFilesAsync already running.")
+                logRepository.saveLog("uploadZipFilesAsync", "uploadZipFilesAsync already running.")
                 Timber.tag(TAG).w("uploadZipFilesAsync already running.")
                 return Result.retry()
             }
@@ -141,10 +143,10 @@ class UploadWorker @AssistedInject constructor(
                 return Result.retry()
             }
 
-            generalOperationsRepository.saveLog("UPLOAD_SERVICE_RUN", "")
+            logRepository.saveLog("UPLOAD_SERVICE_RUN", "")
             runInForeground()
             user = generalOperationsRepository.getUser()
-            val recovery = AuthRecoveryCoordinator(applicationContext, generalOperationsRepository)
+            val recovery = AuthRecoveryCoordinator(applicationContext, generalOperationsRepository, logRepository)
 
             when (uploadHandler.prepareUploadSession()) {
                 UploadResult.SUCCESS -> Unit
@@ -193,7 +195,7 @@ class UploadWorker @AssistedInject constructor(
                 }
             }
         } catch (ex: Exception) {
-            generalOperationsRepository.saveLog("UPLOAD_SERVICE_RUN_FAIL", ex.stackTraceToString())
+            logRepository.saveLog("UPLOAD_SERVICE_RUN_FAIL", ex.stackTraceToString())
             Timber.tag(TAG).e(ex, "Upload Worker failed.")
             Result.retry()
         } finally {
@@ -222,7 +224,7 @@ class UploadWorker @AssistedInject constructor(
             setForeground(createForegroundInfo())
         } catch (e: Exception) {
             Timber.tag(TAG).w(e, "Upload continues in the background.")
-            generalOperationsRepository.saveLog("UPLOAD_FOREGROUND_UNAVAILABLE", e.javaClass.simpleName)
+            logRepository.saveLog("UPLOAD_FOREGROUND_UNAVAILABLE", e.javaClass.simpleName)
         }
     }
 

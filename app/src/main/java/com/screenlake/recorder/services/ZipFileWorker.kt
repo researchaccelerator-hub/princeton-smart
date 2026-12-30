@@ -12,6 +12,7 @@ import com.screenlake.data.database.entity.ScreenshotZipEntity
 import com.screenlake.data.database.entity.UserEntity
 import com.screenlake.data.repository.CaptureStateRepository
 import com.screenlake.data.repository.GeneralOperationsRepository
+import com.screenlake.data.repository.LogRepository
 import com.screenlake.recorder.constants.ConstantSettings
 import com.screenlake.recorder.constants.ResearchConfig
 import com.screenlake.recorder.screenshot.DataTransformation
@@ -42,6 +43,7 @@ class ZipFileWorker @AssistedInject constructor(
     @Assisted context: Context,
     @Assisted workerParams: WorkerParameters,
     private val generalOperationsRepository: GeneralOperationsRepository,
+    private val logRepository: LogRepository,
     private val captureState: CaptureStateRepository
 ) : CoroutineWorker(context, workerParams) {
 
@@ -78,7 +80,7 @@ class ZipFileWorker @AssistedInject constructor(
         // The run already in progress starts the upload when it finishes.
         if (!mutex.tryLock()) {
             Timber.tag(TAG).w("Another zipUpScreenshots is already running.")
-            generalOperationsRepository.saveLog("Another zipUpScreenshots is already running.", "")
+            logRepository.saveLog("Another zipUpScreenshots is already running.", "")
             return Result.success()
         }
 
@@ -86,19 +88,19 @@ class ZipFileWorker @AssistedInject constructor(
             runId = UUID.randomUUID().toString()
             if (isRunning) {
                 Timber.tag(TAG).w("zipUpScreenshots already running.")
-                generalOperationsRepository.saveLog("runId $runId", "zipUpScreenshots already running.")
+                logRepository.saveLog("runId $runId", "zipUpScreenshots already running.")
                 Result.success()
             } else {
                 isRunning = true
                 Timber.tag(TAG).d("Zip Worker has started.")
                 zipUpScreenshots(50)
                 Timber.tag(TAG).d("Zip Worker has finished.")
-                generalOperationsRepository.saveLog("ZIP_WORKER_RUN_${System.currentTimeMillis()}", runId)
+                logRepository.saveLog("ZIP_WORKER_RUN_${System.currentTimeMillis()}", runId)
                 WorkerProgressManager.updateProgress("Finished zipping up screenshots.")
                 Result.success()
             }
         } catch (ex: Exception) {
-            generalOperationsRepository.saveLog("FAILED_ZIP_WORKER $runId", ex.stackTraceToString())
+            logRepository.saveLog("FAILED_ZIP_WORKER $runId", ex.stackTraceToString())
             Timber.tag(TAG).e(ex, "Zip Worker failed.")
             // Success, so a zip queued behind this one still runs; retrying would repeat the
             // same error, and the next zip tries again.
@@ -153,7 +155,7 @@ class ZipFileWorker @AssistedInject constructor(
 
                 val screenshots = generalOperationsRepository.getPaginateScreenshotsById(0L, lastProcessedId, limit)
 
-                generalOperationsRepository.saveLog(
+                logRepository.saveLog(
                     "<< $runId >>Zip file id: $zipFileId, files [${screenshots.map {
                         id
                     }.joinToString(separator = ", ")}]",
@@ -162,7 +164,7 @@ class ZipFileWorker @AssistedInject constructor(
 
                 if (screenshots.isNotEmpty()) {
                     val log1 = "<< $runId >>Zip file id: $zipFileId, Processing batch of ${screenshots.size} screenshots (lastId: ${lastProcessedId ?: "null"})"
-                    generalOperationsRepository.saveLog(log1)
+                    logRepository.saveLog(log1)
                     Timber.tag(TAG).d(log1)
 
                     findDuplicates(screenshots, zipFileId)
@@ -209,7 +211,7 @@ class ZipFileWorker @AssistedInject constructor(
         for (screenshot in screenshots) {
             if (screenshot.fileName.toString().isEmpty()) return
             if (!captureState.recordZippedFileName(screenshot.fileName.toString())) {
-                generalOperationsRepository.saveLogInBackground(
+                logRepository.saveLogInBackground(
                     "<< $runId >>Zip file id: $zipFileId: Duplicate screenshot found: ${screenshot.fileName}"
                 )
             }
@@ -513,14 +515,14 @@ class ZipFileWorker @AssistedInject constructor(
      * @return A CSV string of logs if available, otherwise an empty string.
      */
     private suspend fun getAndSaveLogs(): String {
-        val logCount = generalOperationsRepository.logCount()
+        val logCount = logRepository.logCount()
         Timber.tag("LogEvent").d("LogEvents $logCount")
 
         return if (logCount > 1) {
-            generalOperationsRepository.getLogs(1000, 0)?.let { logs ->
+            logRepository.getLogs(1000, 0)?.let { logs ->
                 val csv = DataTransformation.getAndSaveLogs(logs)
                 logs.chunked(100).forEach { batchLogs ->
-                    generalOperationsRepository.deleteLogEvents(batchLogs.mapNotNull { it.id })
+                    logRepository.deleteLogEvents(batchLogs.mapNotNull { it.id })
                 }
                 csv
             } ?: ""

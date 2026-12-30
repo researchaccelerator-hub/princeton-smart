@@ -17,7 +17,7 @@ import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import com.screenlake.R
-import com.screenlake.data.repository.GeneralOperationsRepository
+import com.screenlake.data.repository.LogRepository
 import com.screenlake.recorder.constants.ResearchConfig
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
@@ -165,13 +165,13 @@ object RecordingInterruptionNotifier {
 class RecordingWatchdogWorker @AssistedInject constructor(
     @Assisted context: Context,
     @Assisted params: WorkerParameters,
-    private val generalOperationsRepository: GeneralOperationsRepository
+    private val logRepository: LogRepository
 ) : CoroutineWorker(context, params) {
 
     override suspend fun doWork(): Result {
         val ctx = applicationContext
         val exits = collectNewExits(ctx)
-        exits.forEach { generalOperationsRepository.saveLogForStoredUser("PROCESS_EXIT", it) }
+        exits.forEach { logRepository.saveLogForStoredUser("PROCESS_EXIT", it) }
 
         if (!RecordingState.isExpected(ctx) || RecordingState.serviceAliveInProcess) {
             return Result.success()
@@ -188,7 +188,7 @@ class RecordingWatchdogWorker @AssistedInject constructor(
         val authPending = AuthRecoveryCoordinator.isPending(ctx)
         val shown = !authPending && RecordingInterruptionNotifier.show(ctx, force = exits.isNotEmpty())
         if (shown || exits.isNotEmpty()) {
-            generalOperationsRepository.saveLogForStoredUser(
+            logRepository.saveLogForStoredUser(
                 "RECORDING_INTERRUPTED",
                 "notificationShown=$shown;authRecoveryPending=$authPending;newExits=${exits.size}"
             )

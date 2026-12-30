@@ -33,6 +33,7 @@ import com.screenlake.data.database.entity.LogEventEntity
 import com.screenlake.data.database.entity.UserEntity
 import com.screenlake.data.repository.AmplifyRepository
 import com.screenlake.data.repository.GeneralOperationsRepository
+import com.screenlake.data.repository.LogRepository
 import com.screenlake.databinding.FragmentLoginBinding
 import com.screenlake.recorder.authentication.CloudAuthentication
 import com.screenlake.recorder.services.AuthRecoveryCoordinator
@@ -63,6 +64,9 @@ class LoginFragment : Fragment() {
 
     @Inject
     lateinit var generalOperationsRepository: GeneralOperationsRepository
+
+    @Inject
+    lateinit var logRepository: LogRepository
 
     private val mainViewModel: MainViewModel by activityViewModels()
     private val userModel: UserViewModel by viewModels()
@@ -209,7 +213,7 @@ class LoginFragment : Fragment() {
                 signIn(email, password)
             } catch (e: Exception) {
                 isSubmitted = false
-                generalOperationsRepository.saveLogInBackground("Exception", e.stackTraceToString())
+                logRepository.saveLogInBackground("Exception", e.stackTraceToString())
                 FirebaseCrashlytics.getInstance().recordException(e)
                 Toast.makeText(
                     activity,

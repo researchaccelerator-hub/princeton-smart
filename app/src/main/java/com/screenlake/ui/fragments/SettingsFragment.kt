@@ -19,6 +19,7 @@ import com.screenlake.MainActivity
 import com.screenlake.R
 import com.screenlake.data.repository.CaptureStateRepository
 import com.screenlake.data.repository.GeneralOperationsRepository
+import com.screenlake.data.repository.LogRepository
 import com.screenlake.recorder.authentication.CloudAuthentication
 import com.screenlake.recorder.constants.ConstantSettings
 import com.screenlake.recorder.constants.ConstantSettings.SCREENSHOT_MAPPING
@@ -40,6 +41,9 @@ class SettingsFragment : PreferenceFragmentCompat() {
 
     @Inject
     lateinit var generalOperationsRepository: GeneralOperationsRepository
+
+    @Inject
+    lateinit var logRepository: LogRepository
 
     @Inject
     lateinit var cloudAuthentication: CloudAuthentication
@@ -183,7 +187,7 @@ class SettingsFragment : PreferenceFragmentCompat() {
                     generalOperationsRepository.getUser()
                 }.getOrNull()
             )
-            generalOperationsRepository.saveLog("MANUAL_LOGOUT_DATA_RETAINED", "")
+            logRepository.saveLog("MANUAL_LOGOUT_DATA_RETAINED", "")
         }
 
         delay(2000L)

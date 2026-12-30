@@ -60,7 +60,12 @@ class RecognizeInstrumentedTest {
             DatabaseModule.provideDatabase(appContext).getUserDao().insertUserObj(user)
         }
         // Initialize the Recognize class
-        recognize = Recognize(DatabaseModule.provideDatabase(appContext).getUserDao(), genOp, CaptureStateRepository())
+        recognize = Recognize(
+            DatabaseModule.provideDatabase(appContext).getUserDao(),
+            genOp,
+            mockk(relaxed = true),
+            CaptureStateRepository()
+        )
     }
 
     /**

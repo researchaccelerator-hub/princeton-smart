@@ -107,7 +107,6 @@ class ScreenshotService :
 
         val framesPerSecondConst: Double get() = ResearchConfig.ACTIVE_PRESET.fps
         var framesPerSecond: Double = ResearchConfig.ACTIVE_PRESET.fps
-        var sessionId = UUID.randomUUID().toString()
         const val NOTIFICATION_ID = 1337
         const val CHANNEL_ID = "screenshot_service_channel"
         const val INTERRUPTION_CHANNEL_ID = "screen_sharing_interruption_v2"
@@ -142,7 +141,6 @@ class ScreenshotService :
         private const val PREFS_NAME = "screenshot_service_state"
         private const val PREF_PENDING_MEDIA_PROJECTION_REQUEST = "pending_media_projection_request"
         var user = UserEntity()
-        var lastUnlockTime: Long? = null
 
         private const val TAG = "OcrWorker"
         private const val BATCH_SIZE = 10 // Number of images to process per batch
@@ -890,7 +888,7 @@ class ScreenshotService :
                 // saved, leaving it with no rows to trigger its own export.
                 generalOperationsRepository.buildCurrentSession(framesPerSecondConst, "USER_STOP")
                 generalOperationsRepository.saveSession(generalOperationsRepository.currentSession)
-                stoppedSessionId = sessionId
+                stoppedSessionId = captureState.sessionId
                 saveSessionSegmentsInBackground()
             } finally {
                 saveGate.complete(Unit)
@@ -930,7 +928,7 @@ class ScreenshotService :
     private fun startNewSessionIfStopped() {
         if (stoppedSessionId == null) return
         stoppedSessionId = null
-        sessionId = UUID.randomUUID().toString()
+        captureState.startNewSessionId()
         generalOperationsRepository.currentSession =
             SessionTempEntity(sessionStart = TimeUtility.getCurrentTimestamp().toInstant())
         isActionScreenOff.postValue(true)
@@ -1174,7 +1172,7 @@ class ScreenshotService :
                     captureState,
                     "",
                     currentAppInUse,
-                    sessionId,
+                    captureState.sessionId,
                     user,
                     ScreenshotState.RESTRICTED,
                     true
@@ -1194,7 +1192,12 @@ class ScreenshotService :
             if (!ResearchConfig.SCREENSHOTS_ENABLED) {
                 // No image, but the row keeps sessions, app segments and accessibility data flowing
                 // through the same zip and upload path as a normal capture.
-                val row = ScreenshotData.accessibilityOnlyRow(captureState, currentAppInUse, sessionId, user)
+                val row = ScreenshotData.accessibilityOnlyRow(
+                    captureState,
+                    currentAppInUse,
+                    captureState.sessionId,
+                    user
+                )
                 try {
                     screenCollectorSvc.add(row)
                 } catch (e: Exception) {
@@ -1298,7 +1301,7 @@ class ScreenshotService :
                 captureState,
                 filename,
                 appInfo,
-                sessionId,
+                captureState.sessionId,
                 user
             )
 
@@ -1518,7 +1521,7 @@ class ScreenshotService :
         // The service outlives a Stop or sign-out until it is destroyed; record nothing then.
         // Consent-required interruptions keep recording expected, so they are still recorded.
         if (!RecordingState.isExpected(this)) return
-        val markerSessionId = sessionId
+        val markerSessionId = captureState.sessionId
         val eventTime = Instant.now()
         val job = coroutineScope.launch(Dispatchers.IO) {
             try {
@@ -1648,7 +1651,7 @@ class ScreenshotService :
         coroutineScope.launch(Dispatchers.IO) {
             generalOperationsRepository.buildCurrentSession(framesPerSecondConst, reason)
             generalOperationsRepository.saveSession(generalOperationsRepository.currentSession)
-            sessionId = UUID.randomUUID().toString()
+            captureState.startNewSessionId()
         }
     }
 
@@ -1737,7 +1740,7 @@ class ScreenshotService :
         isActionScreenOff.postValue(true)
         logScreenshotState(ScreenshotState.SCREEN_UNLOCKED)
 
-        lastUnlockTime = System.currentTimeMillis()
+        captureState.setLastUnlockTime(System.currentTimeMillis())
 
         val currentTime = TimeUtility.getCurrentTimestamp()
         Timber.tag("SR_START").d("**** $currentTime ****")

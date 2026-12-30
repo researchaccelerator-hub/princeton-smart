@@ -6,7 +6,6 @@ import com.screenlake.data.database.entity.UserEntity
 import com.screenlake.data.model.AppInfo
 import com.screenlake.data.repository.CaptureStateRepository
 import com.screenlake.recorder.constants.ConstantSettings
-import com.screenlake.recorder.services.ScreenshotService
 import com.screenlake.recorder.utilities.TimeUtility
 import java.time.Instant
 
@@ -70,7 +69,7 @@ object ScreenshotData {
             this.localTimeStamp = timestamp.toEpochMilli().toString()
             this.filePath = filename
             this.fileName = fileId
-            this.sessionDepth = ScreenshotService.lastUnlockTime?.let { timestamp.epochSecond.minus(it) }
+            this.sessionDepth = captureState.lastUnlockTime?.let { timestamp.epochSecond.minus(it) }
             this.state = state
         }
     }

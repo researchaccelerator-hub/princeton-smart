@@ -50,7 +50,6 @@ class GeneralOperationsRepositorySessionCharacterizationTest {
     private lateinit var originalLocale: Locale
     private lateinit var originalZone: TimeZone
     private lateinit var originalUser: UserEntity
-    private lateinit var originalSessionId: String
 
     // 2023-11-14T22:13:20Z. Midnight UTC of that day is 2023-11-14T00:00:00Z.
     private val t0 = 1_700_000_000_000L
@@ -60,11 +59,9 @@ class GeneralOperationsRepositorySessionCharacterizationTest {
         originalLocale = Locale.getDefault()
         originalZone = TimeZone.getDefault()
         originalUser = ScreenshotService.user
-        originalSessionId = ScreenshotService.sessionId
         Locale.setDefault(Locale.US)
         TimeZone.setDefault(TimeZone.getTimeZone("UTC"))
         ScreenshotService.user = UserEntity(emailHash = "hash1")
-        ScreenshotService.sessionId = "session-1"
 
         db = Room.inMemoryDatabaseBuilder(context, ScreenshotDatabase::class.java)
             .allowMainThreadQueries().build()
@@ -83,7 +80,7 @@ class GeneralOperationsRepositorySessionCharacterizationTest {
             restrictedAppDao = mockk(relaxed = true),
             packageEventDao = mockk(relaxed = true)
         )
-        repo.captureState = CaptureStateRepository()
+        repo.captureState = CaptureStateRepository().apply { setSessionIdForTest("session-1") }
         mockkObject(TimeUtility)
     }
 
@@ -92,7 +89,6 @@ class GeneralOperationsRepositorySessionCharacterizationTest {
         unmockkObject(TimeUtility)
         db.close()
         ScreenshotService.user = originalUser
-        ScreenshotService.sessionId = originalSessionId
         Locale.setDefault(originalLocale)
         TimeZone.setDefault(originalZone)
     }
@@ -145,7 +141,7 @@ class GeneralOperationsRepositorySessionCharacterizationTest {
     @Test
     fun `each stop reason is stored as given`() = runBlocking {
         listOf("USER_STOP", "SERVICE_DESTROYED", "SCREEN_OFF", "anything else").forEachIndexed { i, reason ->
-            ScreenshotService.sessionId = "s$i"
+            repo.captureState.setSessionIdForTest("s$i")
             startSession(t0 + i * 10_000L)
             endAndSave(t0 + i * 10_000L + 1_000, reason)
         }

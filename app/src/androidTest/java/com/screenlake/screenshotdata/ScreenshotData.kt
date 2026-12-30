@@ -6,7 +6,6 @@ import com.screenlake.data.database.entity.ScreenshotEntity
 import com.screenlake.data.database.entity.UserEntity
 import com.screenlake.data.repository.CaptureStateRepository
 import com.screenlake.recorder.constants.ConstantSettings
-import com.screenlake.recorder.services.ScreenshotService
 import com.screenlake.recorder.utilities.TimeUtility
 
 object ScreenshotData {
@@ -31,7 +30,7 @@ object ScreenshotData {
         screenshot.localTimeStamp = TimeUtility.getCurrentTimestampDefaultTimezoneString()
         screenshot.isAppRestricted = captureState.isRestrictedApp(currentAppInUse)
         screenshot.filePath = filename
-        screenshot.sessionDepth = ScreenshotService.lastUnlockTime?.let { timestamp.epochSecond.minus(it) }
+        screenshot.sessionDepth = captureState.lastUnlockTime?.let { timestamp.epochSecond.minus(it) }
         return screenshot
     }
 

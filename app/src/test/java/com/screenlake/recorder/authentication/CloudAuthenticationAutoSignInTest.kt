@@ -2,36 +2,33 @@ package com.screenlake.recorder.authentication
 
 import com.screenlake.data.model.EmailPasswordData
 import com.screenlake.data.repository.AmplifyRepository
+import io.mockk.coEvery
+import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
-import io.mockk.mockkObject
-import io.mockk.unmockkObject
-import io.mockk.verify
-import org.junit.After
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import org.junit.Test
 
 class CloudAuthenticationAutoSignInTest {
 
     private val amplifyRepository = mockk<AmplifyRepository>()
-    private val encryptedCredentialsStore = mockk<CredentialStore>()
-    private val cloudAuthentication =
-        CloudAuthentication(amplifyRepository, encryptedCredentialsStore, mockk(relaxed = true))
-
-    @After
-    fun tearDown() {
-        unmockkObject(CloudAuthentication.Companion)
-    }
+    private val credentialStore = mockk<CredentialStore>()
+    private val authRepository = mockk<AuthRepository>()
+    private val cloudAuthentication = CloudAuthentication(
+        amplifyRepository,
+        credentialStore,
+        authRepository,
+        CoroutineScope(Dispatchers.Unconfined)
+    )
 
     @Test
-    fun `autoSignIn reads stored credentials and forwards them to signInAsync`() {
-        val context = mockk<android.content.Context>(relaxed = true)
-        every { encryptedCredentialsStore.getStoredCredentials() } returns EmailPasswordData("a@b.com", "pw")
-        mockkObject(CloudAuthentication.Companion)
-        every { CloudAuthentication.signInAsync(any(), any()) } returns Unit
+    fun `autoSignIn signs in with the stored credentials`() {
+        every { credentialStore.getStoredCredentials() } returns EmailPasswordData("a@b.com", "pw")
+        coEvery { authRepository.signIn(any(), any()) } returns SignInResult.Done("DONE")
 
         cloudAuthentication.autoSignIn()
 
-        verify { encryptedCredentialsStore.getStoredCredentials() }
-        verify { CloudAuthentication.signInAsync("a@b.com", "pw") }
+        coVerify { authRepository.signIn("a@b.com", "pw") }
     }
 }

@@ -19,12 +19,6 @@ import androidx.lifecycle.Observer
 import androidx.lifecycle.lifecycleScope
 import androidx.navigation.fragment.findNavController
 import com.amplifyframework.api.ApiException
-import com.amplifyframework.auth.AuthException
-import com.amplifyframework.auth.cognito.options.AWSCognitoAuthSignInOptions
-import com.amplifyframework.auth.cognito.options.AuthFlowType
-import com.amplifyframework.auth.result.step.AuthNextSignInStep
-import com.amplifyframework.auth.result.step.AuthSignInStep
-import com.amplifyframework.kotlin.core.Amplify
 import com.google.firebase.crashlytics.FirebaseCrashlytics
 import com.screenlake.MainActivity
 import com.screenlake.R
@@ -35,7 +29,10 @@ import com.screenlake.data.repository.AccountRepository
 import com.screenlake.data.repository.AmplifyRepository
 import com.screenlake.data.repository.LogRepository
 import com.screenlake.databinding.FragmentLoginBinding
+import com.screenlake.recorder.authentication.AuthRepository
+import com.screenlake.recorder.authentication.AuthResult
 import com.screenlake.recorder.authentication.CloudAuthentication
+import com.screenlake.recorder.authentication.SignInResult
 import com.screenlake.recorder.services.AuthRecoveryCoordinator
 import com.screenlake.recorder.services.UploadWorker
 import com.screenlake.recorder.services.util.CognitoErrorHelper
@@ -58,6 +55,9 @@ class LoginFragment : Fragment() {
 
     @Inject
     lateinit var amplifyRepository: AmplifyRepository
+
+    @Inject
+    lateinit var authRepository: AuthRepository
 
     @Inject
     lateinit var cloudAuthentication: CloudAuthentication
@@ -362,91 +362,52 @@ class LoginFragment : Fragment() {
         amplifyRepository.email = email
         amplifyRepository.password = password
 
-        val options = AWSCognitoAuthSignInOptions.builder()
-            .authFlowType(AuthFlowType.USER_SRP_AUTH)
-            .build()
-
-        try {
-            val result = Amplify.Auth.signIn(email, password, options)
-            saveLog("SIGNIN", result.nextStep.toString())
-            handleSignInStep(result.nextStep)
-        } catch (error: Exception) {
-            handleSignInError(error, email)
-        }
-    }
-
-    private fun handleSignInStep(nextStep: AuthNextSignInStep) {
-        try {
-            when (nextStep.signInStep) {
-                AuthSignInStep.CONFIRM_SIGN_IN_WITH_SMS_MFA_CODE -> {
-                    Timber.tag("AuthQuickstart").d("SMS code sent to ${nextStep.codeDeliveryDetails?.destination}")
-                    Timber.tag("AuthQuickstart").d("Additional Info: ${nextStep.additionalInfo}")
-                    // Prompt the user to enter the SMS MFA code and confirm sign-in
-                }
-
-                AuthSignInStep.CONFIRM_SIGN_IN_WITH_CUSTOM_CHALLENGE -> {
-                    Timber.tag("AuthQuickstart").d("Custom challenge, additional info: ${nextStep.additionalInfo}")
-                    // Handle custom challenge response
-                }
-
-                AuthSignInStep.CONFIRM_SIGN_IN_WITH_NEW_PASSWORD -> {
-                    Timber.tag(
-                        "AuthQuickstart"
-                    ).d("Sign in with new password, additional info: ${nextStep.additionalInfo}")
-                    // Prompt the user for a new password
-                }
-
-                AuthSignInStep.RESET_PASSWORD -> {
-                    Timber.tag("AuthQuickstart").d("Reset password, additional info: ${nextStep.additionalInfo}")
-                    // Start the reset password flow
-                }
-
-                AuthSignInStep.CONFIRM_SIGN_UP -> {
-                    Timber.tag("AuthQuickstart").d("Confirm signup, additional info: ${nextStep.additionalInfo}")
-                    // Handle user confirmation
-                }
-
-                AuthSignInStep.DONE -> {
+        when (val result = authRepository.signIn(email, password)) {
+            is SignInResult.Done -> {
+                saveLog("SIGNIN", result.nextStep)
+                try {
                     Timber.tag("AuthQuickstart").d("SignIn complete")
                     MainActivity.isLoggedIn.value = true
                     MainActivity.isLoggedOut.value = false
+                } catch (e: Exception) {
+                    Timber.tag("AuthQuickstart").e("Error handling sign-in step: $e")
                 }
             }
-        } catch (e: Exception) {
-            Timber.tag("AuthQuickstart").e("Error handling sign-in step: $e")
-            // Handle the exception as needed
+
+            // The app has no screens for MFA, a new password or a custom challenge.
+            is SignInResult.NextStep -> saveLog("SIGNIN", result.nextStep)
+
+            is SignInResult.UserNotConfirmed -> handleSignInError(result.error, email, userNotConfirmed = true)
+
+            is SignInResult.Failure -> handleSignInError(result.error, email, userNotConfirmed = false)
         }
     }
 
-    private suspend fun handleSignInError(error: Exception, email: String) {
+    private suspend fun handleSignInError(error: Exception, email: String, userNotConfirmed: Boolean) {
         saveLog("Exception", error.stackTraceToString())
         Timber.tag("AuthQuickstart").e("Unexpected error occurred: $error")
 
-        when (error) {
-            is AuthException.UserNotConfirmedException -> {
-                handleUserNotConfirmed(email)
-            }
-
-            else -> {
-                loginFailed.postValue(true)
-                if (error.message?.contains("HTTP request") == true) {
-                    Timber.e("Could not connect to the internet.")
-                } else {
-                    Timber.e("Failed sign in: $error")
-                }
+        if (userNotConfirmed) {
+            handleUserNotConfirmed(email)
+        } else {
+            loginFailed.postValue(true)
+            if (error.message?.contains("HTTP request") == true) {
+                Timber.e("Could not connect to the internet.")
+            } else {
+                Timber.e("Failed sign in: $error")
             }
         }
     }
 
     private suspend fun handleUserNotConfirmed(email: String) {
-        try {
-            val result = Amplify.Auth.resendSignUpCode(email)
-            findNavController().navigate(R.id.registerConfirmEmailFragment)
-            Timber.tag("AuthQuickstart").d("Code was sent again: $result.")
-        } catch (error: AuthException) {
-            saveLog("Exception", error.stackTraceToString())
-            loginFailed.postValue(true)
-            Timber.tag("AuthQuickstart").e("Failed to resend code: $error")
+        when (val result = authRepository.resendSignUpCode(email)) {
+            AuthResult.Success -> findNavController().navigate(R.id.registerConfirmEmailFragment)
+
+            is AuthResult.Failure -> {
+                saveLog("Exception", result.error.stackTraceToString())
+                loginFailed.postValue(true)
+                Timber.tag("AuthQuickstart").e("Failed to resend code: ${result.error}")
+            }
         }
     }
 }

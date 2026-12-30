@@ -13,11 +13,11 @@ import androidx.lifecycle.MutableLiveData
 import androidx.lifecycle.Observer
 import androidx.lifecycle.lifecycleScope
 import androidx.navigation.fragment.findNavController
-import com.amplifyframework.auth.AuthException
-import com.amplifyframework.core.Amplify
 import com.screenlake.R
 import com.screenlake.data.repository.LogRepository
 import com.screenlake.databinding.FragmentConfirmPasswordResetBinding
+import com.screenlake.recorder.authentication.AuthRepository
+import com.screenlake.recorder.authentication.AuthResult
 import com.screenlake.recorder.authentication.CloudAuthentication
 import com.screenlake.recorder.services.util.CognitoErrorHelper
 import com.screenlake.recorder.services.util.ScreenshotData
@@ -37,6 +37,9 @@ class RegisterConfirmPasswordResetFragment : Fragment() {
 
     @Inject
     lateinit var logRepository: LogRepository
+
+    @Inject
+    lateinit var authRepository: AuthRepository
 
     private var _binding: FragmentConfirmPasswordResetBinding? = null
     private val binding get() = _binding!!
@@ -134,21 +137,21 @@ class RegisterConfirmPasswordResetFragment : Fragment() {
 
     private fun resetPassword(newPassword: String, confirmationCode: String) {
         val appContext = requireContext().applicationContext
-        Amplify.Auth.confirmResetPassword(
-            newPassword,
-            confirmationCode,
-            {
-                isResetRequestSent.postValue(true)
-                Timber.tag("ResetPassword").d("New password confirmed")
+        lifecycleScope.launch {
+            when (val result = authRepository.confirmResetPassword(newPassword, confirmationCode)) {
+                AuthResult.Success -> isResetRequestSent.postValue(true)
+
+                is AuthResult.Failure -> {
+                    val error = result.error
+                    isResetRequestSent.postValue(false)
+                    resetErrorMsg.postValue(CognitoErrorHelper.getReadableMessage(appContext, error))
+                    logRepository.saveLogInBackground(
+                        "Exception",
+                        ScreenshotData.ocrCleanUp(error.stackTraceToString())
+                    )
+                    Timber.tag("ResetPassword").d(error.toString())
+                }
             }
-        ) { error: AuthException ->
-            isResetRequestSent.postValue(false)
-            resetErrorMsg.postValue(CognitoErrorHelper.getReadableMessage(appContext, error))
-            logRepository.saveLogInBackground(
-                "Exception",
-                ScreenshotData.ocrCleanUp(error.stackTraceToString())
-            )
-            Timber.tag("ResetPassword").d(error.toString())
         }
     }
 

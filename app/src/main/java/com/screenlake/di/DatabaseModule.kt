@@ -2,6 +2,8 @@ package com.screenlake.di
 
 import android.content.Context
 import androidx.room.Room
+import com.amplifyframework.auth.AuthCategoryBehavior
+import com.amplifyframework.core.Amplify
 import com.screenlake.data.database.MIGRATION_2_3
 import com.screenlake.data.database.MIGRATION_3_4
 import com.screenlake.data.database.ScreenshotDatabase
@@ -74,6 +76,10 @@ object DatabaseModule {
         util,
         captureState
     )
+
+    /** Amplify's Auth category, behind [com.screenlake.recorder.authentication.AuthRepository]. */
+    @Provides
+    fun provideAuthCategory(): AuthCategoryBehavior = Amplify.Auth
 
     // Fixes a pre-existing gap from Task 3 of the AC-1043 plan: CognitoSessionAuthenticator
     // (interface) and RealCognitoSessionAuthenticator (impl) were added without ever wiring a

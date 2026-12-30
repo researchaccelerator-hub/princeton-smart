@@ -15,7 +15,7 @@ class CloudAuthenticationBadSessionTest {
     private val amplifyRepository = mockk<AmplifyRepository>()
     private val encryptedCredentialsStore = mockk<CredentialStore>()
     private val cloudAuthentication =
-        CloudAuthentication(amplifyRepository, encryptedCredentialsStore, mockk(relaxed = true))
+        CloudAuthentication(amplifyRepository, encryptedCredentialsStore, mockk(relaxed = true), mockk(relaxed = true))
 
     private fun sessionMock(isSignedIn: Boolean, awsCredentialsError: AuthException?): AWSCognitoAuthSession {
         val session = mockk<AWSCognitoAuthSession>()

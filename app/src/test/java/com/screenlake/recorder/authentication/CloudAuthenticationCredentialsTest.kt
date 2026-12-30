@@ -1,9 +1,18 @@
 package com.screenlake.recorder.authentication
 
-import android.content.Context
+import androidx.arch.core.executor.ArchTaskExecutor
+import androidx.arch.core.executor.TaskExecutor
 import androidx.lifecycle.MutableLiveData
+import com.amplifyframework.auth.AuthException
+import io.mockk.coEvery
 import io.mockk.mockk
 import io.mockk.verify
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Before
 import org.junit.Test
 
 /**
@@ -13,8 +22,29 @@ import org.junit.Test
  */
 class CloudAuthenticationCredentialsTest {
 
+    @Before
+    fun setUp() {
+        // postValue runs at once, so the result is visible without a main looper.
+        ArchTaskExecutor.getInstance().setDelegate(object : TaskExecutor() {
+            override fun executeOnDiskIO(runnable: Runnable) = runnable.run()
+            override fun postToMainThread(runnable: Runnable) = runnable.run()
+            override fun isMainThread() = true
+        })
+    }
+
+    @After
+    fun tearDown() {
+        ArchTaskExecutor.getInstance().setDelegate(null)
+    }
+
     private val store = mockk<CredentialStore>(relaxed = true)
-    private val cloudAuthentication = CloudAuthentication(mockk(relaxed = true), store, mockk<Context>(relaxed = true))
+    private val authRepository = mockk<AuthRepository>()
+    private val cloudAuthentication = CloudAuthentication(
+        mockk(relaxed = true),
+        store,
+        authRepository,
+        CoroutineScope(Dispatchers.Unconfined)
+    )
 
     @Test
     fun `a successful login stores the credentials that signed in`() {
@@ -33,9 +63,23 @@ class CloudAuthenticationCredentialsTest {
 
     @Test
     fun `signing out clears the stored credentials first`() {
-        // Amplify is not configured in unit tests, so its sign-out call fails after the clear.
-        runCatching { cloudAuthentication.signOut(MutableLiveData()) }
+        coEvery { authRepository.signOut() } returns AuthResult.Success
+        val isLoggedOut = MutableLiveData<Boolean>()
+
+        cloudAuthentication.signOut(isLoggedOut)
 
         verify { store.clearCredentials() }
+        assertEquals(true, isLoggedOut.value)
+    }
+
+    @Test
+    fun `a failed sign-out still clears the credentials but does not report signed out`() {
+        coEvery { authRepository.signOut() } returns AuthResult.Failure(AuthException("failed", "retry"))
+        val isLoggedOut = MutableLiveData<Boolean>()
+
+        cloudAuthentication.signOut(isLoggedOut)
+
+        verify { store.clearCredentials() }
+        assertNull(isLoggedOut.value)
     }
 }

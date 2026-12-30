@@ -38,6 +38,7 @@ import com.screenlake.data.model.AppInfo
 import com.screenlake.data.repository.CaptureStateRepository
 import com.screenlake.data.repository.GeneralOperationsRepository
 import com.screenlake.data.repository.LogRepository
+import com.screenlake.data.repository.SessionRepository
 import com.screenlake.data.repository.SettingsRepository
 import com.screenlake.di.ApplicationScope
 import com.screenlake.di.IoDispatcher
@@ -204,6 +205,9 @@ class ScreenshotService :
 
     @Inject
     lateinit var generalOperationsRepository: GeneralOperationsRepository
+
+    @Inject
+    lateinit var sessionRepository: SessionRepository
 
     @Inject
     lateinit var logRepository: LogRepository
@@ -869,8 +873,8 @@ class ScreenshotService :
                 // already OCR complete, so segmenting makes them zip eligible, and a
                 // periodic zip run could export and delete them before the session is
                 // saved, leaving it with no rows to trigger its own export.
-                generalOperationsRepository.buildCurrentSession(framesPerSecondConst, "USER_STOP")
-                generalOperationsRepository.saveSession(generalOperationsRepository.currentSession)
+                sessionRepository.buildCurrentSession(framesPerSecondConst, "USER_STOP")
+                sessionRepository.saveSession(sessionRepository.currentSession)
                 captureState.setStoppedSessionId(captureState.sessionId)
                 saveSessionSegmentsInBackground()
             } finally {
@@ -912,7 +916,7 @@ class ScreenshotService :
         if (captureState.stoppedSessionId == null) return
         captureState.setStoppedSessionId(null)
         captureState.startNewSessionId()
-        generalOperationsRepository.currentSession =
+        sessionRepository.currentSession =
             SessionTempEntity(sessionStart = TimeUtility.getCurrentTimestamp().toInstant())
         captureState.postScreenOffGateArmed(true)
     }
@@ -1474,8 +1478,8 @@ class ScreenshotService :
         if (!sessionSavedByUserStop) {
             appScope.launch(ioDispatcher) {
                 saveSessionSegmentsInBackground()
-                generalOperationsRepository.buildCurrentSession(framesPerSecondConst, "SERVICE_DESTROYED")
-                generalOperationsRepository.saveSession(generalOperationsRepository.currentSession)
+                sessionRepository.buildCurrentSession(framesPerSecondConst, "SERVICE_DESTROYED")
+                sessionRepository.saveSession(sessionRepository.currentSession)
             }
         }
 
@@ -1632,8 +1636,8 @@ class ScreenshotService :
         // Segments are built at the start of beginOcr() (AC-1043), not here, so a screen-off
         // does not build them twice.
         coroutineScope.launch(Dispatchers.IO) {
-            generalOperationsRepository.buildCurrentSession(framesPerSecondConst, reason)
-            generalOperationsRepository.saveSession(generalOperationsRepository.currentSession)
+            sessionRepository.buildCurrentSession(framesPerSecondConst, reason)
+            sessionRepository.saveSession(sessionRepository.currentSession)
             captureState.startNewSessionId()
         }
     }
@@ -1728,7 +1732,7 @@ class ScreenshotService :
         val currentTime = TimeUtility.getCurrentTimestamp()
         Timber.tag("SR_START").d("**** $currentTime ****")
         val sessionStartTime = currentTime.toInstant()
-        generalOperationsRepository.currentSession = SessionTempEntity(sessionStart = sessionStartTime)
+        sessionRepository.currentSession = SessionTempEntity(sessionStart = sessionStartTime)
         interruptionSessionFinalized.set(false)
 
         if (ResearchConfig.SCREENSHOTS_ENABLED && isMediaProjectionRequestPending(this)) {
@@ -1859,7 +1863,7 @@ class ScreenshotService :
                     // ScreenshotDao's batch queries). The manual-upload trigger (button2 -> uploadCommand())
                     // calls straight into this function without going through a session-ending event
                     // first, so segments must be built here rather than assumed to already exist.
-                    generalOperationsRepository.saveAllSessionSegments()
+                    sessionRepository.saveAllSessionSegments()
 
                     processedCount = 0
                     var screenshots = generalOperationsRepository.getScreenshotsToOcr(
@@ -2014,7 +2018,7 @@ class ScreenshotService :
      */
     private suspend fun saveSessionSegmentsInBackground() {
         withContext(Dispatchers.IO) {
-            generalOperationsRepository.saveAllSessionSegments()
+            sessionRepository.saveAllSessionSegments()
         }
     }
 

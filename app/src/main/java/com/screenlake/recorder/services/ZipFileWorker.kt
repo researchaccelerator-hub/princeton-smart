@@ -15,6 +15,7 @@ import com.screenlake.data.repository.CaptureStateRepository
 import com.screenlake.data.repository.GeneralOperationsRepository
 import com.screenlake.data.repository.LogRepository
 import com.screenlake.data.repository.PackageEventRepository
+import com.screenlake.data.repository.SessionRepository
 import com.screenlake.recorder.constants.ConstantSettings
 import com.screenlake.recorder.constants.ResearchConfig
 import com.screenlake.recorder.screenshot.DataTransformation
@@ -48,6 +49,7 @@ class ZipFileWorker @AssistedInject constructor(
     private val logRepository: LogRepository,
     private val accessibilityEventRepository: AccessibilityEventRepository,
     private val packageEventRepository: PackageEventRepository,
+    private val sessionRepository: SessionRepository,
     private val captureState: CaptureStateRepository
 ) : CoroutineWorker(context, workerParams) {
 
@@ -335,13 +337,13 @@ class ZipFileWorker @AssistedInject constructor(
         csvFiles: MutableList<File>
     ) {
         val sessionIds = screenshots.mapNotNull { it.sessionId }.distinct()
-        val sessions = withContext(Dispatchers.IO) { generalOperationsRepository.getSessionsById(sessionIds) }
+        val sessions = withContext(Dispatchers.IO) { sessionRepository.getSessionsById(sessionIds) }
         if (!sessions.isNullOrEmpty()) {
             val sessionCsv = DataTransformation.createSessionJson(sessions)
             val sessionCSVFile = "session_data_csv_$zipFileId.csv"
             writeFileOnInternalStorage(sessionCSVFile, sessionCsv, path)
             csvFiles.add(File(path, sessionCSVFile))
-            generalOperationsRepository.deleteSessionsId(sessions.mapNotNull { it.id }.toList())
+            sessionRepository.deleteSessionsId(sessions.mapNotNull { it.id }.toList())
         }
     }
 
@@ -360,13 +362,13 @@ class ZipFileWorker @AssistedInject constructor(
         csvFiles: MutableList<File>
     ) {
         val uniqueSessions = screenshots.mapNotNull { it.sessionId }.toHashSet().map { it.toString() }
-        val appSegments = generalOperationsRepository.getAppSegmentsBySessionId(uniqueSessions)
+        val appSegments = sessionRepository.getAppSegmentsBySessionId(uniqueSessions)
         if (appSegments.isNotEmpty()) {
             val appSegmentCsv = DataTransformation.createAppSegmentCSV(appSegments)
             val appSegmentCSVFile = "app_segment_data_csv_$zipFileId.csv"
             writeFileOnInternalStorage(appSegmentCSVFile, appSegmentCsv, path)
             csvFiles.add(File(path, appSegmentCSVFile))
-            generalOperationsRepository.deleteAppSegments(appSegments.map { it.id.toString() })
+            sessionRepository.deleteAppSegments(appSegments.map { it.id.toString() })
         }
     }
 

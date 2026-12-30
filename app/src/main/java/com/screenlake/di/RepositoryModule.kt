@@ -7,6 +7,8 @@ import com.screenlake.data.repository.PackageEventRepository
 import com.screenlake.data.repository.RoomAccessibilityEventRepository
 import com.screenlake.data.repository.RoomLogRepository
 import com.screenlake.data.repository.RoomPackageEventRepository
+import com.screenlake.data.repository.RoomSessionRepository
+import com.screenlake.data.repository.SessionRepository
 import com.screenlake.data.repository.SettingsRepository
 import dagger.Binds
 import dagger.Module
@@ -26,6 +28,9 @@ internal abstract class RepositoryModule {
 
     @Binds
     abstract fun bindPackageEventRepository(impl: RoomPackageEventRepository): PackageEventRepository
+
+    @Binds
+    abstract fun bindSessionRepository(impl: RoomSessionRepository): SessionRepository
 
     @Binds
     abstract fun bindSettingsRepository(impl: DataStoreSettingsRepository): SettingsRepository

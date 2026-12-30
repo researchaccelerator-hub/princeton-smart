@@ -2,8 +2,8 @@ package com.screenlake.recorder.behavior.behaviors.handlers
 
 import com.screenlake.data.database.entity.AccessibilityEventEntity
 import com.screenlake.data.enums.BehavioralEvents
+import com.screenlake.data.repository.AccessibilityEventRepository
 import com.screenlake.data.repository.CaptureStateRepository
-import com.screenlake.data.repository.GeneralOperationsRepository
 import com.screenlake.recorder.constants.ConstantSettings
 import com.screenlake.recorder.services.util.ScreenshotData
 import javax.inject.Inject
@@ -12,7 +12,7 @@ import timber.log.Timber
 
 @Singleton
 class SelectedEventHandler @Inject constructor(
-    private val generalOperationsRepository: GeneralOperationsRepository,
+    private val accessibilityEventRepository: AccessibilityEventRepository,
     private val captureState: CaptureStateRepository
 ) : EventHandler {
 
@@ -52,6 +52,6 @@ class SelectedEventHandler @Inject constructor(
     }
 
     fun save(accessibilityEvent: AccessibilityEventEntity) {
-        generalOperationsRepository.save(accessibilityEvent)
+        accessibilityEventRepository.save(accessibilityEvent)
     }
 }

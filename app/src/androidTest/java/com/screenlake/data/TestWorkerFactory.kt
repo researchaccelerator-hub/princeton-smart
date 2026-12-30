@@ -4,9 +4,11 @@ import android.content.Context
 import androidx.work.ListenableWorker
 import androidx.work.WorkerFactory
 import androidx.work.WorkerParameters
+import com.screenlake.data.repository.AccessibilityEventRepository
 import com.screenlake.data.repository.CaptureStateRepository
 import com.screenlake.data.repository.GeneralOperationsRepository
 import com.screenlake.data.repository.LogRepository
+import com.screenlake.data.repository.PackageEventRepository
 import com.screenlake.recorder.services.UploadWorker
 import com.screenlake.recorder.services.ZipFileWorker
 import io.mockk.mockk
@@ -14,7 +16,9 @@ import io.mockk.mockk
 class TestWorkerFactory(
     private val generalOperationsRepository: GeneralOperationsRepository,
     private val isNetworkConnected: Boolean = true,
-    private val logRepository: LogRepository = mockk(relaxed = true)
+    private val logRepository: LogRepository = mockk(relaxed = true),
+    private val accessibilityEventRepository: AccessibilityEventRepository = mockk(relaxed = true),
+    private val packageEventRepository: PackageEventRepository = mockk(relaxed = true)
 ) : WorkerFactory() {
     override fun createWorker(
         appContext: Context,
@@ -27,6 +31,8 @@ class TestWorkerFactory(
                 workerParameters,
                 generalOperationsRepository,
                 logRepository,
+                accessibilityEventRepository,
+                packageEventRepository,
                 CaptureStateRepository()
             )
 

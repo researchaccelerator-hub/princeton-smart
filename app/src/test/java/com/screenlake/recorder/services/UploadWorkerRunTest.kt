@@ -14,9 +14,11 @@ import androidx.work.testing.TestListenableWorkerBuilder
 import androidx.work.testing.WorkManagerTestInitHelper
 import com.screenlake.data.database.entity.ScreenshotZipEntity
 import com.screenlake.data.database.entity.UserEntity
+import com.screenlake.data.repository.AccessibilityEventRepository
 import com.screenlake.data.repository.CaptureStateRepository
 import com.screenlake.data.repository.GeneralOperationsRepository
 import com.screenlake.data.repository.LogRepository
+import com.screenlake.data.repository.PackageEventRepository
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.mockk
@@ -138,8 +140,15 @@ class UploadWorkerRunTest {
                     appContext: Context,
                     workerClassName: String,
                     workerParameters: WorkerParameters
-                ): ListenableWorker =
-                    ZipFileWorker(appContext, workerParameters, repository, logRepository, CaptureStateRepository())
+                ): ListenableWorker = ZipFileWorker(
+                    appContext,
+                    workerParameters,
+                    repository,
+                    logRepository,
+                    mockk<AccessibilityEventRepository>(relaxed = true),
+                    mockk<PackageEventRepository>(relaxed = true),
+                    CaptureStateRepository()
+                )
             })
             .build()
 

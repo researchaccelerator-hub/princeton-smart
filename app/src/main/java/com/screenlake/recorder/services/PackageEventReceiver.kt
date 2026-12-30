@@ -5,7 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import com.screenlake.data.enums.PackageEventType
-import com.screenlake.data.repository.GeneralOperationsRepository
+import com.screenlake.data.repository.PackageEventRepository
 import com.screenlake.di.ApplicationScope
 import com.screenlake.di.IoDispatcher
 import com.screenlake.recorder.constants.ResearchConfig
@@ -19,7 +19,7 @@ import timber.log.Timber
 /**
  * BroadcastReceiver that listens for app install/uninstall/replace events
  * (PACKAGE_ADDED / PACKAGE_REMOVED / PACKAGE_REPLACED) and delegates all gating,
- * filtering, and persistence to GeneralOperationsRepository.recordPackageEvent().
+ * filtering, and persistence to PackageEventRepository.record().
  *
  * Dynamically registered from TouchAccessibilityService (not manifest-declared) --
  * on-device testing showed these actions are NOT reliably delivered to a manifest
@@ -36,7 +36,7 @@ import timber.log.Timber
 class PackageEventReceiver : BroadcastReceiver() {
 
     @Inject
-    lateinit var generalOperationsRepository: GeneralOperationsRepository
+    lateinit var packageEventRepository: PackageEventRepository
 
     @Inject
     @ApplicationScope
@@ -63,7 +63,7 @@ class PackageEventReceiver : BroadcastReceiver() {
         val pendingResult = goAsync()
         appScope.launch(ioDispatcher) {
             try {
-                generalOperationsRepository.recordPackageEvent(
+                packageEventRepository.record(
                     packageName = packageName,
                     appName = appName,
                     eventType = eventType,

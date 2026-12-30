@@ -5,9 +5,7 @@ import android.content.Intent
 import android.content.SharedPreferences
 import com.screenlake.MainActivity
 import com.screenlake.R
-import com.screenlake.data.database.dao.AccessibilityEventDao
 import com.screenlake.data.database.dao.AppSegmentDao
-import com.screenlake.data.database.dao.PackageEventDao
 import com.screenlake.data.database.dao.PanelDao
 import com.screenlake.data.database.dao.RestrictedAppDao
 import com.screenlake.data.database.dao.ScreenshotDao
@@ -18,9 +16,7 @@ import com.screenlake.data.database.dao.TopicSeenDao
 import com.screenlake.data.database.dao.UploadDailyDao
 import com.screenlake.data.database.dao.UploadHistoryDao
 import com.screenlake.data.database.dao.UserDao
-import com.screenlake.data.database.entity.AccessibilityEventEntity
 import com.screenlake.data.database.entity.AppSegmentEntity
-import com.screenlake.data.database.entity.PackageEventEntity
 import com.screenlake.data.database.entity.RestrictedAppPersistentEntity
 import com.screenlake.data.database.entity.ScreenshotEntity
 import com.screenlake.data.database.entity.ScreenshotZipEntity
@@ -31,13 +27,9 @@ import com.screenlake.data.database.entity.TopicSeenIntervalEntity
 import com.screenlake.data.database.entity.UploadDailyEntity
 import com.screenlake.data.database.entity.UploadHistoryEntity
 import com.screenlake.data.database.entity.UserEntity
-import com.screenlake.data.enums.PackageEventType
-import com.screenlake.di.ApplicationScope
-import com.screenlake.di.IoDispatcher
 import com.screenlake.recorder.authentication.CloudAuthentication
 import com.screenlake.recorder.constants.CaptureSettings
 import com.screenlake.recorder.constants.ConstantSettings
-import com.screenlake.recorder.constants.ConstantSettings.RESTRICTED_APPS
 import com.screenlake.recorder.constants.ConstantSettings.SCREENSHOT_MAPPING
 import com.screenlake.recorder.constants.ResearchConfig
 import com.screenlake.recorder.screenshot.DataTransformation
@@ -49,15 +41,11 @@ import java.util.Date
 import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
-import kotlinx.coroutines.CoroutineDispatcher
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.launch
 import timber.log.Timber
 
 @Singleton
 class GeneralOperationsRepository @Inject constructor(
     private val context: Context,
-    private val accessibilityEventDao: AccessibilityEventDao,
     private val appSegmentDao: AppSegmentDao,
     private val panelDao: PanelDao,
     private val sessionDao: SessionDao,
@@ -66,8 +54,7 @@ class GeneralOperationsRepository @Inject constructor(
     private val userDao: UserDao,
     private val uploadHistoryDao: UploadHistoryDao,
     private val uploadDailyDao: UploadDailyDao,
-    private val restrictedAppDao: RestrictedAppDao,
-    private val packageEventDao: PackageEventDao
+    private val restrictedAppDao: RestrictedAppDao
 ) {
 
     @Inject
@@ -77,18 +64,16 @@ class GeneralOperationsRepository @Inject constructor(
     lateinit var amplifyRepository: AmplifyRepository
 
     @Inject
-    @ApplicationScope
-    lateinit var appScope: CoroutineScope
-
-    @Inject
     lateinit var captureState: CaptureStateRepository
 
     @Inject
     lateinit var logRepository: LogRepository
 
     @Inject
-    @IoDispatcher
-    lateinit var ioDispatcher: CoroutineDispatcher
+    lateinit var accessibilityEventRepository: AccessibilityEventRepository
+
+    @Inject
+    lateinit var packageEventRepository: PackageEventRepository
 
     var currentSession = SessionTempEntity()
     private var lastActiveTime: Long? = null
@@ -133,9 +118,9 @@ class GeneralOperationsRepository @Inject constructor(
 
         deleteAllAppSegments()
 
-        deleteAllAccessibilityEvents()
+        accessibilityEventRepository.deleteAll()
 
-        deleteAllPackageEvents()
+        packageEventRepository.deleteAll()
 
         captureState.postInitialScreenAndOcrFlags()
         captureState.setUserRestrictedAppNames(emptySet())
@@ -262,70 +247,8 @@ class GeneralOperationsRepository @Inject constructor(
         appSegmentDao.nukeTable()
     }
 
-    private suspend fun deleteAllAccessibilityEvents() {
-        accessibilityEventDao.deleteAccessibilityEvents()
-    }
-
-    private suspend fun deleteAllPackageEvents() {
-        packageEventDao.nukeTable()
-    }
-
-    fun save(accessibilityEvent: AccessibilityEventEntity) {
-        appScope.launch(ioDispatcher) {
-            accessibilityEventDao.save(
-                accessibilityEvent
-            )
-        }
-    }
-
-    fun save(accessibilityEvents: List<AccessibilityEventEntity>) {
-        accessibilityEventDao.save(accessibilityEvents)
-    }
-
     suspend fun deleteZip(id: Int) {
         screenshotZipDao.delete(id)
-    }
-
-    suspend fun getASEvents(): List<AccessibilityEventEntity> = accessibilityEventDao.getAllAccessibilityEvents(500)
-
-    suspend fun isPackageRestricted(packageName: String): Boolean {
-        if (ResearchConfig.ALLOWED_APPS_OVERRIDE.contains(packageName)) return false
-
-        if (RESTRICTED_APPS.contains(packageName) || ResearchConfig.ADDITIONAL_BLOCKED_APPS.contains(packageName)) {
-            return true
-        }
-
-        return restrictedAppDao.getRestrictedAppByPackageName(packageName).any { it.isUserRestricted }
-    }
-
-    suspend fun recordPackageEvent(
-        packageName: String,
-        appName: String?,
-        eventType: PackageEventType,
-        eventTime: Long,
-        isReplacing: Boolean
-    ) {
-        if (!userDao.userExists()) return
-        if (isPackageRestricted(packageName)) return
-        if (ResearchConfig.LOG_PACKAGE_EVENTS_SESSION_ONLY && !isAccessibilitySessionActive()) return
-
-        val user = userDao.getUser()
-        packageEventDao.save(
-            PackageEventEntity(
-                user = user.emailHash,
-                packageName = packageName,
-                appName = appName,
-                eventType = eventType.name,
-                eventTime = eventTime,
-                isReplacing = isReplacing
-            )
-        )
-    }
-
-    suspend fun getPendingPackageEvents(): List<PackageEventEntity> = packageEventDao.getAllPackageEvents(500)
-
-    suspend fun deletePackageEvents(ids: List<Int>) {
-        packageEventDao.deletePackageEvents(ids)
     }
 
     suspend fun getUser(): UserEntity = userDao.getUser()
@@ -347,21 +270,6 @@ class GeneralOperationsRepository @Inject constructor(
     fun getCredentialFailureCount(): Int {
         val prefs = context.getSharedPreferences(CREDENTIAL_RECOVERY_PREFS, Context.MODE_PRIVATE)
         return prefs.getInt(CREDENTIAL_FAILURE_COUNT_KEY, 0)
-    }
-
-    fun markAccessibilitySessionActive() {
-        val prefs = context.getSharedPreferences(ACCESSIBILITY_SESSION_STATE_PREFS, Context.MODE_PRIVATE)
-        prefs.edit().putBoolean(ACCESSIBILITY_SESSION_ACTIVE_KEY, true).apply()
-    }
-
-    fun markAccessibilitySessionInactive() {
-        val prefs = context.getSharedPreferences(ACCESSIBILITY_SESSION_STATE_PREFS, Context.MODE_PRIVATE)
-        prefs.edit().putBoolean(ACCESSIBILITY_SESSION_ACTIVE_KEY, false).apply()
-    }
-
-    fun isAccessibilitySessionActive(): Boolean {
-        val prefs = context.getSharedPreferences(ACCESSIBILITY_SESSION_STATE_PREFS, Context.MODE_PRIVATE)
-        return prefs.getBoolean(ACCESSIBILITY_SESSION_ACTIVE_KEY, false)
     }
 
     /**
@@ -537,8 +445,8 @@ class GeneralOperationsRepository @Inject constructor(
         deleteAllPanels()
         deleteAllSessions()
         deleteAllAppSegments()
-        deleteAllAccessibilityEvents()
-        deleteAllPackageEvents()
+        accessibilityEventRepository.deleteAll()
+        packageEventRepository.deleteAll()
     }
 
     private suspend fun saveScreenshots(screenshots: List<ScreenshotEntity>) {
@@ -569,10 +477,6 @@ class GeneralOperationsRepository @Inject constructor(
     }
 
     private suspend fun getLastTimeSessionActive(): Long? = sessionDao.getMostRecentSingle()?.sessionEndEpoch
-
-    suspend fun deleteAccessibilityEvents(ids: List<Int>) {
-        accessibilityEventDao.deleteAccessibilityEvents(ids)
-    }
 
     suspend fun getSessions(): List<SessionEntity> = sessionDao.getMostRecent()
 
@@ -668,7 +572,5 @@ class GeneralOperationsRepository @Inject constructor(
         private const val PENDING_REAUTH_TENANT_NAME_KEY = "pending_reauth_tenant_name"
         private const val PENDING_REAUTH_PANEL_ID_KEY = "pending_reauth_panel_id"
         private const val PENDING_REAUTH_PANEL_NAME_KEY = "pending_reauth_panel_name"
-        private const val ACCESSIBILITY_SESSION_STATE_PREFS = "accessibility_session_state_prefs"
-        private const val ACCESSIBILITY_SESSION_ACTIVE_KEY = "accessibility_session_active"
     }
 }

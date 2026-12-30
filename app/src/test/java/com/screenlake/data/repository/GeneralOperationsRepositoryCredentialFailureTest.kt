@@ -2,9 +2,7 @@ package com.screenlake.data.repository
 
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
-import com.screenlake.data.database.dao.AccessibilityEventDao
 import com.screenlake.data.database.dao.AppSegmentDao
-import com.screenlake.data.database.dao.PackageEventDao
 import com.screenlake.data.database.dao.PanelDao
 import com.screenlake.data.database.dao.RestrictedAppDao
 import com.screenlake.data.database.dao.ScreenshotDao
@@ -33,7 +31,6 @@ class GeneralOperationsRepositoryCredentialFailureTest {
         userDao = mockk(relaxed = true)
         return GeneralOperationsRepository(
             context = context,
-            accessibilityEventDao = mockk<AccessibilityEventDao>(relaxed = true),
             appSegmentDao = mockk<AppSegmentDao>(relaxed = true),
             panelDao = mockk<PanelDao>(relaxed = true),
             sessionDao = mockk<SessionDao>(relaxed = true),
@@ -42,8 +39,7 @@ class GeneralOperationsRepositoryCredentialFailureTest {
             userDao = userDao,
             uploadHistoryDao = mockk<UploadHistoryDao>(relaxed = true),
             uploadDailyDao = mockk<UploadDailyDao>(relaxed = true),
-            restrictedAppDao = mockk<RestrictedAppDao>(relaxed = true),
-            packageEventDao = mockk<PackageEventDao>(relaxed = true)
+            restrictedAppDao = mockk<RestrictedAppDao>(relaxed = true)
         )
     }
 

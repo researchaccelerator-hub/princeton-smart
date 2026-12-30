@@ -30,8 +30,8 @@ import androidx.navigation.findNavController
 import androidx.preference.PreferenceManager
 import com.amplifyframework.core.Amplify
 import com.screenlake.data.repository.CaptureStateRepository
-import com.screenlake.data.repository.GeneralOperationsRepository
 import com.screenlake.data.repository.LogRepository
+import com.screenlake.data.repository.UserRepository
 import com.screenlake.databinding.ActivityMainBinding
 import com.screenlake.recorder.constants.ConstantSettings
 import com.screenlake.recorder.constants.ResearchConfig
@@ -55,7 +55,7 @@ class MainActivity :
     ScreenRecordFragment.MediaProjectionCallback {
 
     @Inject
-    lateinit var generalOperationsRepository: GeneralOperationsRepository
+    lateinit var userRepository: UserRepository
 
     @Inject
     lateinit var logRepository: LogRepository
@@ -206,8 +206,8 @@ class MainActivity :
         // Same participant requirement as the enabled-mode recovery.
         lifecycleScope.launch {
             val hasParticipant = runCatching {
-                generalOperationsRepository.userExists() &&
-                    !generalOperationsRepository.getUser().emailHash.isNullOrEmpty()
+                userRepository.userExists() &&
+                    !userRepository.getUser().emailHash.isNullOrEmpty()
             }.getOrDefault(false)
             if (!hasParticipant) return@launch
             // The lookups above suspend, and a Stop or sign-out can clear the expectation while
@@ -248,8 +248,8 @@ class MainActivity :
         // the same requirement the record button checks.
         lifecycleScope.launch {
             val hasParticipant = runCatching {
-                generalOperationsRepository.userExists() &&
-                    !generalOperationsRepository.getUser().emailHash.isNullOrEmpty()
+                userRepository.userExists() &&
+                    !userRepository.getUser().emailHash.isNullOrEmpty()
             }.getOrDefault(false)
             if (!hasParticipant) {
                 logProjectionPromptEvent("request=skipped;reason=no_participant")

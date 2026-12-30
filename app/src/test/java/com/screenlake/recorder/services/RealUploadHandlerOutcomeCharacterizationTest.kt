@@ -6,9 +6,9 @@ import androidx.lifecycle.LiveData
 import androidx.test.core.app.ApplicationProvider
 import com.amazonaws.AmazonServiceException
 import com.screenlake.data.database.entity.UserEntity
+import com.screenlake.data.repository.AccountRepository
 import com.screenlake.data.repository.AwsService
 import com.screenlake.data.repository.CaptureStateRepository
-import com.screenlake.data.repository.GeneralOperationsRepository
 import com.screenlake.data.repository.LogRepository
 import com.screenlake.data.repository.ScreenshotZipRepository
 import com.screenlake.recorder.constants.ConstantSettings
@@ -53,7 +53,7 @@ class RealUploadHandlerOutcomeCharacterizationTest {
 
     private val context: Context = ApplicationProvider.getApplicationContext()
     private val awsService = mockk<AwsService>()
-    private val repository = mockk<GeneralOperationsRepository>(relaxed = true)
+    private val repository = mockk<AccountRepository>(relaxed = true)
     private val logRepository = mockk<LogRepository>(relaxed = true)
     private val zipRepository = mockk<ScreenshotZipRepository>(relaxed = true)
     private val util = mockk<Util>(relaxed = true)

@@ -17,9 +17,10 @@ import androidx.navigation.fragment.findNavController
 import androidx.preference.*
 import com.screenlake.MainActivity
 import com.screenlake.R
+import com.screenlake.data.repository.AccountRepository
 import com.screenlake.data.repository.CaptureStateRepository
-import com.screenlake.data.repository.GeneralOperationsRepository
 import com.screenlake.data.repository.LogRepository
+import com.screenlake.data.repository.UserRepository
 import com.screenlake.recorder.authentication.CloudAuthentication
 import com.screenlake.recorder.constants.ConstantSettings
 import com.screenlake.recorder.constants.ConstantSettings.SCREENSHOT_MAPPING
@@ -40,7 +41,10 @@ import timber.log.Timber
 class SettingsFragment : PreferenceFragmentCompat() {
 
     @Inject
-    lateinit var generalOperationsRepository: GeneralOperationsRepository
+    lateinit var accountRepository: AccountRepository
+
+    @Inject
+    lateinit var userRepository: UserRepository
 
     @Inject
     lateinit var logRepository: LogRepository
@@ -182,9 +186,9 @@ class SettingsFragment : PreferenceFragmentCompat() {
         } else {
             // Keeps data and records who it belongs to; the same account signing in again
             // uploads it, a different account wipes it after a warning.
-            generalOperationsRepository.signOutKeepingData(
+            accountRepository.signOutKeepingData(
                 runCatching {
-                    generalOperationsRepository.getUser()
+                    userRepository.getUser()
                 }.getOrNull()
             )
             logRepository.saveLog("MANUAL_LOGOUT_DATA_RETAINED", "")
@@ -307,7 +311,7 @@ class SettingsFragment : PreferenceFragmentCompat() {
      * Clears phone data using the GenOp repository.
      */
     private suspend fun clearPhone() {
-        generalOperationsRepository.clearPhone()
+        accountRepository.clearPhone()
     }
 
     /**

@@ -3,7 +3,6 @@ package com.screenlake.data.repository
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import com.screenlake.data.database.dao.PanelDao
-import com.screenlake.data.database.dao.RestrictedAppDao
 import com.screenlake.data.database.dao.UserDao
 import io.mockk.coEvery
 import io.mockk.mockk
@@ -16,18 +15,25 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
 @RunWith(RobolectricTestRunner::class)
-class GeneralOperationsRepositoryCredentialFailureTest {
+class AccountRepositoryCredentialFailureTest {
 
     private lateinit var userDao: UserDao
 
-    private fun buildRepository(): GeneralOperationsRepository {
+    private fun buildRepository(): AccountRepository {
         val context: Context = ApplicationProvider.getApplicationContext()
         userDao = mockk(relaxed = true)
-        return GeneralOperationsRepository(
+        return AccountRepository(
             context = context,
             panelDao = mockk<PanelDao>(relaxed = true),
             userDao = userDao,
-            restrictedAppDao = mockk<RestrictedAppDao>(relaxed = true)
+            cloudAuthentication = mockk(relaxed = true),
+            captureState = mockk(relaxed = true),
+            logRepository = mockk(relaxed = true),
+            accessibilityEventRepository = mockk(relaxed = true),
+            packageEventRepository = mockk(relaxed = true),
+            sessionRepository = mockk(relaxed = true),
+            screenshotRepository = mockk(relaxed = true),
+            screenshotZipRepository = mockk(relaxed = true)
         )
     }
 
@@ -60,7 +66,9 @@ class GeneralOperationsRepositoryCredentialFailureTest {
 
     @Test
     fun `userExists delegates to the DAO`() = runTest {
-        val repo = buildRepository()
+        buildRepository()
+        // userExists moved to UserRepository with the account split; the check is kept here.
+        val repo = UserRepository(userDao)
         coEvery { userDao.userExists() } returns false
 
         assertFalse(repo.userExists())

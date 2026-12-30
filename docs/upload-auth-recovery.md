@@ -102,4 +102,4 @@ These events appear in the uploaded event log. They never include credentials, p
 | One run in progress and one waiting per on-demand job | `recorder/services/OnDemandWork.kt` |
 | Upload button on the stats screen | `ui/fragments/ScreenshotStatsFragment.kt` |
 | Threshold, notification, sign-out | `recorder/services/AuthRecoveryCoordinator.kt` |
-| Sign-out keeping data, reconnecting the same or a different account | `data/repository/GeneralOperationsRepository.kt` |
+| Sign-out keeping data, reconnecting the same or a different account | `data/repository/AccountRepository.kt` |

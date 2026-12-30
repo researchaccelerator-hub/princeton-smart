@@ -36,11 +36,12 @@ import com.screenlake.data.database.entity.SessionTempEntity
 import com.screenlake.data.database.entity.UserEntity
 import com.screenlake.data.model.AppInfo
 import com.screenlake.data.repository.CaptureStateRepository
-import com.screenlake.data.repository.GeneralOperationsRepository
 import com.screenlake.data.repository.LogRepository
+import com.screenlake.data.repository.RestrictedAppRepository
 import com.screenlake.data.repository.ScreenshotRepository
 import com.screenlake.data.repository.SessionRepository
 import com.screenlake.data.repository.SettingsRepository
+import com.screenlake.data.repository.UserRepository
 import com.screenlake.di.ApplicationScope
 import com.screenlake.di.IoDispatcher
 import com.screenlake.recorder.constants.CaptureSettings
@@ -205,7 +206,10 @@ class ScreenshotService :
     private val coroutineScope = CoroutineScope(Dispatchers.Default + SupervisorJob() + errorHandler)
 
     @Inject
-    lateinit var generalOperationsRepository: GeneralOperationsRepository
+    lateinit var userRepository: UserRepository
+
+    @Inject
+    lateinit var restrictedAppRepository: RestrictedAppRepository
 
     @Inject
     lateinit var screenshotRepository: ScreenshotRepository
@@ -780,7 +784,7 @@ class ScreenshotService :
         try {
             val allApps = withContext(Dispatchers.Default) {
                 try {
-                    generalOperationsRepository.getALlApps()
+                    restrictedAppRepository.getAllApps()
                 } catch (e: Exception) {
                     Timber.e(e, "Error fetching apps")
                     emptyList()
@@ -794,7 +798,7 @@ class ScreenshotService :
 
             val loadedUser = withContext(Dispatchers.Default) {
                 try {
-                    generalOperationsRepository.getUser()
+                    userRepository.getUser()
                 } catch (e: Exception) {
                     Timber.e(e, "Error fetching user")
                     UserEntity() // Fallback to empty user
@@ -1830,7 +1834,7 @@ class ScreenshotService :
         if (!ResearchConfig.SCREENSHOTS_ENABLED) return
         try {
             // OCR reads the user record; without one a failed read deletes the screenshot.
-            if (!generalOperationsRepository.userExists()) return
+            if (!userRepository.userExists()) return
             synchronized(ocrLock) { ocrJob }?.join()
             beginOcr(drain = true)
             synchronized(ocrLock) { ocrJob }?.join()
@@ -1931,7 +1935,7 @@ class ScreenshotService :
     private suspend fun enqueueZipAndUpload() {
         // After a sign-out the user record is gone, and the zip step needs it. The rows stay for
         // the same account to export after signing back in.
-        if (!generalOperationsRepository.userExists()) {
+        if (!userRepository.userExists()) {
             Timber.d("ScreenshotService: no user, not enqueueing zip and upload")
             return
         }
@@ -2008,7 +2012,7 @@ class ScreenshotService :
      * the phone. Successful OCR deletes it in Recognize; failed rows need the same.
      */
     private suspend fun deleteImageIfTextOnly(screenshot: ScreenshotEntity) {
-        val uploadImages = runCatching { generalOperationsRepository.getUser().uploadImages }.getOrDefault(true)
+        val uploadImages = runCatching { userRepository.getUser().uploadImages }.getOrDefault(true)
         if (!uploadImages) screenshot.filePath?.takeIf { it.isNotEmpty() }?.let { File(it).delete() }
     }
 

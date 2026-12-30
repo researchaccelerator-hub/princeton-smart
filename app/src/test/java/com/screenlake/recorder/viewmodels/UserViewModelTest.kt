@@ -1,7 +1,7 @@
 package com.screenlake.recorder.viewmodels
 
 import com.screenlake.data.database.entity.UserEntity
-import com.screenlake.data.repository.GeneralOperationsRepository
+import com.screenlake.data.repository.AccountRepository
 import com.screenlake.data.repository.UserRepository
 import io.mockk.coEvery
 import io.mockk.coVerify
@@ -21,14 +21,14 @@ class UserViewModelTest {
     @Test
     fun `insertUser reconciles the pending reauth user before inserting the new user row`() = runTest {
         val userRepository = mockk<UserRepository>(relaxed = true)
-        val generalOperationsRepository = mockk<GeneralOperationsRepository>(relaxed = true)
-        val viewModel = UserViewModel(userRepository, generalOperationsRepository)
+        val accountRepository = mockk<AccountRepository>(relaxed = true)
+        val viewModel = UserViewModel(userRepository, accountRepository)
         val user = UserEntity(email = "participant@example.com")
 
         viewModel.insertUser(user)
 
         coVerifyOrder {
-            generalOperationsRepository.reconcilePendingReauthUser(user)
+            accountRepository.reconcilePendingReauthUser(user)
             userRepository.insertUser(user)
         }
     }
@@ -36,9 +36,9 @@ class UserViewModelTest {
     @Test
     fun `insertUser still inserts the user even when there is nothing to reconcile`() = runTest {
         val userRepository = mockk<UserRepository>(relaxed = true)
-        val generalOperationsRepository = mockk<GeneralOperationsRepository>(relaxed = true)
-        coEvery { generalOperationsRepository.reconcilePendingReauthUser(any()) } returns Unit
-        val viewModel = UserViewModel(userRepository, generalOperationsRepository)
+        val accountRepository = mockk<AccountRepository>(relaxed = true)
+        coEvery { accountRepository.reconcilePendingReauthUser(any()) } returns Unit
+        val viewModel = UserViewModel(userRepository, accountRepository)
         val user = UserEntity(email = "participant@example.com")
 
         viewModel.insertUser(user)

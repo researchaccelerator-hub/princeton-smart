@@ -19,10 +19,11 @@ import androidx.work.WorkerParameters
 import com.screenlake.R
 import com.screenlake.data.database.entity.ScreenshotZipEntity
 import com.screenlake.data.database.entity.UserEntity
+import com.screenlake.data.repository.AccountRepository
 import com.screenlake.data.repository.CaptureStateRepository
-import com.screenlake.data.repository.GeneralOperationsRepository
 import com.screenlake.data.repository.LogRepository
 import com.screenlake.data.repository.ScreenshotZipRepository
+import com.screenlake.data.repository.UserRepository
 import com.screenlake.recorder.constants.ConstantSettings
 import com.screenlake.recorder.viewmodels.WorkerProgressManager
 import dagger.assisted.Assisted
@@ -41,7 +42,6 @@ import timber.log.Timber
  * and uploads the files to a remote server. It also handles local log files and records
  * the progress and results of the upload process.
  *
- * @property generalOperationsRepository Instance of GenOp to interact with the database.
  * @property user The current user information.
  * @property zipsToUpload List of screenshot zip files to upload.
  */
@@ -50,7 +50,8 @@ class UploadWorker @AssistedInject constructor(
     @Assisted context: Context,
     @Assisted workerParams: WorkerParameters,
     private val uploadHandler: UploadHandler,
-    private val generalOperationsRepository: GeneralOperationsRepository,
+    private val accountRepository: AccountRepository,
+    private val userRepository: UserRepository,
     private val screenshotZipRepository: ScreenshotZipRepository,
     private val logRepository: LogRepository,
     private val captureState: CaptureStateRepository
@@ -135,7 +136,7 @@ class UploadWorker @AssistedInject constructor(
                 return Result.success()
             }
 
-            if (!generalOperationsRepository.userExists()) {
+            if (!userRepository.userExists()) {
                 Timber.tag(TAG).d("No user registered yet. Skipping this upload run.")
                 return Result.success()
             }
@@ -147,8 +148,8 @@ class UploadWorker @AssistedInject constructor(
 
             logRepository.saveLog("UPLOAD_SERVICE_RUN", "")
             runInForeground()
-            user = generalOperationsRepository.getUser()
-            val recovery = AuthRecoveryCoordinator(applicationContext, generalOperationsRepository, logRepository)
+            user = userRepository.getUser()
+            val recovery = AuthRecoveryCoordinator(applicationContext, accountRepository, logRepository)
 
             when (uploadHandler.prepareUploadSession()) {
                 UploadResult.SUCCESS -> Unit

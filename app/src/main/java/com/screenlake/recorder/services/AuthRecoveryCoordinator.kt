@@ -2,7 +2,7 @@ package com.screenlake.recorder.services
 
 import android.content.Context
 import com.screenlake.data.database.entity.UserEntity
-import com.screenlake.data.repository.GeneralOperationsRepository
+import com.screenlake.data.repository.AccountRepository
 import com.screenlake.data.repository.LogRepository
 import com.screenlake.recorder.constants.ConstantSettings
 
@@ -16,13 +16,13 @@ import com.screenlake.recorder.constants.ConstantSettings
  * - a notification opens the login screen, or, if notifications are blocked, the login screen
  *   shows the message on its next visit;
  * - the participant is signed out without deleting data
- *   ([GeneralOperationsRepository.forceSignOutForCredentialExpiry]): signing in again with the
+ *   ([AccountRepository.forceSignOutForCredentialExpiry]): signing in again with the
  *   same account restores their invite code and panel and resumes uploads; a different account
  *   wipes the previous participant's pending data.
  */
 class AuthRecoveryCoordinator(
     private val context: Context,
-    private val repository: GeneralOperationsRepository,
+    private val repository: AccountRepository,
     private val logRepository: LogRepository
 ) {
     fun isPending(): Boolean = isPending(context)

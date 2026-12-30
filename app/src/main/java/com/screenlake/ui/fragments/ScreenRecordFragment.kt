@@ -48,7 +48,7 @@ import com.screenlake.data.database.entity.LogEventEntity
 import com.screenlake.data.database.entity.ScreenshotZipEntity
 import com.screenlake.data.repository.AmplifyRepository
 import com.screenlake.data.repository.CaptureStateRepository
-import com.screenlake.data.repository.GeneralOperationsRepository
+import com.screenlake.data.repository.RestrictedAppRepository
 import com.screenlake.data.repository.RunState
 import com.screenlake.data.repository.UploadProgress
 import com.screenlake.databinding.FragmentScreenRecordBinding
@@ -103,7 +103,7 @@ class ScreenRecordFragment : Fragment(R.layout.fragment_screen_record) {
     lateinit var screenCollector: ScreenCollector
 
     @Inject
-    lateinit var generalOperationsRepository: GeneralOperationsRepository
+    lateinit var restrictedAppRepository: RestrictedAppRepository
 
     private val mainViewModel: MainViewModel by activityViewModels()
 
@@ -201,7 +201,7 @@ class ScreenRecordFragment : Fragment(R.layout.fragment_screen_record) {
 
         lifecycleScope.launch {
             val allApps = withContext(Dispatchers.Default) {
-                generalOperationsRepository.getALlApps()
+                restrictedAppRepository.getAllApps()
             }
 
             val restricted = allApps.filter { it.isUserRestricted }.map { it.appName }.toHashSet()

@@ -57,6 +57,8 @@ class RestrictedAppRepository @Inject constructor(
         restrictedAppDao.getUserRestrictedApps().map { it.appName }.toHashSet()
     }
 
+    fun getAllApps(): List<RestrictedAppPersistentEntity> = restrictedAppDao.getAllRestrictedApps()
+
     suspend fun insertRestrictedApps() {
         val appsInstalled = BaseUtility.getInstalledApps(context)
         val pm = context.packageManager

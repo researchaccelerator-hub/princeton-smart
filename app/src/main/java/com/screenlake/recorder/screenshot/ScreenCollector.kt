@@ -9,12 +9,12 @@ import com.screenlake.data.database.entity.UploadHistoryEntity
 import com.screenlake.data.database.entity.UserEntity
 import com.screenlake.data.repository.AccessibilityEventRepository
 import com.screenlake.data.repository.CaptureStateRepository
-import com.screenlake.data.repository.GeneralOperationsRepository
 import com.screenlake.data.repository.LogRepository
 import com.screenlake.data.repository.ScreenshotRepository
 import com.screenlake.data.repository.ScreenshotZipRepository
 import com.screenlake.data.repository.SessionRepository
 import com.screenlake.data.repository.UploadStatsRepository
+import com.screenlake.data.repository.UserRepository
 import com.screenlake.recorder.constants.ConstantSettings
 import com.screenlake.recorder.constants.ConstantSettings.ZIPPING
 import com.screenlake.recorder.services.ScreenshotService
@@ -32,7 +32,7 @@ import timber.log.Timber
 @Singleton
 class ScreenCollector @Inject constructor(private var context: Context) {
     @Inject
-    lateinit var generalOperationsRepository: GeneralOperationsRepository
+    lateinit var userRepository: UserRepository
 
     @Inject
     lateinit var uploadStatsRepository: UploadStatsRepository
@@ -101,7 +101,7 @@ class ScreenCollector @Inject constructor(private var context: Context) {
 
         if (screenshotCount >= ConstantSettings.getBatch()) {
             userObj = userObj ?: withContext(Dispatchers.Default) {
-                generalOperationsRepository.getUser()
+                userRepository.getUser()
             }
 
             val zipFileId = UUID.randomUUID()
@@ -138,7 +138,7 @@ class ScreenCollector @Inject constructor(private var context: Context) {
                 writeFileOnInternalStorage(this@ScreenCollector.context, screenshotCSVFile, screenshotCsv)
                 toZip.add(File(path, screenshotCSVFile))
 
-                if (generalOperationsRepository.getUser().uploadImages) {
+                if (userRepository.getUser().uploadImages) {
                     toZip.addAll(screenshots.map { File(it.filePath) })
                 }
 
@@ -314,7 +314,7 @@ class ScreenCollector @Inject constructor(private var context: Context) {
             withContext(Dispatchers.Default) {
                 screenshotZipRepository.getZipsToUpload()
             }?.take(10)?.toMutableList()
-        userObj = withContext(Dispatchers.Default) { generalOperationsRepository.getUser() }
+        userObj = withContext(Dispatchers.Default) { userRepository.getUser() }
 
         val dir = File(context.filesDir.path)
         val files = dir.listFiles()

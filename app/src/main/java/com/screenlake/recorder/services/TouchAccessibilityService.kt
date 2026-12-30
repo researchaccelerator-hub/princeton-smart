@@ -22,7 +22,7 @@ import com.screenlake.data.database.entity.AccessibilityEventEntity
 import com.screenlake.data.database.entity.UserEntity
 import com.screenlake.data.enums.BehavioralEvents
 import com.screenlake.data.repository.CaptureStateRepository
-import com.screenlake.data.repository.GeneralOperationsRepository
+import com.screenlake.data.repository.UserRepository
 import com.screenlake.di.ApplicationScope
 import com.screenlake.recorder.behavior.TrackingManager
 import com.screenlake.recorder.constants.ConstantSettings
@@ -62,7 +62,7 @@ object AccessibilityServiceDependencies {
 class TouchAccessibilityService : AccessibilityService() {
 
     @Inject
-    lateinit var generalOperationsRepository: GeneralOperationsRepository
+    lateinit var userRepository: UserRepository
 
     @Inject
     lateinit var accessibilityEventDao: AccessibilityEventDao
@@ -333,5 +333,5 @@ class TouchAccessibilityService : AccessibilityService() {
         accessibilityEventDao.save(event)
     }
 
-    private suspend fun getUser(): UserEntity? = generalOperationsRepository.getUser()
+    private suspend fun getUser(): UserEntity? = userRepository.getUser()
 }

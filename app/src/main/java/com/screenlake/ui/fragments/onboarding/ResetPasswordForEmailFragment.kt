@@ -100,7 +100,8 @@ class ResetPasswordForEmailFragment : Fragment() {
 
     private fun resetPasswordRequest(username: String) {
         val appContext = requireContext().applicationContext
-        lifecycleScope.launch {
+        // Tied to the view, so a late answer is dropped once the participant has left this screen.
+        viewLifecycleOwner.lifecycleScope.launch {
             when (val result = authRepository.resetPassword(username)) {
                 AuthResult.Success -> isResetRequestSent.postValue(true)
 

@@ -137,7 +137,8 @@ class RegisterConfirmPasswordResetFragment : Fragment() {
 
     private fun resetPassword(newPassword: String, confirmationCode: String) {
         val appContext = requireContext().applicationContext
-        lifecycleScope.launch {
+        // Tied to the view, so a late answer is dropped once the participant has left this screen.
+        viewLifecycleOwner.lifecycleScope.launch {
             when (val result = authRepository.confirmResetPassword(newPassword, confirmationCode)) {
                 AuthResult.Success -> isResetRequestSent.postValue(true)
 

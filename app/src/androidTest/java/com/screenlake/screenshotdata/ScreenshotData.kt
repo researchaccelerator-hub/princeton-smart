@@ -4,6 +4,7 @@ import android.os.Build
 import androidx.annotation.RequiresApi
 import com.screenlake.data.database.entity.ScreenshotEntity
 import com.screenlake.data.database.entity.UserEntity
+import com.screenlake.data.repository.CaptureStateRepository
 import com.screenlake.recorder.constants.ConstantSettings
 import com.screenlake.recorder.services.ScreenshotService
 import com.screenlake.recorder.utilities.TimeUtility
@@ -14,7 +15,8 @@ object ScreenshotData {
         filename: String,
         currentAppInUse: String,
         sessionId: String,
-        user: UserEntity
+        user: UserEntity,
+        captureState: CaptureStateRepository = CaptureStateRepository()
     ): ScreenshotEntity {
         val timestamp = TimeUtility.getCurrentTimestamp().toInstant()
 
@@ -25,9 +27,9 @@ object ScreenshotData {
         screenshot.sessionId = sessionId
         if (user.uploadImages) screenshot.imageUrl = "https://screenshot-img.s3.amazonaws.com$filename"
         screenshot.currentAppInUse = currentAppInUse
-        screenshot.currentAppRealNameInUse = ScreenshotService.appNameVsPackageName.getOrDefault(currentAppInUse, "")
+        screenshot.currentAppRealNameInUse = captureState.appNamesByPackage.getOrDefault(currentAppInUse, "")
         screenshot.localTimeStamp = TimeUtility.getCurrentTimestampDefaultTimezoneString()
-        screenshot.isAppRestricted = ScreenshotService.isRestrictedApp(currentAppInUse)
+        screenshot.isAppRestricted = captureState.isRestrictedApp(currentAppInUse)
         screenshot.filePath = filename
         screenshot.sessionDepth = ScreenshotService.lastUnlockTime?.let { timestamp.epochSecond.minus(it) }
         return screenshot

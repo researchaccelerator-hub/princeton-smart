@@ -4,9 +4,9 @@ import com.screenlake.data.database.ScreenshotState
 import com.screenlake.data.database.entity.ScreenshotEntity
 import com.screenlake.data.database.entity.UserEntity
 import com.screenlake.data.model.AppInfo
+import com.screenlake.data.repository.CaptureStateRepository
 import com.screenlake.recorder.constants.ConstantSettings
 import com.screenlake.recorder.services.ScreenshotService
-import com.screenlake.recorder.services.ScreenshotService.Companion.appNameVsPackageName
 import com.screenlake.recorder.utilities.TimeUtility
 import java.time.Instant
 
@@ -31,6 +31,8 @@ object ScreenshotData {
     /**
      * Creates and returns a [ScreenshotEntity] object with the given data.
      *
+     * @param captureState Checked for [currentAppInUse]: a restricted app's row is flagged restricted
+     *   whatever [isAppRestricted] says.
      * @param filename The name of the screenshot file.
      * @param currentAppInUse The [AppInfo] object representing the current app in use during the screenshot.
      * @param sessionId The session ID for the screenshot session.
@@ -42,6 +44,7 @@ object ScreenshotData {
      * @return A [ScreenshotEntity] object populated with the provided information.
      */
     fun saveScreenshotData(
+        captureState: CaptureStateRepository,
         filename: String,
         currentAppInUse: AppInfo,
         sessionId: String,
@@ -60,7 +63,7 @@ object ScreenshotData {
             this.epochTimeStamp = timestamp.toEpochMilli()
             this.timestamp = timestamp.toString()
             this.sessionId = sessionId
-            this.isAppRestricted = isAppRestricted || ScreenshotService.isRestrictedApp(currentAppInUse.apk)
+            this.isAppRestricted = isAppRestricted || captureState.isRestrictedApp(currentAppInUse.apk)
             this.type = "SCREENSHOT"
             this.currentAppInUse = currentAppInUse.apk
             this.currentAppRealNameInUse = currentAppInUse.name
@@ -77,13 +80,18 @@ object ScreenshotData {
      * marked OCR complete (there is nothing to recognize) so the zip step's selectors, which
      * require isOcrComplete or isAppRestricted, pick it up once an app segment is assigned.
      */
-    fun accessibilityOnlyRow(currentAppInUse: AppInfo, sessionId: String, user: UserEntity): ScreenshotEntity =
-        saveScreenshotData(
-            "",
-            currentAppInUse,
-            sessionId,
-            user,
-            ScreenshotState.SCREENSHOTS_DISABLED,
-            false
-        ).apply { isOcrComplete = true }
+    fun accessibilityOnlyRow(
+        captureState: CaptureStateRepository,
+        currentAppInUse: AppInfo,
+        sessionId: String,
+        user: UserEntity
+    ): ScreenshotEntity = saveScreenshotData(
+        captureState,
+        "",
+        currentAppInUse,
+        sessionId,
+        user,
+        ScreenshotState.SCREENSHOTS_DISABLED,
+        false
+    ).apply { isOcrComplete = true }
 }

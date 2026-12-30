@@ -305,7 +305,7 @@ class TouchAccessibilityService : AccessibilityService() {
 
             val packageName = rootInActiveWindow?.packageName
 
-            val moveForward = !(ScreenshotService.isRestrictedApp(packageName?.toString()))
+            val moveForward = !(captureState.isRestrictedApp(packageName?.toString()))
 
             if (!moveForward) {
                 saveEvent(

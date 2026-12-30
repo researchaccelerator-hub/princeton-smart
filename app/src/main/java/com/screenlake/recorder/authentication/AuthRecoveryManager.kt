@@ -1,7 +1,5 @@
 package com.screenlake.recorder.authentication
 
-import android.content.Context
-import java.lang.ref.WeakReference
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.sync.Mutex
@@ -10,7 +8,7 @@ import timber.log.Timber
 
 @Singleton
 class AuthRecoveryManager @Inject constructor(
-    private val encryptedCredentialsStore: EncryptedCredentialsStore,
+    private val credentialStore: CredentialStore,
     private val cognitoSessionAuthenticator: CognitoSessionAuthenticator
 ) {
     private val mutex = Mutex()
@@ -21,8 +19,8 @@ class AuthRecoveryManager @Inject constructor(
      * unreachable ([SignInOutcome.UNAVAILABLE]), so an offline phone is never treated as a wrong
      * password.
      */
-    suspend fun attemptSilentReauth(context: Context): SignInOutcome = mutex.withLock {
-        val creds = encryptedCredentialsStore.getStoredCredentials(WeakReference(context))
+    suspend fun attemptSilentReauth(): SignInOutcome = mutex.withLock {
+        val creds = credentialStore.getStoredCredentials()
         if (creds.email.isBlank() || creds.password.isBlank()) {
             Timber.tag(TAG).w("No stored credentials available for silent reauth.")
             return@withLock SignInOutcome.REJECTED

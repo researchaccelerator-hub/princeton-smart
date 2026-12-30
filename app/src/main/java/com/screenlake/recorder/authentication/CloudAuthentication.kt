@@ -13,7 +13,6 @@ import com.screenlake.data.repository.AmplifyRepository
 import com.screenlake.recorder.services.util.CognitoErrorHelper
 import com.screenlake.ui.fragments.onboarding.RegisterConfirmPassword
 import dagger.hilt.android.qualifiers.ApplicationContext
-import java.lang.ref.WeakReference
 import java.security.MessageDigest
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -24,7 +23,7 @@ import timber.log.Timber
 @Singleton
 class CloudAuthentication @Inject constructor(
     private val amplifyRepository: AmplifyRepository,
-    private val encryptedCredentialsStore: EncryptedCredentialsStore,
+    private val credentialStore: CredentialStore,
     @ApplicationContext private val appContext: Context
 ) {
 
@@ -63,12 +62,10 @@ class CloudAuthentication @Inject constructor(
     }
 
     /**
-     * Automatically signs in the user.
-     *
-     * @param context The context.
+     * Automatically signs in the user with the stored credentials.
      */
-    fun autoSignIn(context: WeakReference<Context>) {
-        val creds = encryptedCredentialsStore.getStoredCredentials(context)
+    fun autoSignIn() {
+        val creds = credentialStore.getStoredCredentials()
         signInAsync(creds.email, creds.password)
     }
 
@@ -86,7 +83,7 @@ class CloudAuthentication @Inject constructor(
      */
     fun rememberCredentials(email: String, password: String) {
         if (email.isBlank() || password.isBlank()) return
-        encryptedCredentialsStore.storeCredentials(WeakReference(appContext), email, password)
+        credentialStore.storeCredentials(email, password)
     }
 
     /**
@@ -96,7 +93,7 @@ class CloudAuthentication @Inject constructor(
      * @param isLoggedOut The live data to update the logged-out status.
      */
     fun signOut(isLoggedOut: MutableLiveData<Boolean>) {
-        encryptedCredentialsStore.clearCredentials(WeakReference(appContext))
+        credentialStore.clearCredentials()
         Amplify.Auth.signOut(
             { isLoggedOut.postValue(true) },
             { error -> Timber.e("Sign out error: $error") }

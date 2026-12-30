@@ -97,7 +97,7 @@ class Util @Inject constructor(private val authRecoveryManager: AuthRecoveryMana
         if (!isOnline(applicationContext)) {
             throw AwsTransientException("Offline; silent reauth skipped", cause)
         }
-        when (authRecoveryManager.attemptSilentReauth(applicationContext)) {
+        when (authRecoveryManager.attemptSilentReauth()) {
             SignInOutcome.SIGNED_IN -> Unit
 
             SignInOutcome.UNAVAILABLE ->

@@ -1,0 +1,17 @@
+package com.screenlake.di
+
+import com.screenlake.data.repository.LogRepository
+import com.screenlake.data.repository.RoomLogRepository
+import dagger.Binds
+import dagger.Module
+import dagger.hilt.InstallIn
+import dagger.hilt.components.SingletonComponent
+
+/** Binds each repository interface to its implementation. */
+@Module
+@InstallIn(SingletonComponent::class)
+internal abstract class RepositoryModule {
+
+    @Binds
+    abstract fun bindLogRepository(impl: RoomLogRepository): LogRepository
+}

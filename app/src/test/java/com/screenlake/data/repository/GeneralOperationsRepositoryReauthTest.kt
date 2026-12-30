@@ -5,7 +5,6 @@ import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import com.screenlake.data.database.dao.AccessibilityEventDao
 import com.screenlake.data.database.dao.AppSegmentDao
-import com.screenlake.data.database.dao.LogEventDao
 import com.screenlake.data.database.dao.PackageEventDao
 import com.screenlake.data.database.dao.PanelDao
 import com.screenlake.data.database.dao.RestrictedAppDao
@@ -66,7 +65,6 @@ class GeneralOperationsRepositoryReauthTest {
 
         val repo = GeneralOperationsRepository(
             context = context,
-            logEventDao = mockk<LogEventDao>(relaxed = true),
             accessibilityEventDao = accessibilityEventDao,
             appSegmentDao = appSegmentDao,
             panelDao = panelDao,

@@ -27,11 +27,10 @@ import com.screenlake.data.database.ScreenshotDatabase
 import com.screenlake.data.database.dao.ScreenshotDao
 import com.screenlake.data.model.AppStat
 import com.screenlake.data.repository.CaptureStateRepository
+import com.screenlake.data.repository.SettingsRepository
 import com.screenlake.di.DatabaseModule
 import com.screenlake.recorder.services.UploadWorker
 import com.screenlake.recorder.services.ZipFileWorker
-import com.screenlake.recorder.services.util.SharedPreferencesUtil
-import com.screenlake.recorder.services.util.SharedPreferencesUtil.setBatteryOptimizationDisabled
 import com.screenlake.recorder.utilities.BaseUtility
 import com.screenlake.recorder.utilities.TimeUtility
 import com.screenlake.recorder.viewmodels.WorkerProgressManager
@@ -68,6 +67,9 @@ class ScreenshotStatsFragment : Fragment() {
 
     @Inject
     lateinit var captureState: CaptureStateRepository
+
+    @Inject
+    lateinit var settingsRepository: SettingsRepository
 
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View? =
         inflater.inflate(R.layout.fragment_screenshot_stats, container, false)
@@ -151,11 +153,18 @@ class ScreenshotStatsFragment : Fragment() {
         }
 
         val batteryOptimizationSwitch = view.findViewById<SwitchCompat>(R.id.switch_battery_optimization)
-        batteryOptimizationSwitch.isChecked = SharedPreferencesUtil.getBatteryOptimizationDisabled(requireContext())
-        batteryOptimizationSwitch.setOnCheckedChangeListener { _, isChecked ->
-            setBatteryOptimizationDisabled(this@ScreenshotStatsFragment.requireContext(), isChecked)
-
-            captureState.setOptimizeUploads(isChecked)
+        // Not tappable until the stored value is shown and the listener is attached, so a tap
+        // during a slow load is not overwritten by the loaded value.
+        batteryOptimizationSwitch.isEnabled = false
+        viewLifecycleOwner.lifecycleScope.launch {
+            // Show the stored value before listening, so loading it does not count as a change.
+            batteryOptimizationSwitch.isChecked = settingsRepository.isBatteryOptimizationDisabled()
+            batteryOptimizationSwitch.setOnCheckedChangeListener { _, isChecked ->
+                captureState.setOptimizeUploads(isChecked)
+                // App-scoped save: leaving this screen does not cancel it.
+                settingsRepository.setBatteryOptimizationDisabled(isChecked)
+            }
+            batteryOptimizationSwitch.isEnabled = true
         }
 
         // Load data

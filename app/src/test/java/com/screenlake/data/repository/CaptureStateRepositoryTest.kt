@@ -5,6 +5,7 @@ import java.util.concurrent.CyclicBarrier
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.concurrent.thread
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 
@@ -248,5 +249,29 @@ class CaptureStateRepositoryTest {
             ),
             repository.status.value
         )
+    }
+
+    @Test
+    fun `a new session id replaces the current one and is returned`() {
+        val first = repository.sessionId
+
+        val started = repository.startNewSessionId()
+
+        assertEquals(started, repository.sessionId)
+        assertNotEquals(first, started)
+    }
+
+    @Test
+    fun `each repository starts with its own session id`() {
+        assertNotEquals(CaptureStateRepository().sessionId, CaptureStateRepository().sessionId)
+    }
+
+    @Test
+    fun `the last unlock time is unset until an unlock sets it`() {
+        assertNull(repository.lastUnlockTime)
+
+        repository.setLastUnlockTime(1_700_000_000_000L)
+
+        assertEquals(1_700_000_000_000L, repository.lastUnlockTime)
     }
 }

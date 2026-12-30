@@ -2,8 +2,10 @@ package com.screenlake.data.repository
 
 import android.os.Handler
 import android.os.Looper
+import androidx.annotation.VisibleForTesting
 import com.screenlake.recorder.constants.ConstantSettings
 import com.screenlake.recorder.constants.ResearchConfig
+import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 import javax.inject.Inject
@@ -139,6 +141,35 @@ class CaptureStateRepository @Inject constructor() {
         }
 
         return restricted
+    }
+
+    /**
+     * The id written on every capture row and on the session row when it ends. A new one starts at
+     * an unlock after a screen-off and when capture restarts after a Stop. Process-wide; a new
+     * process starts with a new id.
+     */
+    @Volatile
+    var sessionId: String = UUID.randomUUID().toString()
+        private set
+
+    /** Starts a new session id and returns it. */
+    fun startNewSessionId(): String = UUID.randomUUID().toString().also { sessionId = it }
+
+    @VisibleForTesting
+    internal fun setSessionIdForTest(id: String) {
+        sessionId = id
+    }
+
+    /**
+     * When the screen was last unlocked, in epoch milliseconds, from `System.currentTimeMillis()`.
+     * Null until the first unlock in this process. Capture rows derive `sessionDepth` from it.
+     */
+    @Volatile
+    var lastUnlockTime: Long? = null
+        private set
+
+    fun setLastUnlockTime(millis: Long) {
+        lastUnlockTime = millis
     }
 
     private val _status = MutableStateFlow(ServiceStatus())

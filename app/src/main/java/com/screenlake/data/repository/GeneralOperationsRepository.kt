@@ -181,7 +181,7 @@ class GeneralOperationsRepository @Inject constructor(
 
         if ((currentSession.secondsSinceLastActive ?: 0L) <= 0L) currentSession.secondsSinceLastActive = 0L
 
-        currentSession.sessionId = ScreenshotService.sessionId
+        currentSession.sessionId = captureState.sessionId
         currentSession.tenantId = UserEntity.TENANT_ID
         currentSession.panelId = UserEntity.PANEL_ID
         currentSession.fps = CaptureSettings.sessionFps(
@@ -189,7 +189,7 @@ class GeneralOperationsRepository @Inject constructor(
             SCREENSHOT_MAPPING[ScreenshotService.Companion.framesPerSecond]!!
         )
         if (currentSession.sessionId.isNullOrEmpty()) {
-            currentSession.sessionId = ScreenshotService.sessionId
+            currentSession.sessionId = captureState.sessionId
         }
 
         currentSession.stopReason = stopReason

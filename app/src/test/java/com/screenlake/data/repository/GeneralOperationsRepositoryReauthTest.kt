@@ -5,10 +5,6 @@ import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import com.screenlake.data.database.dao.PanelDao
 import com.screenlake.data.database.dao.RestrictedAppDao
-import com.screenlake.data.database.dao.ScreenshotDao
-import com.screenlake.data.database.dao.ScreenshotZipDao
-import com.screenlake.data.database.dao.UploadDailyDao
-import com.screenlake.data.database.dao.UploadHistoryDao
 import com.screenlake.data.database.dao.UserDao
 import com.screenlake.data.database.entity.UserEntity
 import com.screenlake.recorder.authentication.CloudAuthentication
@@ -38,8 +34,8 @@ import org.robolectric.Shadows.shadowOf
 class GeneralOperationsRepositoryReauthTest {
 
     private lateinit var userDao: UserDao
-    private lateinit var screenshotDao: ScreenshotDao
-    private lateinit var screenshotZipDao: ScreenshotZipDao
+    private lateinit var screenshotRepository: ScreenshotRepository
+    private lateinit var screenshotZipRepository: ScreenshotZipRepository
     private lateinit var sessionRepository: SessionRepository
     private lateinit var accessibilityEventRepository: AccessibilityEventRepository
     private lateinit var packageEventRepository: PackageEventRepository
@@ -51,8 +47,8 @@ class GeneralOperationsRepositoryReauthTest {
     private fun buildRepository(): GeneralOperationsRepository {
         val context: Context = ApplicationProvider.getApplicationContext()
         userDao = mockk(relaxed = true)
-        screenshotDao = mockk(relaxed = true)
-        screenshotZipDao = mockk(relaxed = true)
+        screenshotRepository = mockk(relaxed = true)
+        screenshotZipRepository = mockk(relaxed = true)
         sessionRepository = mockk(relaxed = true)
         accessibilityEventRepository = mockk(relaxed = true)
         packageEventRepository = mockk(relaxed = true)
@@ -62,11 +58,7 @@ class GeneralOperationsRepositoryReauthTest {
         val repo = GeneralOperationsRepository(
             context = context,
             panelDao = panelDao,
-            screenshotDao = screenshotDao,
-            screenshotZipDao = screenshotZipDao,
             userDao = userDao,
-            uploadHistoryDao = mockk<UploadHistoryDao>(relaxed = true),
-            uploadDailyDao = mockk<UploadDailyDao>(relaxed = true),
             restrictedAppDao = mockk<RestrictedAppDao>(relaxed = true)
         )
         repo.cloudAuthentication = cloudAuthentication
@@ -74,6 +66,8 @@ class GeneralOperationsRepositoryReauthTest {
         repo.accessibilityEventRepository = accessibilityEventRepository
         repo.packageEventRepository = packageEventRepository
         repo.sessionRepository = sessionRepository
+        repo.screenshotRepository = screenshotRepository
+        repo.screenshotZipRepository = screenshotZipRepository
         return repo
     }
 
@@ -140,8 +134,8 @@ class GeneralOperationsRepositoryReauthTest {
 
         repo.reconcilePendingReauthUser(bareLoggedInUser("participant@example.com"))
 
-        coVerify(exactly = 0) { screenshotDao.nukeTable() }
-        coVerify(exactly = 0) { screenshotZipDao.nukeTable() }
+        coVerify(exactly = 0) { screenshotRepository.deleteAll() }
+        coVerify(exactly = 0) { screenshotZipRepository.deleteAll() }
         coVerify(exactly = 0) { sessionRepository.deleteAll() }
     }
 
@@ -177,8 +171,8 @@ class GeneralOperationsRepositoryReauthTest {
         val newParticipant = bareLoggedInUser("participant-b@example.com")
         repo.reconcilePendingReauthUser(newParticipant)
 
-        coVerify { screenshotDao.nukeTable() }
-        coVerify { screenshotZipDao.nukeTable() }
+        coVerify { screenshotRepository.deleteAll() }
+        coVerify { screenshotZipRepository.deleteAll() }
         coVerify { sessionRepository.deleteAll() }
         coVerify { accessibilityEventRepository.deleteAll() }
         coVerify { packageEventRepository.deleteAll() }
@@ -195,7 +189,7 @@ class GeneralOperationsRepositoryReauthTest {
         repo.reconcilePendingReauthUser(bareLoggedInUser("participant-b@example.com"))
         repo.reconcilePendingReauthUser(bareLoggedInUser("participant-c@example.com"))
 
-        coVerify(exactly = 1) { screenshotDao.nukeTable() }
+        coVerify(exactly = 1) { screenshotRepository.deleteAll() }
     }
 
     @Test
@@ -204,7 +198,7 @@ class GeneralOperationsRepositoryReauthTest {
 
         repo.reconcilePendingReauthUser(bareLoggedInUser("anyone@example.com"))
 
-        coVerify(exactly = 0) { screenshotDao.nukeTable() }
+        coVerify(exactly = 0) { screenshotRepository.deleteAll() }
         coVerify(exactly = 0) { userDao.deleteUser() }
     }
 
@@ -215,7 +209,7 @@ class GeneralOperationsRepositoryReauthTest {
 
         repo.reconcilePendingReauthUser(bareLoggedInUser("participant@example.com"))
 
-        coVerify(exactly = 0) { screenshotDao.nukeTable() }
+        coVerify(exactly = 0) { screenshotRepository.deleteAll() }
     }
 
     @Test
@@ -225,7 +219,7 @@ class GeneralOperationsRepositoryReauthTest {
 
         repo.reconcilePendingReauthUser(bareLoggedInUser("  participant@example.com  "))
 
-        coVerify(exactly = 0) { screenshotDao.nukeTable() }
+        coVerify(exactly = 0) { screenshotRepository.deleteAll() }
     }
 
     @Test
@@ -235,10 +229,10 @@ class GeneralOperationsRepositoryReauthTest {
 
         repo.reconcilePendingReauthUser(bareLoggedInUser(""))
 
-        coVerify(exactly = 0) { screenshotDao.nukeTable() }
+        coVerify(exactly = 0) { screenshotRepository.deleteAll() }
         // Marker should still be pending -- a real reconciliation should still catch a mismatch later.
         repo.reconcilePendingReauthUser(bareLoggedInUser("someone-else@example.com"))
-        coVerify(exactly = 1) { screenshotDao.nukeTable() }
+        coVerify(exactly = 1) { screenshotRepository.deleteAll() }
     }
 
     @Test
@@ -259,7 +253,7 @@ class GeneralOperationsRepositoryReauthTest {
             repo.signOutKeepingData(outgoingUser("participant@example.com", emailHash = "4321"))
 
             coVerify { userDao.deleteUser() }
-            coVerify(exactly = 0) { screenshotDao.nukeTable() }
+            coVerify(exactly = 0) { screenshotRepository.deleteAll() }
 
             val returning = bareLoggedInUser("participant@example.com")
             repo.reconcilePendingReauthUser(returning)

@@ -2,7 +2,7 @@ package com.screenlake.data
 
 import android.content.Context
 import com.screenlake.data.database.entity.UserEntity
-import com.screenlake.data.repository.GeneralOperationsRepository
+import com.screenlake.data.repository.ScreenshotZipRepository
 import com.screenlake.recorder.services.UploadHandler
 import com.screenlake.recorder.services.UploadResult
 import com.screenlake.recorder.services.UploadWorker
@@ -12,7 +12,7 @@ import timber.log.Timber
 
 // TestUploadHandler implementation
 class TestUploadHandler(
-    private val generalOperationsRepository: GeneralOperationsRepository,
+    private val screenshotZipRepository: ScreenshotZipRepository,
     private val isNetworkConnected: Boolean
 ) : UploadHandler {
 
@@ -35,7 +35,7 @@ class TestUploadHandler(
             delay(1000)
 
             file.delete()
-            entryId?.let { generalOperationsRepository.deleteZip(it) }
+            entryId?.let { screenshotZipRepository.deleteZip(it) }
             UploadWorker.uploadFeedback.postValue("Upload succeeded -> Simulated path")
             Timber.tag(TAG).d("Upload simulated as successful")
             return UploadResult.SUCCESS

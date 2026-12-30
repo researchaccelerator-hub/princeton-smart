@@ -7,16 +7,8 @@ import com.screenlake.MainActivity
 import com.screenlake.R
 import com.screenlake.data.database.dao.PanelDao
 import com.screenlake.data.database.dao.RestrictedAppDao
-import com.screenlake.data.database.dao.ScreenshotDao
-import com.screenlake.data.database.dao.ScreenshotZipDao
-import com.screenlake.data.database.dao.UploadDailyDao
-import com.screenlake.data.database.dao.UploadHistoryDao
 import com.screenlake.data.database.dao.UserDao
 import com.screenlake.data.database.entity.RestrictedAppPersistentEntity
-import com.screenlake.data.database.entity.ScreenshotEntity
-import com.screenlake.data.database.entity.ScreenshotZipEntity
-import com.screenlake.data.database.entity.UploadDailyEntity
-import com.screenlake.data.database.entity.UploadHistoryEntity
 import com.screenlake.data.database.entity.UserEntity
 import com.screenlake.recorder.authentication.CloudAuthentication
 import com.screenlake.recorder.constants.ConstantSettings
@@ -31,11 +23,7 @@ import timber.log.Timber
 class GeneralOperationsRepository @Inject constructor(
     private val context: Context,
     private val panelDao: PanelDao,
-    private val screenshotDao: ScreenshotDao,
-    private val screenshotZipDao: ScreenshotZipDao,
     private val userDao: UserDao,
-    private val uploadHistoryDao: UploadHistoryDao,
-    private val uploadDailyDao: UploadDailyDao,
     private val restrictedAppDao: RestrictedAppDao
 ) {
 
@@ -59,6 +47,12 @@ class GeneralOperationsRepository @Inject constructor(
 
     @Inject
     lateinit var sessionRepository: SessionRepository
+
+    @Inject
+    lateinit var screenshotRepository: ScreenshotRepository
+
+    @Inject
+    lateinit var screenshotZipRepository: ScreenshotZipRepository
 
     private val framesPerSecondConst: Double = ScreenshotService.framesPerSecondConst
 
@@ -91,9 +85,9 @@ class GeneralOperationsRepository @Inject constructor(
 
         deleteUser()
 
-        deleteAllScreenshot()
+        screenshotRepository.deleteAll()
 
-        deleteAllScreenshotZip()
+        screenshotZipRepository.deleteAll()
 
         deleteAllPanels()
 
@@ -127,41 +121,21 @@ class GeneralOperationsRepository @Inject constructor(
             }
         }
 
-        deleteAllScreenshot()
+        screenshotRepository.deleteAll()
 
-        deleteAllScreenshotZip()
+        screenshotZipRepository.deleteAll()
 
         sessionRepository.deleteAll()
     }
 
     fun getString(resId: Int) = context.getString(resId)
 
-    suspend fun setScreenToOcrComplete(screenshot: ScreenshotEntity) {
-        screenshotDao.setOcrComplete(
-            screenshot.id!!,
-            true,
-            screenshot.text ?: ""
-        )
-    }
-
     private suspend fun deleteUser() {
         userDao.deleteUser()
     }
 
-    private suspend fun deleteAllScreenshot() {
-        screenshotDao.nukeTable()
-    }
-
-    private suspend fun deleteAllScreenshotZip() {
-        screenshotZipDao.nukeTable()
-    }
-
     private suspend fun deleteAllPanels() {
         panelDao.deletePanels()
-    }
-
-    suspend fun deleteZip(id: Int) {
-        screenshotZipDao.delete(id)
     }
 
     suspend fun getUser(): UserEntity = userDao.getUser()
@@ -353,8 +327,8 @@ class GeneralOperationsRepository @Inject constructor(
             }
         }
 
-        deleteAllScreenshot()
-        deleteAllScreenshotZip()
+        screenshotRepository.deleteAll()
+        screenshotZipRepository.deleteAll()
         deleteAllPanels()
         sessionRepository.deleteAll()
         accessibilityEventRepository.deleteAll()
@@ -362,67 +336,6 @@ class GeneralOperationsRepository @Inject constructor(
     }
 
     fun getALlApps(): List<RestrictedAppPersistentEntity> = restrictedAppDao.getAllRestrictedApps()
-
-    suspend fun insertScreenshot(screenshotData: ScreenshotEntity) {
-        screenshotDao.insertScreenshot(screenshotData)
-    }
-
-    fun deleteScreenshots(screenshots: List<Int>) {
-        screenshotDao.deleteScreenshots(screenshots)
-    }
-
-    fun insertScreenshotZip(screenshotZip: ScreenshotZipEntity) {
-        screenshotZipDao.insertZipObj(screenshotZip)
-    }
-
-    fun deleteScreenshotZip(screenshotZip: ScreenshotZipEntity) {
-        screenshotZipDao.deleteZipObjSync(screenshotZip)
-    }
-
-    suspend fun getZipCount(): Int = screenshotZipDao.getZipCount()
-
-    suspend fun getZipsToUpload(): List<ScreenshotZipEntity> = screenshotZipDao.getAllZipObjs()
-
-    suspend fun getUploadDaily(id: String): UploadDailyEntity = uploadDailyDao.get(id)
-
-    suspend fun getUploadTotal(): UploadHistoryEntity = uploadHistoryDao.get()
-
-    suspend fun upsertDaily(uploadDaily: UploadDailyEntity) {
-        uploadDailyDao.upsert(uploadDaily)
-    }
-
-    suspend fun upsertHistory(uploadHistory: UploadHistoryEntity) {
-        uploadHistoryDao.upsert(uploadHistory)
-    }
-
-    suspend fun getScreenshotCount(): Int = screenshotDao.getOcrCompleteOrRestrictedCount()
-
-    /** Screenshots waiting for OCR, oldest first, up to the row with id [maxId]. */
-    suspend fun getScreenshotsToOcr(limit: Int, maxId: Int = Int.MAX_VALUE): List<ScreenshotEntity> =
-        screenshotDao.getAllScreenshotsSortedByDateWhereOcrIsNotComplete(
-            limit = limit,
-            offset = 0,
-            maxId = maxId
-        )
-
-    suspend fun getMaxScreenshotId(): Int = screenshotDao.getMaxId() ?: 0
-
-    suspend fun getAllScreenshotsSortedByDateWhereOcrIsComplete(limit: Int, offset: Int): List<ScreenshotEntity> =
-        screenshotDao.getAllScreenshotsSortedByDateWhereOcrIsComplete(
-            limit = limit,
-            offset = offset
-        )
-
-    fun getPaginateScreenshotsById(start: Long, lastId: Int?, limit: Int): List<ScreenshotEntity> {
-        // Instead of using OFFSET, use a WHERE clause with the last ID
-        return if (lastId == null) {
-            // First query - get the first batch
-            screenshotDao.getScreenshotsBatchByTime(start, limit)
-        } else {
-            // Subsequent queries - get records with ID > lastId
-            screenshotDao.getScreenshotsBatchByTimeAndId(start, lastId, limit)
-        }
-    }
 
     companion object {
         private const val CREDENTIAL_RECOVERY_PREFS = "credential_recovery_prefs"

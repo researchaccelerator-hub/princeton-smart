@@ -11,7 +11,10 @@ import com.screenlake.data.repository.AccessibilityEventRepository
 import com.screenlake.data.repository.CaptureStateRepository
 import com.screenlake.data.repository.GeneralOperationsRepository
 import com.screenlake.data.repository.LogRepository
+import com.screenlake.data.repository.ScreenshotRepository
+import com.screenlake.data.repository.ScreenshotZipRepository
 import com.screenlake.data.repository.SessionRepository
+import com.screenlake.data.repository.UploadStatsRepository
 import com.screenlake.recorder.constants.ConstantSettings
 import com.screenlake.recorder.constants.ConstantSettings.ZIPPING
 import com.screenlake.recorder.services.ScreenshotService
@@ -30,6 +33,15 @@ import timber.log.Timber
 class ScreenCollector @Inject constructor(private var context: Context) {
     @Inject
     lateinit var generalOperationsRepository: GeneralOperationsRepository
+
+    @Inject
+    lateinit var uploadStatsRepository: UploadStatsRepository
+
+    @Inject
+    lateinit var screenshotZipRepository: ScreenshotZipRepository
+
+    @Inject
+    lateinit var screenshotRepository: ScreenshotRepository
 
     @Inject
     lateinit var sessionRepository: SessionRepository
@@ -55,7 +67,7 @@ class ScreenCollector @Inject constructor(private var context: Context) {
      * @param screenshot The screenshot to be added.
      */
     suspend fun add(screenshot: ScreenshotEntity) {
-        generalOperationsRepository.insertScreenshot(screenshot)
+        screenshotRepository.insertScreenshot(screenshot)
     }
 
     /**
@@ -64,7 +76,7 @@ class ScreenCollector @Inject constructor(private var context: Context) {
      * @param screenshotZip The screenshot zip to be deleted.
      */
     fun delete(screenshotZip: ScreenshotZipEntity) {
-        generalOperationsRepository.deleteScreenshotZip(screenshotZip)
+        screenshotZipRepository.deleteScreenshotZip(screenshotZip)
     }
 
     /**
@@ -78,7 +90,7 @@ class ScreenCollector @Inject constructor(private var context: Context) {
         val TAG_ZipUpScreenShots = "ZipUpScreenShots"
 
         val screenshotCount = withContext(Dispatchers.Default) {
-            generalOperationsRepository.getScreenshotCount()
+            screenshotRepository.getScreenshotCount()
         }
 
         val logCsv = getAndSaveLogs()
@@ -98,7 +110,7 @@ class ScreenCollector @Inject constructor(private var context: Context) {
 
             val screenshots = screenshotsStart.ifEmpty {
                 withContext(Dispatchers.Default) {
-                    generalOperationsRepository.getAllScreenshotsSortedByDateWhereOcrIsComplete(limit, offset)
+                    screenshotRepository.getAllScreenshotsSortedByDateWhereOcrIsComplete(limit, offset)
                 }
             }
 
@@ -171,11 +183,11 @@ class ScreenCollector @Inject constructor(private var context: Context) {
                     this.panelName = userObj!!.panelName
                 }
 
-                generalOperationsRepository.insertScreenshotZip(zipObj)
+                screenshotZipRepository.insertScreenshotZip(zipObj)
 
                 Timber.tag(TAG_ZipUpScreenShots).d("Zipping up ${screenshots.size} many screenshots.")
 
-                generalOperationsRepository.deleteScreenshots(screenshots.mapNotNull { it.id })
+                screenshotRepository.deleteScreenshots(screenshots.mapNotNull { it.id })
                 if (sessions != null) {
                     sessionRepository.deleteSessions(sessions.map { it.id.toString() })
                 }
@@ -220,7 +232,7 @@ class ScreenCollector @Inject constructor(private var context: Context) {
      * Updates the not uploaded count.
      */
     private suspend fun notUploaded() {
-        val zipCount = generalOperationsRepository.getZipCount()
+        val zipCount = screenshotZipRepository.getZipCount()
         val screenshotCount = zipCount * ConstantSettings.getBatch()
         captureState.setNotUploaded(screenshotCount)
     }
@@ -235,8 +247,8 @@ class ScreenCollector @Inject constructor(private var context: Context) {
         val todayHash = currentDate.toBase64()
 
         if (todayHash != null) {
-            var uploadDaily = generalOperationsRepository.getUploadDaily(todayHash)
-            var uploadTotal = generalOperationsRepository.getUploadTotal()
+            var uploadDaily = uploadStatsRepository.getUploadDaily(todayHash)
+            var uploadTotal = uploadStatsRepository.getUploadTotal()
 
             if (uploadDaily == null) {
                 uploadDaily =
@@ -252,8 +264,8 @@ class ScreenCollector @Inject constructor(private var context: Context) {
 
             captureState.setUploadCounts(uploadedTotal = uploadTotal.totalUploaded, lastBatch = increment)
 
-            generalOperationsRepository.upsertDaily(uploadDaily)
-            generalOperationsRepository.upsertHistory(uploadTotal)
+            uploadStatsRepository.upsertDaily(uploadDaily)
+            uploadStatsRepository.upsertHistory(uploadTotal)
         }
     }
 
@@ -300,7 +312,7 @@ class ScreenCollector @Inject constructor(private var context: Context) {
     suspend fun uploadZipFilesAsync(firstWifiSession: Boolean) {
         zipsToUpload =
             withContext(Dispatchers.Default) {
-                generalOperationsRepository.getZipsToUpload()
+                screenshotZipRepository.getZipsToUpload()
             }?.take(10)?.toMutableList()
         userObj = withContext(Dispatchers.Default) { generalOperationsRepository.getUser() }
 

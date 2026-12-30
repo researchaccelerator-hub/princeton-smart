@@ -8,6 +8,7 @@ import com.screenlake.data.repository.AwsService
 import com.screenlake.data.repository.CaptureStateRepository
 import com.screenlake.data.repository.GeneralOperationsRepository
 import com.screenlake.data.repository.LogRepository
+import com.screenlake.data.repository.ScreenshotZipRepository
 import com.screenlake.recorder.constants.ConstantSettings
 import com.screenlake.recorder.services.util.ScreenshotData
 import com.screenlake.recorder.upload.AwsConfigurationException
@@ -35,6 +36,7 @@ class RealUploadHandler @Inject constructor(
     private val context: Context,
     private val awsService: AwsService,
     private val generalOperationsRepository: GeneralOperationsRepository,
+    private val screenshotZipRepository: ScreenshotZipRepository,
     private val logRepository: LogRepository,
     private val util: Util,
     private val captureState: CaptureStateRepository
@@ -211,7 +213,7 @@ class RealUploadHandler @Inject constructor(
     private suspend fun handleFileNotFound(zip: ScreenshotZipEntity, file: File) {
         if (!file.exists()) {
             Timber.tag(TAG).w("Could not upload file ${file.name} because it does not exist on disk.")
-            zip.id?.let { generalOperationsRepository.deleteScreenshotZip(zip) }
+            zip.id?.let { screenshotZipRepository.deleteScreenshotZip(zip) }
         }
     }
 
@@ -282,7 +284,7 @@ class RealUploadHandler @Inject constructor(
             logRepository.saveLog("LAST_UPLOAD", result.message())
             if (file.extension != "csv") captureState.setLastUploadResult(true)
             file.delete()
-            entryId?.let { generalOperationsRepository.deleteZip(it) }
+            entryId?.let { screenshotZipRepository.deleteZip(it) }
             if (test) UploadWorker.uploadFeedback.postValue("Upload succeeded -> $uploadPath")
             Timber.tag(TAG).d("Upload succeeded")
 

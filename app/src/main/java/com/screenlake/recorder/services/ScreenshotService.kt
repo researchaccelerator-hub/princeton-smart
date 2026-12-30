@@ -38,6 +38,7 @@ import com.screenlake.data.model.AppInfo
 import com.screenlake.data.repository.CaptureStateRepository
 import com.screenlake.data.repository.GeneralOperationsRepository
 import com.screenlake.data.repository.LogRepository
+import com.screenlake.data.repository.ScreenshotRepository
 import com.screenlake.data.repository.SessionRepository
 import com.screenlake.data.repository.SettingsRepository
 import com.screenlake.di.ApplicationScope
@@ -205,6 +206,9 @@ class ScreenshotService :
 
     @Inject
     lateinit var generalOperationsRepository: GeneralOperationsRepository
+
+    @Inject
+    lateinit var screenshotRepository: ScreenshotRepository
 
     @Inject
     lateinit var sessionRepository: SessionRepository
@@ -1857,7 +1861,7 @@ class ScreenshotService :
                     // manual run, and without a bound the queue might never empty, so zip and
                     // upload would never start. Taken before segmenting so every row in the
                     // workset gets a segment.
-                    val worksetMaxId = generalOperationsRepository.getMaxScreenshotId()
+                    val worksetMaxId = screenshotRepository.getMaxScreenshotId()
 
                     // Screenshots only become zip-eligible once they belong to an app segment (see
                     // ScreenshotDao's batch queries). The manual-upload trigger (button2 -> uploadCommand())
@@ -1866,7 +1870,7 @@ class ScreenshotService :
                     sessionRepository.saveAllSessionSegments()
 
                     processedCount = 0
-                    var screenshots = generalOperationsRepository.getScreenshotsToOcr(
+                    var screenshots = screenshotRepository.getScreenshotsToOcr(
                         OCR_FETCH_BATCH_SIZE,
                         worksetMaxId
                     )
@@ -1898,7 +1902,7 @@ class ScreenshotService :
                             if (batch.processed > 0) processedAny = true
                             if (batch.engineUnavailable || batch.processed == 0) break
                             screenshots =
-                                generalOperationsRepository.getScreenshotsToOcr(OCR_FETCH_BATCH_SIZE, worksetMaxId)
+                                screenshotRepository.getScreenshotsToOcr(OCR_FETCH_BATCH_SIZE, worksetMaxId)
                         }
                         Timber.tag(TAG).d("Ending OCR.")
                     }
@@ -1976,7 +1980,7 @@ class ScreenshotService :
         try {
             Timber.tag(TAG).d("Processing image: ${screenshot.filePath}")
             if (recognize.processImage(screenshot)) {
-                generalOperationsRepository.setScreenToOcrComplete(screenshot)
+                screenshotRepository.setScreenToOcrComplete(screenshot)
                 return true
             }
             if (!recognize.isInitialized || recognize.stopped) {
@@ -1984,7 +1988,7 @@ class ScreenshotService :
             }
             screenshot.text = ""
             deleteImageIfTextOnly(screenshot)
-            generalOperationsRepository.setScreenToOcrComplete(screenshot)
+            screenshotRepository.setScreenToOcrComplete(screenshot)
             logOcrFailure(screenshot.filePath, "Stored without OCR text")
         } catch (ex: CancellationException) {
             throw ex
@@ -1993,7 +1997,7 @@ class ScreenshotService :
             Timber.tag(TAG).w("Error processing image: ${screenshot.filePath}, ${ex.message}")
             screenshot.text = ""
             deleteImageIfTextOnly(screenshot)
-            screenshot.id?.let { generalOperationsRepository.setScreenToOcrComplete(screenshot) }
+            screenshot.id?.let { screenshotRepository.setScreenToOcrComplete(screenshot) }
             logOcrFailure(screenshot.filePath, "Error processing image: ${ex.stackTraceToString()}")
         }
         return true

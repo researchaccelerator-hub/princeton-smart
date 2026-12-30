@@ -8,7 +8,6 @@ import com.screenlake.data.DataHelper
 import com.screenlake.data.database.entity.ScreenshotEntity
 import com.screenlake.data.database.entity.UserEntity
 import com.screenlake.data.repository.CaptureStateRepository
-import com.screenlake.data.repository.GeneralOperationsRepository
 import com.screenlake.di.DatabaseModule
 import com.screenlake.recorder.ocr.Recognize
 import io.mockk.mockk
@@ -32,7 +31,6 @@ class RecognizeInstrumentedTest {
     private lateinit var recognize: Recognize
     private lateinit var appContext: Context
     private lateinit var tessDataDir: String
-    private lateinit var genOp: GeneralOperationsRepository
 
     /**
      * Sets up the test environment.
@@ -44,8 +42,6 @@ class RecognizeInstrumentedTest {
     fun setUp() {
         // Initialize the Timber logger for debug output
         Timber.plant(Timber.DebugTree())
-
-        genOp = mockk(relaxed = true)
 
         // Get the application context
         appContext = InstrumentationRegistry.getInstrumentation().targetContext
@@ -62,7 +58,7 @@ class RecognizeInstrumentedTest {
         // Initialize the Recognize class
         recognize = Recognize(
             DatabaseModule.provideDatabase(appContext).getUserDao(),
-            genOp,
+            mockk(relaxed = true),
             mockk(relaxed = true),
             CaptureStateRepository()
         )

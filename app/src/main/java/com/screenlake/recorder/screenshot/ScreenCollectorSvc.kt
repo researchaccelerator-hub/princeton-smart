@@ -53,7 +53,7 @@ class ScreenCollectorSvc @Inject constructor(
     lateinit var ioDispatcher: CoroutineDispatcher
 
     private val nextIncrement =
-        captureState.settings.value.screenshotInterval ?: SCREENSHOT_MAPPING[ScreenshotService.framesPerSecond]!!
+        captureState.settings.value.screenshotInterval ?: SCREENSHOT_MAPPING[ScreenshotService.framesPerSecondConst]!!
     private var uploadCounter = 0L
     private var zipCounter = 0L
     private var metricCounter = 0L

@@ -155,10 +155,6 @@ class ScreenRecordFragment : Fragment(R.layout.fragment_screen_record) {
         }
     }
 
-    private fun updateMediaProjectionInService(projection: MediaProjection) {
-        ScreenshotService.projection = projection
-    }
-
     private fun startScreenRecordService(projectionData: Intent?) {
         Intent(requireContext(), ScreenshotService::class.java).apply {
             this.action = action
@@ -171,7 +167,6 @@ class ScreenRecordFragment : Fragment(R.layout.fragment_screen_record) {
     private fun startServiceRecordingCoroutine() {
         // if the user cancelled screen cast permission projection will be null
         if (projection != null) {
-            updateMediaProjectionInService(projection!!)
             captureState.setRunning(true)
 
             lifecycleScope.launch { saveLog(RECORD_TRIGGERED, "true") }

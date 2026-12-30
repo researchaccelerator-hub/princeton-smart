@@ -187,6 +187,31 @@ class CaptureStateRepository @Inject constructor() {
         this.user = user
     }
 
+    /**
+     * Set when a Stop ends the capture service. The next service instance in this process then
+     * keeps the values in this repository (for example settings changed in the app) instead of
+     * resetting them, as they were kept when the stopped service stayed alive. A new process
+     * starts false.
+     */
+    private val keepValuesOnNextCreate = AtomicBoolean(false)
+
+    fun markKeepValuesOnNextCreate() = keepValuesOnNextCreate.set(true)
+
+    /** Returns whether a Stop asked to keep the values, and clears the request. */
+    fun consumeKeepValuesOnNextCreate(): Boolean = keepValuesOnNextCreate.getAndSet(false)
+
+    /**
+     * Id of the session a Stop saved as USER_STOP. While set, the next capture start must begin a
+     * new session instead of adding rows to the one that was saved. Cleared when it does.
+     */
+    @Volatile
+    var stoppedSessionId: String? = null
+        private set
+
+    fun setStoppedSessionId(id: String?) {
+        stoppedSessionId = id
+    }
+
     private val _status = MutableStateFlow(ServiceStatus())
 
     /**

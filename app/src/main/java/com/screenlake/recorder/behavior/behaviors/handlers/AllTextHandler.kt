@@ -5,6 +5,7 @@ import android.view.accessibility.AccessibilityNodeInfo
 import android.webkit.URLUtil
 import com.screenlake.data.database.entity.AccessibilityEventEntity
 import com.screenlake.data.enums.BehavioralEvents
+import com.screenlake.data.repository.CaptureStateRepository
 import com.screenlake.data.repository.GeneralOperationsRepository
 import com.screenlake.recorder.constants.ConstantSettings
 import com.screenlake.recorder.services.ScreenshotService
@@ -20,8 +21,10 @@ import kotlinx.coroutines.launch
 import timber.log.Timber
 
 @Singleton
-class AllTextHandler @Inject constructor(private val generalOperationsRepository: GeneralOperationsRepository) :
-    EventHandler {
+class AllTextHandler @Inject constructor(
+    private val generalOperationsRepository: GeneralOperationsRepository,
+    private val captureState: CaptureStateRepository
+) : EventHandler {
     private var previousKey = ""
 
     override fun canHandleEvent(event: AccessibilityEventEntity): Boolean = when (event.behavorType) {
@@ -50,7 +53,7 @@ class AllTextHandler @Inject constructor(private val generalOperationsRepository
 
         if (rootNode != null) {
             val packageName = rootNode.packageName.toString()
-            val isRestrictedApp = ScreenshotService.isRestrictedApp(packageName)
+            val isRestrictedApp = captureState.isRestrictedApp(packageName)
 
             if (isRestrictedApp) return
 

@@ -43,7 +43,6 @@ import com.screenlake.di.IoDispatcher
 import com.screenlake.recorder.constants.CaptureSettings
 import com.screenlake.recorder.constants.ConstantSettings.ACTION_PAUSE_SERVICE
 import com.screenlake.recorder.constants.ConstantSettings.ACTION_STOP_SERVICE
-import com.screenlake.recorder.constants.ConstantSettings.RESTRICTED_APPS
 import com.screenlake.recorder.constants.ConstantSettings.SCREENSHOT_MAPPING
 import com.screenlake.recorder.constants.ResearchConfig
 import com.screenlake.recorder.ocr.Assets
@@ -106,8 +105,6 @@ class ScreenshotService :
         // must remain for the fragment to compile.
         var projection: MediaProjection? = null
 
-        var appNameVsPackageName = mapOf<String, String>()
-
         val framesPerSecondConst: Double get() = ResearchConfig.ACTIVE_PRESET.fps
         var framesPerSecond: Double = ResearchConfig.ACTIVE_PRESET.fps
         var sessionId = UUID.randomUUID().toString()
@@ -144,7 +141,6 @@ class ScreenshotService :
         const val ACTION_MEDIA_PROJECTION_DENIED = "ACTION_MEDIA_PROJECTION_DENIED"
         private const val PREFS_NAME = "screenshot_service_state"
         private const val PREF_PENDING_MEDIA_PROJECTION_REQUEST = "pending_media_projection_request"
-        var restrictedApps = MutableLiveData<HashSet<String>>()
         var user = UserEntity()
         var lastUnlockTime: Long? = null
 
@@ -164,27 +160,8 @@ class ScreenshotService :
         private var stoppedSessionId: String? = null
 
         fun postInitialValues() {
-            restrictedApps.postValue(hashSetOf())
             manualOcr.postValue(false)
             isActionScreenOff.postValue(true)
-        }
-
-        fun isRestrictedApp(appAPK: String?): Boolean {
-            if (appAPK.isNullOrEmpty()) return false
-
-            if (ResearchConfig.ALLOWED_APPS_OVERRIDE.contains(appAPK)) return false
-
-            val nameFromApk = ScreenshotService.appNameVsPackageName.getOrDefault(appAPK, "")
-            val userRestricted = ScreenshotService.restrictedApps.value?.contains(nameFromApk) ?: false
-            val isRestrictedApp = RESTRICTED_APPS.contains(appAPK) ||
-                ResearchConfig.ADDITIONAL_BLOCKED_APPS.contains(appAPK) ||
-                userRestricted
-
-            if (isRestrictedApp) {
-                Timber.tag("RestrictedApps").d("*** Restricted App: %s ***", nameFromApk)
-            }
-
-            return isRestrictedApp
         }
 
         fun isMediaProjectionRequestPending(context: Context): Boolean =
@@ -347,6 +324,7 @@ class ScreenshotService :
                 startNewSessionIfStopped()
             } else {
                 postInitialValues()
+                captureState.setUserRestrictedAppNames(emptySet())
                 captureState.resetSettings(SCREENSHOT_MAPPING[framesPerSecond])
                 captureState.postInitialRunState()
                 captureState.resetCapturedThisRun()
@@ -822,9 +800,9 @@ class ScreenshotService :
             }
 
             val restricted = allApps.filter { it.isUserRestricted }.map { it.appName }.toHashSet()
-            restrictedApps.postValue(restricted)
+            captureState.setUserRestrictedAppNames(restricted)
 
-            appNameVsPackageName = allApps.associate { it.packageName to it.appName }
+            captureState.setAppNamesByPackage(allApps.associate { it.packageName to it.appName })
 
             user = withContext(Dispatchers.Default) {
                 try {
@@ -1189,10 +1167,11 @@ class ScreenshotService :
                 return
             }
 
-            moveForward = !(ScreenshotService.isRestrictedApp(currentAppInUse.apk))
+            moveForward = !captureState.isRestrictedApp(currentAppInUse.apk)
 
             if (!moveForward) {
                 val screenshotData = ScreenshotData.saveScreenshotData(
+                    captureState,
                     "",
                     currentAppInUse,
                     sessionId,
@@ -1215,7 +1194,7 @@ class ScreenshotService :
             if (!ResearchConfig.SCREENSHOTS_ENABLED) {
                 // No image, but the row keeps sessions, app segments and accessibility data flowing
                 // through the same zip and upload path as a normal capture.
-                val row = ScreenshotData.accessibilityOnlyRow(currentAppInUse, sessionId, user)
+                val row = ScreenshotData.accessibilityOnlyRow(captureState, currentAppInUse, sessionId, user)
                 try {
                     screenCollectorSvc.add(row)
                 } catch (e: Exception) {
@@ -1316,6 +1295,7 @@ class ScreenshotService :
             val filename = "${applicationContext.filesDir.path}/img_${UUID.randomUUID()}Screenshot_$timestamp.jpg"
 
             val screenshotData = ScreenshotData.saveScreenshotData(
+                captureState,
                 filename,
                 appInfo,
                 sessionId,
@@ -1546,6 +1526,7 @@ class ScreenshotService :
                     getForegroundTaskPackageName(this@ScreenshotService)
                 }
                 val marker = ScreenshotData.saveScreenshotData(
+                    captureState,
                     "",
                     appInfo,
                     markerSessionId,

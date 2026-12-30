@@ -7,6 +7,7 @@ import com.screenlake.data.database.ScreenshotDatabase
 import com.screenlake.data.database.ScreenshotState
 import com.screenlake.data.database.entity.UserEntity
 import com.screenlake.data.model.AppInfo
+import com.screenlake.data.repository.CaptureStateRepository
 import com.screenlake.recorder.services.util.ScreenshotData
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -35,7 +36,7 @@ class DisabledRowsZipEligibilityTest {
     @After
     fun close() = db.close()
 
-    private fun disabledRow() = ScreenshotData.accessibilityOnlyRow(app, "session-1", user)
+    private fun disabledRow() = ScreenshotData.accessibilityOnlyRow(CaptureStateRepository(), app, "session-1", user)
 
     @Test
     fun `disabled rows are counted and batched once they have an app segment`() = runBlocking {

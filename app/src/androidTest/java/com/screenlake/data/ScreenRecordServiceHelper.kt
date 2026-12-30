@@ -2,6 +2,7 @@ package com.screenlake.data
 
 import com.screenlake.data.database.entity.ScreenshotEntity
 import com.screenlake.data.model.AppInfo
+import com.screenlake.data.repository.CaptureStateRepository
 import com.screenlake.recorder.constants.ConstantSettings
 import com.screenlake.recorder.services.util.ScreenshotData
 import com.screenlake.recorder.utilities.TimeUtility
@@ -60,6 +61,7 @@ class ScreenRecordServiceHelper {
 
         for (i in 0 until size) {
             val screenshot = ScreenshotData.saveScreenshotData(
+                CaptureStateRepository(),
                 getFileName(),
                 AppInfo(getNextApp(), ""),
                 getNextSessionId(),

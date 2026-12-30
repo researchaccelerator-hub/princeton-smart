@@ -2,17 +2,19 @@ package com.screenlake.recorder.behavior.behaviors.handlers
 
 import com.screenlake.data.database.entity.AccessibilityEventEntity
 import com.screenlake.data.enums.BehavioralEvents
+import com.screenlake.data.repository.CaptureStateRepository
 import com.screenlake.data.repository.GeneralOperationsRepository
 import com.screenlake.recorder.constants.ConstantSettings
-import com.screenlake.recorder.services.ScreenshotService
 import com.screenlake.recorder.services.util.ScreenshotData
 import javax.inject.Inject
 import javax.inject.Singleton
 import timber.log.Timber
 
 @Singleton
-class SelectedEventHandler @Inject constructor(private val generalOperationsRepository: GeneralOperationsRepository) :
-    EventHandler {
+class SelectedEventHandler @Inject constructor(
+    private val generalOperationsRepository: GeneralOperationsRepository,
+    private val captureState: CaptureStateRepository
+) : EventHandler {
 
     override fun canHandleEvent(event: AccessibilityEventEntity): Boolean {
         // Check if the event involves text seen on the screen
@@ -36,7 +38,7 @@ class SelectedEventHandler @Inject constructor(private val generalOperationsRepo
         if (accessibilityEventConverted?.text?.trim()?.isNotEmpty() == true &&
             accessibilityEventConverted.text != "[]"
         ) {
-            val isRestrictedApp = ScreenshotService.isRestrictedApp(accessibilityEventConverted.packageName)
+            val isRestrictedApp = captureState.isRestrictedApp(accessibilityEventConverted.packageName)
 
             if (isRestrictedApp) return
 

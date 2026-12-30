@@ -8,6 +8,7 @@ import com.screenlake.data.database.ScreenshotDatabase
 import com.screenlake.data.database.ScreenshotState
 import com.screenlake.data.database.entity.UserEntity
 import com.screenlake.data.model.AppInfo
+import com.screenlake.data.repository.CaptureStateRepository
 import com.screenlake.recorder.constants.ConstantSettings
 import com.screenlake.recorder.constants.ResearchConfig
 import com.screenlake.recorder.services.util.ScreenshotData
@@ -26,7 +27,7 @@ import org.robolectric.annotation.Config
 
 /**
  * Characterization of restricted-app filtering: which package names are treated as restricted by
- * [ScreenshotService.isRestrictedApp], and what the capture row looks like when they are.
+ * [CaptureStateRepository.isRestrictedApp], and what the capture row looks like when they are.
  *
  * Not covered, because they need a production change or a device: the capture loop in
  * ScreenshotService.takeScreenshot, TouchAccessibilityService's APP_RESTRICTED event and the
@@ -41,55 +42,40 @@ class RestrictedAppFilteringCharacterizationTest {
     private val user = UserEntity(emailHash = "hash")
     private val eventTime = Instant.parse("2023-11-14T22:13:20Z")
 
-    private var savedNames: Map<String, String> = emptyMap()
-    private var savedUserRestricted: HashSet<String>? = null
-
-    @Before
-    fun saveCompanionState() {
-        savedNames = ScreenshotService.appNameVsPackageName
-        savedUserRestricted = ScreenshotService.restrictedApps.value
-        ScreenshotService.appNameVsPackageName = emptyMap()
-        ScreenshotService.restrictedApps.value = hashSetOf()
-    }
-
-    @After
-    fun restoreCompanionState() {
-        ScreenshotService.appNameVsPackageName = savedNames
-        ScreenshotService.restrictedApps.value = savedUserRestricted ?: hashSetOf()
-    }
+    private val captureState = CaptureStateRepository()
 
     // ---- isRestrictedApp ----
 
     @Test
     fun `null and empty package names are never restricted`() {
-        assertFalse(ScreenshotService.isRestrictedApp(null))
-        assertFalse(ScreenshotService.isRestrictedApp(""))
+        assertFalse(captureState.isRestrictedApp(null))
+        assertFalse(captureState.isRestrictedApp(""))
     }
 
     @Test
     fun `an unknown package is not restricted`() {
-        assertFalse(ScreenshotService.isRestrictedApp("com.example.notes"))
+        assertFalse(captureState.isRestrictedApp("com.example.notes"))
     }
 
     @Test
     fun `built in list entries are restricted`() {
-        assertTrue(ScreenshotService.isRestrictedApp(builtIn))
-        assertTrue(ScreenshotService.isRestrictedApp("com.sec.android.app.launcher"))
-        assertTrue(ScreenshotService.isRestrictedApp("com.google.android.apps.nexuslauncher"))
-        assertTrue(ScreenshotService.isRestrictedApp("com.bankofamerica.prepaid"))
+        assertTrue(captureState.isRestrictedApp(builtIn))
+        assertTrue(captureState.isRestrictedApp("com.sec.android.app.launcher"))
+        assertTrue(captureState.isRestrictedApp("com.google.android.apps.nexuslauncher"))
+        assertTrue(captureState.isRestrictedApp("com.bankofamerica.prepaid"))
     }
 
     @Test
     fun `the app itself is restricted under its own application id`() {
-        assertTrue(ScreenshotService.isRestrictedApp(BuildConfig.APPLICATION_ID))
+        assertTrue(captureState.isRestrictedApp(BuildConfig.APPLICATION_ID))
         assertTrue(ConstantSettings.RESTRICTED_APPS.contains(BuildConfig.APPLICATION_ID))
     }
 
     @Test
     fun `built in matching is exact and case sensitive`() {
-        assertFalse(ScreenshotService.isRestrictedApp("com.android.settings.extra"))
-        assertFalse(ScreenshotService.isRestrictedApp("COM.ANDROID.SETTINGS"))
-        assertFalse(ScreenshotService.isRestrictedApp(" com.android.settings"))
+        assertFalse(captureState.isRestrictedApp("com.android.settings.extra"))
+        assertFalse(captureState.isRestrictedApp("COM.ANDROID.SETTINGS"))
+        assertFalse(captureState.isRestrictedApp(" com.android.settings"))
     }
 
     @Test
@@ -109,48 +95,48 @@ class RestrictedAppFilteringCharacterizationTest {
 
     @Test
     fun `a user restricted app is matched by display name through the package map`() {
-        ScreenshotService.appNameVsPackageName = mapOf("com.example.notes" to "Notes")
-        ScreenshotService.restrictedApps.value = hashSetOf("Notes")
+        captureState.setAppNamesByPackage(mapOf("com.example.notes" to "Notes"))
+        captureState.setUserRestrictedAppNames(setOf("Notes"))
 
-        assertTrue(ScreenshotService.isRestrictedApp("com.example.notes"))
+        assertTrue(captureState.isRestrictedApp("com.example.notes"))
     }
 
     @Test
     fun `a user restriction does not apply when the package is missing from the name map`() {
-        ScreenshotService.appNameVsPackageName = emptyMap()
-        ScreenshotService.restrictedApps.value = hashSetOf("Notes")
+        captureState.setAppNamesByPackage(emptyMap())
+        captureState.setUserRestrictedAppNames(setOf("Notes"))
 
-        assertFalse(ScreenshotService.isRestrictedApp("com.example.notes"))
+        assertFalse(captureState.isRestrictedApp("com.example.notes"))
     }
 
     @Test
     fun `a user restriction matches the display name not the package name`() {
-        ScreenshotService.appNameVsPackageName = mapOf("com.example.notes" to "Notes")
-        ScreenshotService.restrictedApps.value = hashSetOf("com.example.notes")
+        captureState.setAppNamesByPackage(mapOf("com.example.notes" to "Notes"))
+        captureState.setUserRestrictedAppNames(setOf("com.example.notes"))
 
-        assertFalse(ScreenshotService.isRestrictedApp("com.example.notes"))
+        assertFalse(captureState.isRestrictedApp("com.example.notes"))
     }
 
     @Test
     fun `two packages sharing a display name are both restricted by one user restriction`() {
         // NOTE: user restrictions are keyed by display name, so restricting one app restricts
         // every installed app that has the same label.
-        ScreenshotService.appNameVsPackageName = mapOf("com.a.notes" to "Notes", "com.b.notes" to "Notes")
-        ScreenshotService.restrictedApps.value = hashSetOf("Notes")
+        captureState.setAppNamesByPackage(mapOf("com.a.notes" to "Notes", "com.b.notes" to "Notes"))
+        captureState.setUserRestrictedAppNames(setOf("Notes"))
 
-        assertTrue(ScreenshotService.isRestrictedApp("com.a.notes"))
-        assertTrue(ScreenshotService.isRestrictedApp("com.b.notes"))
+        assertTrue(captureState.isRestrictedApp("com.a.notes"))
+        assertTrue(captureState.isRestrictedApp("com.b.notes"))
     }
 
     @Test
     fun `an unresolved restricted set value is treated as not user restricted`() {
         // A package absent from the map resolves to the name "", so "" in the set would match it.
-        ScreenshotService.appNameVsPackageName = emptyMap()
-        ScreenshotService.restrictedApps.value = hashSetOf("")
+        captureState.setAppNamesByPackage(emptyMap())
+        captureState.setUserRestrictedAppNames(setOf(""))
 
         // NOTE: an empty display name in the user set restricts every package missing from the
         // name map.
-        assertTrue(ScreenshotService.isRestrictedApp("com.example.notes"))
+        assertTrue(captureState.isRestrictedApp("com.example.notes"))
     }
 
     // ---- row written for a restricted capture ----
@@ -159,6 +145,7 @@ class RestrictedAppFilteringCharacterizationTest {
     fun `restricted row has the Restricted state, no image and the restricted flag`() {
         // This is the call ScreenshotService.takeScreenshot makes for a restricted foreground app.
         val row = ScreenshotData.saveScreenshotData(
+            captureState,
             "",
             AppInfo(builtIn, "Settings"),
             "sess-1",
@@ -186,6 +173,7 @@ class RestrictedAppFilteringCharacterizationTest {
     @Test
     fun `a restricted package is flagged restricted even if the caller passes false`() {
         val row = ScreenshotData.saveScreenshotData(
+            captureState,
             "",
             AppInfo(builtIn, "Settings"),
             "sess-1",
@@ -203,6 +191,7 @@ class RestrictedAppFilteringCharacterizationTest {
     @Test
     fun `an unrestricted package with the restricted flag passed is flagged restricted`() {
         val row = ScreenshotData.saveScreenshotData(
+            captureState,
             "",
             AppInfo("com.example.notes", "Notes"),
             "sess-1",
@@ -218,6 +207,7 @@ class RestrictedAppFilteringCharacterizationTest {
     @Test
     fun `an unrestricted capture is flagged not restricted`() {
         val row = ScreenshotData.saveScreenshotData(
+            captureState,
             "/files/a/shot.png",
             AppInfo("com.example.notes", "Notes"),
             "sess-1",
@@ -247,6 +237,7 @@ class RestrictedAppFilteringCharacterizationTest {
         try {
             val dao = db.getScreenshotDao()
             val restricted = ScreenshotData.saveScreenshotData(
+                captureState,
                 "",
                 AppInfo(builtIn, "Settings"),
                 "sess-1",

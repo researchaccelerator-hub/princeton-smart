@@ -6,11 +6,13 @@ import androidx.test.core.app.ApplicationProvider
 import com.screenlake.data.database.ScreenshotDatabase
 import com.screenlake.data.database.entity.RestrictedAppPersistentEntity
 import com.screenlake.data.model.RestrictedApp
+import com.screenlake.data.repository.CaptureStateRepository
 import com.screenlake.data.repository.RestrictedAppRepository
 import com.screenlake.recorder.viewmodels.RestrictedAppViewModel
+import io.mockk.every
+import io.mockk.spyk
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
-import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
@@ -27,8 +29,8 @@ import org.robolectric.annotation.Config
 /**
  * AC-1589: a switch on the Apps being Recorded screen must change what the capture filter treats
  * as restricted at once, for the toggled app only. This runs the screen's save path
- * ([RestrictedAppViewModel.updateAppIsUserRestricted]) against a real database and puts its result
- * where RestrictedAppFragment puts it.
+ * ([RestrictedAppViewModel.updateAppIsUserRestricted]) against a real database and checks the
+ * capture filter straight after.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [28], application = Application::class)
@@ -42,48 +44,43 @@ class RestrictedAppToggleTest {
         ScreenshotDatabase::class.java
     ).allowMainThreadQueries().build()
     private val dao = db.getRestrictedAppDao()
-    private val repository = RestrictedAppRepository(ApplicationProvider.getApplicationContext(), dao, Dispatchers.IO)
+    private val captureState = CaptureStateRepository()
+    private val repository = repositoryFor(captureState)
 
-    private var savedNames: Map<String, String> = emptyMap()
-    private var savedUserRestricted: HashSet<String>? = null
+    private fun repositoryFor(state: CaptureStateRepository) =
+        RestrictedAppRepository(ApplicationProvider.getApplicationContext(), dao, state, Dispatchers.IO)
 
     @Before
     fun setUp() = runBlocking {
-        savedNames = ScreenshotService.appNameVsPackageName
-        savedUserRestricted = ScreenshotService.restrictedApps.value
-
         dao.insert(RestrictedAppPersistentEntity(appName = "Clock", packageName = clock, isUserRestricted = false))
         dao.insert(RestrictedAppPersistentEntity(appName = "Notes", packageName = notes, isUserRestricted = true))
 
         // What the service and the record screen load: names by package, and the restricted names.
-        ScreenshotService.appNameVsPackageName = mapOf(clock to "Clock", notes to "Notes")
-        ScreenshotService.restrictedApps.value = repository.userRestrictedAppNames()
+        captureState.setAppNamesByPackage(mapOf(clock to "Clock", notes to "Notes"))
+        captureState.setUserRestrictedAppNames(repository.userRestrictedAppNames())
     }
 
     @After
     fun tearDown() {
-        ScreenshotService.appNameVsPackageName = savedNames
-        ScreenshotService.restrictedApps.value = savedUserRestricted ?: hashSetOf()
         db.close()
     }
 
-    /** The screen's switch: flips the app, saves it, and hands the capture filter the result. */
+    /** The screen's switch: flips the app and saves it. */
     private fun toggle(packageName: String, name: String, restricted: Boolean) = runBlocking {
         val id = dao.getRestrictedAppByPackageName(packageName).single().id
         val app = RestrictedApp(packageName, name, isUserRestricted = restricted, id = id)
-        val viewModel = RestrictedAppViewModel(repository)
-        viewModel.updateAppIsUserRestricted(app) { ScreenshotService.restrictedApps.value = it }
+        RestrictedAppViewModel(repository).updateAppIsUserRestricted(app)
     }
 
     @Test
     fun `switching an app off restricts it at once and keeps the earlier restriction`() {
-        assertFalse(ScreenshotService.isRestrictedApp(clock))
-        assertTrue(ScreenshotService.isRestrictedApp(notes))
+        assertFalse(captureState.isRestrictedApp(clock))
+        assertTrue(captureState.isRestrictedApp(notes))
 
         toggle(clock, "Clock", restricted = true)
 
-        assertTrue(ScreenshotService.isRestrictedApp(clock))
-        assertTrue(ScreenshotService.isRestrictedApp(notes))
+        assertTrue(captureState.isRestrictedApp(clock))
+        assertTrue(captureState.isRestrictedApp(notes))
     }
 
     @Test
@@ -92,48 +89,49 @@ class RestrictedAppToggleTest {
 
         toggle(clock, "Clock", restricted = false)
 
-        assertFalse(ScreenshotService.isRestrictedApp(clock))
-        assertTrue(ScreenshotService.isRestrictedApp(notes))
+        assertFalse(captureState.isRestrictedApp(clock))
+        assertTrue(captureState.isRestrictedApp(notes))
     }
 
     @Test
     fun `the set after a toggle is the saved restrictions by display name`() {
         toggle(clock, "Clock", restricted = true)
 
-        assertEquals(hashSetOf("Clock", "Notes"), ScreenshotService.restrictedApps.value)
+        assertEquals(setOf("Clock", "Notes"), captureState.userRestrictedAppNames)
     }
 
     @Test
-    fun `a slower earlier toggle cannot publish over a later one`() = runBlocking {
-        // The first toggle (Clock off) reads the table, then holds in its publish step until the
-        // second toggle (Notes back on) has published or 1 s has passed. Unserialized, the second
-        // toggle saves, reads and publishes {Clock} first, and the first then publishes its older
-        // read {Clock, Notes}, leaving Notes wrongly restricted.
-        val published = AtomicReference<HashSet<String>>()
+    fun `a slower earlier toggle cannot apply over a later one`() = runBlocking {
+        // The first toggle (Clock off) reads the table, then holds before applying {Clock, Notes}
+        // until the second toggle (Notes back on) has applied {Clock}, or 1 s has passed.
+        // Unserialized, the first then applies its older read last, leaving Notes wrongly restricted.
         val firstHasRead = CountDownLatch(1)
-        val secondPublished = CountDownLatch(1)
-        val viewModel = RestrictedAppViewModel(repository)
+        val secondApplied = CountDownLatch(1)
+        val state = spyk(CaptureStateRepository())
+        every { state.setUserRestrictedAppNames(any()) } answers {
+            val names = firstArg<Set<String>>()
+            if (names == setOf("Clock", "Notes")) {
+                firstHasRead.countDown()
+                secondApplied.await(1, TimeUnit.SECONDS)
+            }
+            callOriginal()
+            if (names == setOf("Clock")) secondApplied.countDown()
+        }
+        val viewModel = RestrictedAppViewModel(repositoryFor(state))
         val clockId = dao.getRestrictedAppByPackageName(clock).single().id
         val notesId = dao.getRestrictedAppByPackageName(notes).single().id
 
         val first = async(Dispatchers.IO) {
-            viewModel.updateAppIsUserRestricted(RestrictedApp(clock, "Clock", true, id = clockId)) {
-                firstHasRead.countDown()
-                secondPublished.await(1, TimeUnit.SECONDS)
-                published.set(it)
-            }
+            viewModel.updateAppIsUserRestricted(RestrictedApp(clock, "Clock", true, id = clockId))
         }
         firstHasRead.await(5, TimeUnit.SECONDS)
         val second = async(Dispatchers.IO) {
-            viewModel.updateAppIsUserRestricted(RestrictedApp(notes, "Notes", false, id = notesId)) {
-                published.set(it)
-                secondPublished.countDown()
-            }
+            viewModel.updateAppIsUserRestricted(RestrictedApp(notes, "Notes", false, id = notesId))
         }
         first.await()
         second.await()
 
-        assertEquals(hashSetOf("Clock"), published.get())
+        assertEquals(setOf("Clock"), state.userRestrictedAppNames)
         assertEquals(hashSetOf("Clock"), repository.userRestrictedAppNames())
     }
 }

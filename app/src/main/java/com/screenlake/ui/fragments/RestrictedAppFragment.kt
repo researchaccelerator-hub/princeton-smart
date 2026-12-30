@@ -20,7 +20,6 @@ import com.screenlake.data.database.entity.RestrictedAppPersistentEntity
 import com.screenlake.data.model.RestrictedApp
 import com.screenlake.databinding.FragmentRestrictedAppsBinding
 import com.screenlake.recorder.adapters.RestrictedAppAdapter
-import com.screenlake.recorder.services.ScreenshotService
 import com.screenlake.recorder.utilities.BaseUtility.toRestrictedApp
 import com.screenlake.recorder.viewmodels.RestrictedAppViewModel
 import dagger.hilt.android.AndroidEntryPoint
@@ -93,14 +92,12 @@ class RestrictedAppFragment : Fragment() {
     }
 
     /**
-     * Saves the choice, then replaces the capture filter's set with the saved restrictions. The set
-     * holds display names, which is what [ScreenshotService.isRestrictedApp] matches; this list
-     * cannot supply them all, because it leaves out apps without an icon and apps sharing one.
-     * The repository runs each toggle's save, read and publish in order, so a quick second tap
-     * cannot be overwritten by the first tap's older read.
+     * Saves the choice. The repository then sets the capture filter's restricted names from the saved
+     * rows, not from this list, which leaves out apps without an icon and apps sharing one, and it
+     * applies toggles in order, so a quick second tap cannot be overwritten by the first.
      */
     private fun updateRestrictedApp(restrictedApp: RestrictedApp) = lifecycleScope.launch {
-        viewModel.updateAppIsUserRestricted(restrictedApp) { ScreenshotService.restrictedApps.postValue(it) }
+        viewModel.updateAppIsUserRestricted(restrictedApp)
     }
 
     private fun updateAdapter(restrictedApp: RestrictedApp) {

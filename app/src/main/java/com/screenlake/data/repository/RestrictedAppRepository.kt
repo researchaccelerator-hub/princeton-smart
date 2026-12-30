@@ -21,23 +21,23 @@ import kotlinx.coroutines.withContext
 class RestrictedAppRepository @Inject constructor(
     private val context: Context,
     private val restrictedAppDao: RestrictedAppDao,
+    private val captureState: CaptureStateRepository,
     @IoDispatcher private val ioDispatcher: CoroutineDispatcher
 ) {
     val allApps: Flow<List<RestrictedAppPersistentEntity>> = restrictedAppDao.getAllRestrictedAppsFlow()
 
-    /** Serializes [saveUserRestriction] so toggles publish in the order they were saved. */
+    /** Serializes [saveUserRestriction] so toggles reach the capture filter in the order they were saved. */
     private val userRestrictionLock = Mutex()
 
     /**
-     * Saves one app's user restriction, reads the user-restricted names that result, and hands them
-     * to [publish], all under one lock. Without it, two quick toggles could each read the table and
-     * the earlier, staler read could be published last, dropping the later restriction.
+     * Saves one app's user restriction, then sets the capture filter's user-restricted names to the
+     * saved ones, all under one lock. Without it, two quick toggles could each read the table and
+     * the earlier, staler read could be set last, dropping the later restriction.
      */
-    suspend fun saveUserRestriction(restrictedApp: RestrictedApp, publish: (HashSet<String>) -> Unit) =
-        userRestrictionLock.withLock {
-            updateAppIsUserRestricted(restrictedApp)
-            publish(userRestrictedAppNames())
-        }
+    suspend fun saveUserRestriction(restrictedApp: RestrictedApp) = userRestrictionLock.withLock {
+        updateAppIsUserRestricted(restrictedApp)
+        captureState.setUserRestrictedAppNames(userRestrictedAppNames())
+    }
 
     suspend fun updateAppIsUserRestricted(restrictedAPP: RestrictedApp) {
         restrictedAPP.id?.let {
@@ -50,7 +50,7 @@ class RestrictedAppRepository @Inject constructor(
 
     /**
      * Display names of the apps the participant switched off, read from the saved rows. This is the
-     * key [com.screenlake.recorder.services.ScreenshotService.isRestrictedApp] matches user
+     * key [CaptureStateRepository.isRestrictedApp] matches user
      * restrictions on, and the same set the service and the record screen load.
      */
     suspend fun userRestrictedAppNames(): HashSet<String> = withContext(ioDispatcher) {

@@ -2,6 +2,7 @@ package com.screenlake.data.repository
 
 import android.os.Handler
 import android.os.Looper
+import com.screenlake.recorder.constants.ConstantSettings
 import com.screenlake.recorder.constants.ResearchConfig
 import java.util.concurrent.atomic.AtomicBoolean
 import javax.inject.Inject
@@ -10,6 +11,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import timber.log.Timber
 
 /**
  * Process-wide runtime state shared between the capture service, the workers and the screens,
@@ -93,6 +95,50 @@ class CaptureStateRepository @Inject constructor() {
 
     /** Returns whether the prompt was suppressed, and lifts the suppression for the next resume. */
     fun consumeProjectionPromptSuppression(): Boolean = projectionPromptSuppressedUntilUnlock.getAndSet(false)
+
+    /**
+     * Display names of the apps the participant switched off in Settings > Apps being Recorded.
+     * [isRestrictedApp] matches user restrictions by display name, so an app's package name here
+     * restricts nothing. Nothing observes it: capture reads it at each check, so writes apply at once.
+     */
+    @Volatile
+    var userRestrictedAppNames: Set<String> = emptySet()
+        private set
+
+    /** Each installed app's display name by package name, loaded by the service at start. */
+    @Volatile
+    var appNamesByPackage: Map<String, String> = emptyMap()
+        private set
+
+    fun setUserRestrictedAppNames(names: Set<String>) {
+        userRestrictedAppNames = names.toSet()
+    }
+
+    fun setAppNamesByPackage(namesByPackage: Map<String, String>) {
+        appNamesByPackage = namesByPackage.toMap()
+    }
+
+    /**
+     * Whether capture must skip [packageName]: it is on the built-in or study block list, or the
+     * participant switched off an app with the same display name. The study allow list overrides
+     * all three. A null or empty package name is never restricted.
+     */
+    fun isRestrictedApp(packageName: String?): Boolean {
+        if (packageName.isNullOrEmpty()) return false
+
+        if (ResearchConfig.ALLOWED_APPS_OVERRIDE.contains(packageName)) return false
+
+        val name = appNamesByPackage.getOrDefault(packageName, "")
+        val restricted = ConstantSettings.RESTRICTED_APPS.contains(packageName) ||
+            ResearchConfig.ADDITIONAL_BLOCKED_APPS.contains(packageName) ||
+            userRestrictedAppNames.contains(name)
+
+        if (restricted) {
+            Timber.tag("RestrictedApps").d("*** Restricted App: %s ***", name)
+        }
+
+        return restricted
+    }
 
     private val _status = MutableStateFlow(ServiceStatus())
 

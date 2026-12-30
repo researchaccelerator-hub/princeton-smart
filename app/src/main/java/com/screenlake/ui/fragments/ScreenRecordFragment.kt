@@ -62,8 +62,6 @@ import com.screenlake.recorder.constants.ResearchConfig
 import com.screenlake.recorder.screenshot.ScreenCollector
 import com.screenlake.recorder.services.RecordingState
 import com.screenlake.recorder.services.ScreenshotService
-import com.screenlake.recorder.services.ScreenshotService.Companion.appNameVsPackageName
-import com.screenlake.recorder.services.ScreenshotService.Companion.restrictedApps
 import com.screenlake.recorder.services.TouchAccessibilityService
 import com.screenlake.recorder.services.UploadWorker
 import com.screenlake.recorder.services.ZipFileWorker
@@ -213,7 +211,7 @@ class ScreenRecordFragment : Fragment(R.layout.fragment_screen_record) {
 
             val restricted = allApps.filter { it.isUserRestricted }.map { it.appName }.toHashSet()
 
-            restrictedApps.postValue(restricted)
+            captureState.setUserRestrictedAppNames(restricted)
         }
 
         checkConnectionStatus()

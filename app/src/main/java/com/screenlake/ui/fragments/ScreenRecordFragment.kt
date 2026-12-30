@@ -859,7 +859,7 @@ class ScreenRecordFragment : Fragment(R.layout.fragment_screen_record) {
             .collect { show(String.format(Locale.getDefault(), "%d", it)) }
 
     private fun uploadCommand() {
-        ScreenshotService.manualOcr.postValue(true)
+        captureState.postOcrRequested(true)
     }
 
     private suspend fun saveLog(event: String, msg: String) {

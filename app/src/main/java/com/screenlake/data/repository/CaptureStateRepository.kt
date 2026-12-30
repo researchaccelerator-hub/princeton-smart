@@ -4,6 +4,7 @@ import android.os.Handler
 import android.os.Looper
 import com.screenlake.recorder.constants.ConstantSettings
 import com.screenlake.recorder.constants.ResearchConfig
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -180,6 +181,50 @@ class CaptureStateRepository @Inject constructor() {
         postPauseTiming(DEFAULT_PAUSE_MILLIS)
     }
 
+    private val _ocrRequested = MutableStateFlow<Boolean?>(null)
+
+    /**
+     * The participant pressed Upload while recording: the capture loop runs OCR now, and the Stats
+     * screen keeps its Upload button disabled until the run clears it. Null until first set in
+     * this process. Writes are posted, as they were with LiveData.
+     */
+    val ocrRequested: StateFlow<Boolean?> = _ocrRequested.asStateFlow()
+
+    val isOcrRequested: Boolean? get() = _ocrRequested.value
+
+    fun postOcrRequested(requested: Boolean) = ocrRequestedPoster.post(requested)
+
+    @Volatile
+    private var screenOffGate: Boolean? = null
+
+    /**
+     * Armed by an unlock, disarmed by the first screen-off after it, so ScreenStateReceiver reports
+     * one screen-off (which ends the session) per unlock. Null until first set in this process.
+     */
+    val isScreenOffGateArmed: Boolean? get() = screenOffGate
+
+    fun setScreenOffGateArmed(armed: Boolean?) {
+        screenOffGate = armed
+    }
+
+    fun postScreenOffGateArmed(armed: Boolean) = screenOffGatePoster.post(armed)
+
+    /** A fresh service, or sign-out: no OCR requested, and the screen-off gate armed. */
+    fun postInitialScreenAndOcrFlags() {
+        postOcrRequested(false)
+        postScreenOffGateArmed(true)
+    }
+
+    private val zippedFileNames = ConcurrentHashMap.newKeySet<String>()
+
+    /**
+     * Records that a screenshot file went into a zip in this process. Returns false when the name
+     * was already recorded, which the zip worker logs as a duplicate. Never cleared.
+     */
+    fun recordZippedFileName(fileName: String): Boolean = zippedFileNames.add(fileName)
+
+    private val ocrRequestedPoster = MainThreadPoster<Boolean> { v -> _ocrRequested.value = v }
+    private val screenOffGatePoster = MainThreadPoster<Boolean> { setScreenOffGateArmed(it) }
     private val runningPoster = MainThreadPoster<Boolean> { setRunning(it) }
     private val pausedPoster = MainThreadPoster<Boolean> { setPaused(it) }
     private val pausedTimerPoster = MainThreadPoster<String> { setPausedTimer(it) }

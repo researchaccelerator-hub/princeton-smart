@@ -12,8 +12,10 @@ import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.widget.SwitchCompat
 import androidx.fragment.app.Fragment
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import androidx.room.Dao
@@ -26,7 +28,6 @@ import com.screenlake.data.database.dao.ScreenshotDao
 import com.screenlake.data.model.AppStat
 import com.screenlake.data.repository.CaptureStateRepository
 import com.screenlake.di.DatabaseModule
-import com.screenlake.recorder.services.ScreenshotService
 import com.screenlake.recorder.services.UploadWorker
 import com.screenlake.recorder.services.ZipFileWorker
 import com.screenlake.recorder.services.util.SharedPreferencesUtil
@@ -93,7 +94,7 @@ class ScreenshotStatsFragment : Fragment() {
             WorkerProgressManager.clear()
             if (captureState.isRunning == true) {
                 WorkerProgressManager.updateProgress("Manual OCR zip and upload requested.")
-                ScreenshotService.manualOcr.postValue(true)
+                captureState.postOcrRequested(true)
             } else {
                 // OCR runs in the recording service, so with recording stopped only screenshots
                 // that already have their text are zipped; the rest upload after recording restarts.
@@ -104,9 +105,13 @@ class ScreenshotStatsFragment : Fragment() {
             uploadButton.isEnabled = false
         }
 
-        ScreenshotService.manualOcr.observe(viewLifecycleOwner) {
-            updateUploadButton()
-            updateUploadProgressLinkVisibility()
+        viewLifecycleOwner.lifecycleScope.launch {
+            viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                captureState.ocrRequested.collect {
+                    updateUploadButton()
+                    updateUploadProgressLinkVisibility()
+                }
+            }
         }
 
         // WorkManager tags every request with its worker class, so these cover the hourly jobs
@@ -217,7 +222,7 @@ class ScreenshotStatsFragment : Fragment() {
             tvOcrCompleteCount.text = getString(R.string.stats_ocr_completed, ocrCompleteCount)
             tvNullAppSegmentCount.text = getString(R.string.stats_no_app_segment, nullAppSegmentCount)
             lastOcrTimeView.text =
-                getString(R.string.stats_last_ocr, lastOcrTime, ScreenshotService.manualOcr.value.toString())
+                getString(R.string.stats_last_ocr, lastOcrTime, captureState.isOcrRequested.toString())
             lastUploadTime.text =
                 getString(
                     R.string.stats_last_upload_time,
@@ -274,7 +279,7 @@ class ScreenshotStatsFragment : Fragment() {
     }
 
     private fun updateUploadButton() {
-        val busy = ScreenshotService.manualOcr.value == true || zipQueued || zipRunning || uploadRunning
+        val busy = captureState.isOcrRequested == true || zipQueued || zipRunning || uploadRunning
         if (uploadButtonBusy && !busy) loadScreenshotStats()
         uploadButtonBusy = busy
         uploadButton.isEnabled = !busy
@@ -284,7 +289,7 @@ class ScreenshotStatsFragment : Fragment() {
     private fun updateUploadProgressLinkVisibility() {
         val hasLog = !WorkerProgressManager.progressUpdates.value.isNullOrBlank()
         viewUploadProgressTextView.visibility =
-            if (ScreenshotService.manualOcr.value == true || hasLog) View.VISIBLE else View.INVISIBLE
+            if (captureState.isOcrRequested == true || hasLog) View.VISIBLE else View.INVISIBLE
     }
 
     private fun updateLogDisplay(logTextView: TextView, logString: String) {

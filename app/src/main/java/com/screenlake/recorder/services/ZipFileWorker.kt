@@ -10,6 +10,7 @@ import com.screenlake.BuildConfig
 import com.screenlake.data.database.entity.ScreenshotEntity
 import com.screenlake.data.database.entity.ScreenshotZipEntity
 import com.screenlake.data.database.entity.UserEntity
+import com.screenlake.data.repository.CaptureStateRepository
 import com.screenlake.data.repository.GeneralOperationsRepository
 import com.screenlake.recorder.constants.ConstantSettings
 import com.screenlake.recorder.constants.ResearchConfig
@@ -40,7 +41,8 @@ import timber.log.Timber
 class ZipFileWorker @AssistedInject constructor(
     @Assisted context: Context,
     @Assisted workerParams: WorkerParameters,
-    private val generalOperationsRepository: GeneralOperationsRepository
+    private val generalOperationsRepository: GeneralOperationsRepository,
+    private val captureState: CaptureStateRepository
 ) : CoroutineWorker(context, workerParams) {
 
     private var userObj: UserEntity? = null
@@ -206,12 +208,10 @@ class ZipFileWorker @AssistedInject constructor(
     fun findDuplicates(screenshots: List<ScreenshotEntity>, zipFileId: UUID) {
         for (screenshot in screenshots) {
             if (screenshot.fileName.toString().isEmpty()) return
-            if (ScreenshotService.screenshotZipDuplicateTracker.contains(screenshot.fileName.toString())) {
+            if (!captureState.recordZippedFileName(screenshot.fileName.toString())) {
                 generalOperationsRepository.saveLogInBackground(
                     "<< $runId >>Zip file id: $zipFileId: Duplicate screenshot found: ${screenshot.fileName}"
                 )
-            } else {
-                ScreenshotService.screenshotZipDuplicateTracker.add(screenshot.fileName.toString())
             }
         }
     }

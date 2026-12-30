@@ -28,11 +28,12 @@ import androidx.lifecycle.MutableLiveData
 import androidx.lifecycle.lifecycleScope
 import androidx.navigation.findNavController
 import androidx.preference.PreferenceManager
-import com.amplifyframework.core.Amplify
 import com.screenlake.data.repository.CaptureStateRepository
 import com.screenlake.data.repository.LogRepository
 import com.screenlake.data.repository.UserRepository
 import com.screenlake.databinding.ActivityMainBinding
+import com.screenlake.recorder.authentication.AuthRepository
+import com.screenlake.recorder.authentication.AuthResult
 import com.screenlake.recorder.constants.ConstantSettings
 import com.screenlake.recorder.constants.ResearchConfig
 import com.screenlake.recorder.services.AuthRecoveryCoordinator
@@ -62,6 +63,9 @@ class MainActivity :
 
     @Inject
     lateinit var captureState: CaptureStateRepository
+
+    @Inject
+    lateinit var authRepository: AuthRepository
 
     private lateinit var binding: ActivityMainBinding // ViewBinding instance
     private val mainViewModel: MainViewModel by viewModels()
@@ -334,10 +338,10 @@ class MainActivity :
         R.id.action_restricted_apps -> true
 
         R.id.logout -> {
-            Amplify.Auth.signOut(
-                { Timber.tag("AuthQuickStart").d("Sign out failed") },
-                { Timber.tag("AuthQuickStart").d("Sign out failed: $it") }
-            )
+            lifecycleScope.launch {
+                val result = authRepository.signOut()
+                if (result is AuthResult.Failure) Timber.tag("AuthQuickStart").d("Sign out failed: ${result.error}")
+            }
             true
         }
 

@@ -5,18 +5,17 @@ import android.widget.Toast
 import androidx.lifecycle.MutableLiveData
 import com.amazonaws.mobile.auth.core.internal.util.ThreadUtils.runOnUiThread
 import com.amplifyframework.auth.AuthException
-import com.amplifyframework.auth.AuthUserAttributeKey
 import com.amplifyframework.auth.cognito.AWSCognitoAuthSession
-import com.amplifyframework.auth.options.AuthSignUpOptions
-import com.amplifyframework.core.Amplify
 import com.screenlake.data.repository.AmplifyRepository
+import com.screenlake.di.ApplicationScope
 import com.screenlake.recorder.services.util.CognitoErrorHelper
 import com.screenlake.ui.fragments.onboarding.RegisterConfirmPassword
-import dagger.hilt.android.qualifiers.ApplicationContext
 import java.security.MessageDigest
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import timber.log.Timber
 
@@ -24,7 +23,8 @@ import timber.log.Timber
 class CloudAuthentication @Inject constructor(
     private val amplifyRepository: AmplifyRepository,
     private val credentialStore: CredentialStore,
-    @ApplicationContext private val appContext: Context
+    private val authRepository: AuthRepository,
+    @ApplicationScope private val appScope: CoroutineScope
 ) {
 
     /**
@@ -62,11 +62,19 @@ class CloudAuthentication @Inject constructor(
     }
 
     /**
-     * Automatically signs in the user with the stored credentials.
+     * Automatically signs in the user with the stored credentials. Returns at once; the sign-in
+     * finishes in the background and its result is only logged.
      */
     fun autoSignIn() {
         val creds = credentialStore.getStoredCredentials()
-        signInAsync(creds.email, creds.password)
+        appScope.launch {
+            when (val result = authRepository.signIn(creds.email, creds.password)) {
+                is SignInResult.Done -> Timber.d("Sign in result: ${result.nextStep}")
+                is SignInResult.NextStep -> Timber.d("Sign in result: ${result.nextStep}")
+                is SignInResult.UserNotConfirmed -> Timber.e("Sign in error: ${result.error}")
+                is SignInResult.Failure -> Timber.e("Sign in error: ${result.error}")
+            }
+        }
     }
 
     /**
@@ -94,10 +102,12 @@ class CloudAuthentication @Inject constructor(
      */
     fun signOut(isLoggedOut: MutableLiveData<Boolean>) {
         credentialStore.clearCredentials()
-        Amplify.Auth.signOut(
-            { isLoggedOut.postValue(true) },
-            { error -> Timber.e("Sign out error: $error") }
-        )
+        appScope.launch {
+            when (val result = authRepository.signOut()) {
+                AuthResult.Success -> isLoggedOut.postValue(true)
+                is AuthResult.Failure -> Timber.e("Sign out error: ${result.error}")
+            }
+        }
     }
 
     /**
@@ -106,59 +116,22 @@ class CloudAuthentication @Inject constructor(
      * @param password The password.
      */
     fun signUp(password: String, context: Context) {
-        val options = AuthSignUpOptions.builder()
-            .userAttribute(AuthUserAttributeKey.email(), amplifyRepository.email)
-            .build()
+        val email = amplifyRepository.email
+        appScope.launch {
+            when (val result = authRepository.signUp(email, password)) {
+                AuthResult.Success -> RegisterConfirmPassword.isRegisteredIn.postValue(true)
 
-        Amplify.Auth.signUp(
-            amplifyRepository.email,
-            password,
-            options,
-            { result ->
-                Timber.d("Sign up result: $result")
-                RegisterConfirmPassword.isRegisteredIn.postValue(true)
-            },
-            { error ->
-                RegisterConfirmPassword.isRegisteredIn.postValue(false)
-                val errorMessage = CognitoErrorHelper.getSignUpMessage(context, error)
-                RegisterConfirmPassword.loginErrorMsg.postValue(errorMessage)
-                runOnUiThread {
-                    Toast.makeText(context, errorMessage, Toast.LENGTH_LONG).show()
+                is AuthResult.Failure -> {
+                    val error = result.error
+                    RegisterConfirmPassword.isRegisteredIn.postValue(false)
+                    val errorMessage = CognitoErrorHelper.getSignUpMessage(context, error)
+                    RegisterConfirmPassword.loginErrorMsg.postValue(errorMessage)
+                    runOnUiThread {
+                        Toast.makeText(context, errorMessage, Toast.LENGTH_LONG).show()
+                    }
+                    Timber.e("Sign up error: $error")
                 }
-                Timber.e("Sign up error: $error")
             }
-        )
-    }
-
-    companion object {
-        /**
-         * Signs in the user with the provided email and password.
-         *
-         * @param email The email.
-         * @param password The password.
-         */
-        fun signIn(email: String, password: String) {
-            Amplify.Auth.signIn(
-                email,
-                password,
-                { result -> Timber.d("Sign in result: $result") },
-                { error -> Timber.e("Sign in error: $error") }
-            )
-        }
-
-        /**
-         * Signs in the user asynchronously with the provided email and password.
-         *
-         * @param email The email.
-         * @param password The password.
-         */
-        fun signInAsync(email: String, password: String) {
-            Amplify.Auth.signIn(
-                email,
-                password,
-                { result -> Timber.d("Sign in result: $result") },
-                { error -> Timber.e("Sign in error: $error") }
-            )
         }
     }
 }

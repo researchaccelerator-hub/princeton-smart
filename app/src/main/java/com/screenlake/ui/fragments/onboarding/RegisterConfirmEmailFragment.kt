@@ -10,12 +10,12 @@ import androidx.fragment.app.Fragment
 import androidx.lifecycle.MutableLiveData
 import androidx.lifecycle.lifecycleScope
 import androidx.navigation.fragment.findNavController
-import com.amplifyframework.auth.AuthException
-import com.amplifyframework.core.Amplify
 import com.screenlake.MainActivity
 import com.screenlake.R
 import com.screenlake.data.repository.AmplifyRepository
 import com.screenlake.databinding.FragmentRegisterConfirmEmailBinding
+import com.screenlake.recorder.authentication.AuthRepository
+import com.screenlake.recorder.authentication.AuthResult
 import com.screenlake.recorder.authentication.CloudAuthentication
 import com.screenlake.recorder.constants.ConstantSettings
 import com.screenlake.recorder.services.util.CognitoErrorHelper
@@ -33,6 +33,9 @@ class RegisterConfirmEmailFragment : Fragment() {
 
     @Inject
     lateinit var cloudAuthentication: CloudAuthentication
+
+    @Inject
+    lateinit var authRepository: AuthRepository
 
     private var isConfirmed = MutableLiveData<Boolean>()
     private var errorMsg = MutableLiveData<String>()
@@ -100,29 +103,26 @@ class RegisterConfirmEmailFragment : Fragment() {
     }
 
     private suspend fun handleUserNotConfirmed(email: String) {
-        try {
-            val result = com.amplifyframework.kotlin.core.Amplify.Auth.resendSignUpCode(email)
-            Timber.tag("AuthQuickstart").d("Code was sent again: $result.")
-        } catch (error: AuthException) {
-            Timber.tag("AuthQuickstart").e("Failed to resend code: $error")
+        val result = authRepository.resendSignUpCode(email)
+        if (result is AuthResult.Failure) {
+            Timber.tag("AuthQuickstart").e("Failed to resend code: ${result.error}")
         }
     }
 
     fun confirmSignUp(confirmationCode: String) {
         val appContext = requireContext().applicationContext
-        Amplify.Auth.confirmSignUp(
-            amplifyRepository.email,
-            confirmationCode,
-            {
-                Timber.d("Confirmed sign up: $it")
-                isConfirmed.postValue(true)
-            },
-            {
-                Timber.e("Failed to confirm sign up: $it")
-                errorMsg.postValue(CognitoErrorHelper.getReadableMessage(appContext, it))
-                isConfirmed.postValue(false)
+        // Tied to the view, so a late answer is dropped once the participant has left this screen.
+        viewLifecycleOwner.lifecycleScope.launch {
+            when (val result = authRepository.confirmSignUp(amplifyRepository.email, confirmationCode)) {
+                AuthResult.Success -> isConfirmed.postValue(true)
+
+                is AuthResult.Failure -> {
+                    Timber.e("Failed to confirm sign up: ${result.error}")
+                    errorMsg.postValue(CognitoErrorHelper.getReadableMessage(appContext, result.error))
+                    isConfirmed.postValue(false)
+                }
             }
-        )
+        }
     }
 
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View {

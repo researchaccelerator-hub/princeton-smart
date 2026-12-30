@@ -12,17 +12,24 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.MutableLiveData
 import androidx.lifecycle.Observer
+import androidx.lifecycle.lifecycleScope
 import androidx.navigation.fragment.findNavController
-import com.amplifyframework.core.Amplify
 import com.screenlake.R
 import com.screenlake.databinding.FragmentEnterEmailPasswordResetBinding
+import com.screenlake.recorder.authentication.AuthRepository
+import com.screenlake.recorder.authentication.AuthResult
 import com.screenlake.recorder.services.util.CognitoErrorHelper
 import com.screenlake.recorder.utilities.HardwareChecks
 import dagger.hilt.android.AndroidEntryPoint
+import javax.inject.Inject
+import kotlinx.coroutines.launch
 import timber.log.Timber
 
 @AndroidEntryPoint
 class ResetPasswordForEmailFragment : Fragment() {
+
+    @Inject
+    lateinit var authRepository: AuthRepository
 
     private var _binding: FragmentEnterEmailPasswordResetBinding? = null
     private val binding get() = _binding!!
@@ -93,18 +100,18 @@ class ResetPasswordForEmailFragment : Fragment() {
 
     private fun resetPasswordRequest(username: String) {
         val appContext = requireContext().applicationContext
-        Amplify.Auth.resetPassword(
-            username,
-            {
-                isResetRequestSent.postValue(true)
-                Timber.tag("ResetPassword").d("Password reset OK: $it")
-            },
-            {
-                isResetRequestSent.postValue(false)
-                resetErrorMsg.postValue(CognitoErrorHelper.getReadableMessage(appContext, it))
-                Timber.tag("ResetPassword").d("Password reset failed $it")
+        // Tied to the view, so a late answer is dropped once the participant has left this screen.
+        viewLifecycleOwner.lifecycleScope.launch {
+            when (val result = authRepository.resetPassword(username)) {
+                AuthResult.Success -> isResetRequestSent.postValue(true)
+
+                is AuthResult.Failure -> {
+                    isResetRequestSent.postValue(false)
+                    resetErrorMsg.postValue(CognitoErrorHelper.getReadableMessage(appContext, result.error))
+                    Timber.tag("ResetPassword").d("Password reset failed ${result.error}")
+                }
             }
-        )
+        }
     }
 
     fun Fragment.hideKeyboard() {

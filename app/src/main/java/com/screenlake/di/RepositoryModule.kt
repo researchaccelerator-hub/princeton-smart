@@ -16,6 +16,8 @@ import com.screenlake.data.repository.ScreenshotZipRepository
 import com.screenlake.data.repository.SessionRepository
 import com.screenlake.data.repository.SettingsRepository
 import com.screenlake.data.repository.UploadStatsRepository
+import com.screenlake.recorder.authentication.AmplifyAuthRepository
+import com.screenlake.recorder.authentication.AuthRepository
 import com.screenlake.recorder.authentication.CredentialStore
 import com.screenlake.recorder.authentication.EncryptedCredentialsStore
 import dagger.Binds
@@ -54,4 +56,7 @@ internal abstract class RepositoryModule {
 
     @Binds
     abstract fun bindCredentialStore(impl: EncryptedCredentialsStore): CredentialStore
+
+    @Binds
+    abstract fun bindAuthRepository(impl: AmplifyAuthRepository): AuthRepository
 }

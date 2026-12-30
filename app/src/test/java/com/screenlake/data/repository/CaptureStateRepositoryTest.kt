@@ -6,9 +6,11 @@ import java.util.concurrent.CyclicBarrier
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.concurrent.thread
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class CaptureStateRepositoryTest {
@@ -286,5 +288,26 @@ class CaptureStateRepositoryTest {
 
         assertEquals("hash1", repository.user.emailHash)
         assertSame(participant, repository.user)
+    }
+
+    @Test
+    fun `a keep values request is consumed by the first check`() {
+        assertFalse(repository.consumeKeepValuesOnNextCreate())
+
+        repository.markKeepValuesOnNextCreate()
+
+        assertTrue(repository.consumeKeepValuesOnNextCreate())
+        assertFalse(repository.consumeKeepValuesOnNextCreate())
+    }
+
+    @Test
+    fun `the stopped session id is unset until a stop sets it and can be cleared`() {
+        assertNull(repository.stoppedSessionId)
+
+        repository.setStoppedSessionId("s1")
+        assertEquals("s1", repository.stoppedSessionId)
+
+        repository.setStoppedSessionId(null)
+        assertNull(repository.stoppedSessionId)
     }
 }

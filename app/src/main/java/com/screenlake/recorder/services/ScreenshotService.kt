@@ -96,13 +96,7 @@ class ScreenshotService :
     ScreenStateReceiver.ScreenStateCallback {
     companion object {
 
-        // Written by ScreenRecordFragment.updateMediaProjectionInService(); the service
-        // uses its own private mediaProjection instance, but this companion reference
-        // must remain for the fragment to compile.
-        var projection: MediaProjection? = null
-
         val framesPerSecondConst: Double get() = ResearchConfig.ACTIVE_PRESET.fps
-        var framesPerSecond: Double = ResearchConfig.ACTIVE_PRESET.fps
         const val NOTIFICATION_ID = 1337
         const val CHANNEL_ID = "screenshot_service_channel"
         const val INTERRUPTION_CHANNEL_ID = "screen_sharing_interruption_v2"
@@ -141,16 +135,6 @@ class ScreenshotService :
         private const val BATCH_SIZE = 10 // Number of images to process per batch
         private const val OCR_IMAGE_THRESHOLD = 5 // Minimum number of images to trigger OCR
         private const val OCR_FETCH_BATCH_SIZE = 100
-
-        // Set when a Stop ends the service. The next instance in this process then keeps the
-        // companion values (for example settings changed in the app) instead of resetting them,
-        // as they were kept when the stopped service stayed alive. A new process starts false.
-        private var keepValuesOnNextCreate = false
-
-        // Id of the session a Stop saved as USER_STOP. While set, the next capture start must begin
-        // a new session instead of adding rows to the one that was saved. Cleared when it does.
-        @Volatile
-        private var stoppedSessionId: String? = null
 
         fun isMediaProjectionRequestPending(context: Context): Boolean =
             context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -302,8 +286,7 @@ class ScreenshotService :
                 density = 240
             }
 
-            if (keepValuesOnNextCreate) {
-                keepValuesOnNextCreate = false
+            if (captureState.consumeKeepValuesOnNextCreate()) {
                 // The previous instance ended on a Stop, and nothing ran while the service was gone
                 // to rearm the screen-off gate that only ACTION_USER_PRESENT sets (an unlock while
                 // no service existed never reached it). Upload settings and other companion
@@ -313,7 +296,7 @@ class ScreenshotService :
             } else {
                 captureState.postInitialScreenAndOcrFlags()
                 captureState.setUserRestrictedAppNames(emptySet())
-                captureState.resetSettings(SCREENSHOT_MAPPING[framesPerSecond])
+                captureState.resetSettings(SCREENSHOT_MAPPING[framesPerSecondConst])
                 captureState.postInitialRunState()
                 captureState.resetCapturedThisRun()
             }
@@ -846,7 +829,7 @@ class ScreenshotService :
         // Only coalesce with a Stop for the same recording. Once that Stop has saved its session
         // (stoppedSessionId is set until a start begins a new one), a null id means a Record has
         // since begun a new session, which this Stop must stop and save itself.
-        val newSessionSinceStop = stopSaveGate?.isCompleted == true && stoppedSessionId == null
+        val newSessionSinceStop = stopSaveGate?.isCompleted == true && captureState.stoppedSessionId == null
         if (previousStop?.isActive == true && !newSessionSinceStop) {
             stopJob = coroutineScope.launch {
                 previousStop.join()
@@ -879,7 +862,7 @@ class ScreenshotService :
                 // saved, leaving it with no rows to trigger its own export.
                 generalOperationsRepository.buildCurrentSession(framesPerSecondConst, "USER_STOP")
                 generalOperationsRepository.saveSession(generalOperationsRepository.currentSession)
-                stoppedSessionId = captureState.sessionId
+                captureState.setStoppedSessionId(captureState.sessionId)
                 saveSessionSegmentsInBackground()
             } finally {
                 saveGate.complete(Unit)
@@ -902,7 +885,7 @@ class ScreenshotService :
     private fun finishStop(startId: Int) {
         if (stopSelfResult(startId)) {
             sessionSavedByUserStop = true
-            keepValuesOnNextCreate = true
+            captureState.markKeepValuesOnNextCreate()
             stopForeground(STOP_FOREGROUND_REMOVE)
         }
     }
@@ -917,8 +900,8 @@ class ScreenshotService :
      * join the saved session or count the stopped time in it.
      */
     private fun startNewSessionIfStopped() {
-        if (stoppedSessionId == null) return
-        stoppedSessionId = null
+        if (captureState.stoppedSessionId == null) return
+        captureState.setStoppedSessionId(null)
         captureState.startNewSessionId()
         generalOperationsRepository.currentSession =
             SessionTempEntity(sessionStart = TimeUtility.getCurrentTimestamp().toInstant())

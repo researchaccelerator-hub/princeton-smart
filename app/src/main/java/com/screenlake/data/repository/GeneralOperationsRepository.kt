@@ -140,7 +140,7 @@ class GeneralOperationsRepository @Inject constructor(
 
         captureState.postInitialScreenAndOcrFlags()
         captureState.setUserRestrictedAppNames(emptySet())
-        captureState.resetSettings(ConstantSettings.SCREENSHOT_MAPPING[ScreenshotService.framesPerSecond])
+        captureState.resetSettings(ConstantSettings.SCREENSHOT_MAPPING[framesPerSecondConst])
         captureState.postInitialRunState()
         captureState.resetCapturedThisRun()
 
@@ -162,7 +162,7 @@ class GeneralOperationsRepository @Inject constructor(
             }
         }
 
-        captureState.setScreenshotInterval(ConstantSettings.SCREENSHOT_MAPPING[ScreenshotService.framesPerSecond])
+        captureState.setScreenshotInterval(ConstantSettings.SCREENSHOT_MAPPING[framesPerSecondConst])
     }
 
     suspend fun buildCurrentSession(localFPS: Double, stopReason: String = "UNKNOWN") {
@@ -186,7 +186,7 @@ class GeneralOperationsRepository @Inject constructor(
         currentSession.panelId = UserEntity.PANEL_ID
         currentSession.fps = CaptureSettings.sessionFps(
             ResearchConfig.SCREENSHOTS_ENABLED,
-            SCREENSHOT_MAPPING[ScreenshotService.Companion.framesPerSecond]!!
+            SCREENSHOT_MAPPING[framesPerSecondConst]!!
         )
         if (currentSession.sessionId.isNullOrEmpty()) {
             currentSession.sessionId = captureState.sessionId

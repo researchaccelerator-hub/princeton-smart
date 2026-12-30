@@ -1,5 +1,6 @@
 package com.screenlake.data.repository
 
+import com.screenlake.data.database.entity.UserEntity
 import com.screenlake.recorder.constants.ResearchConfig
 import java.util.concurrent.CyclicBarrier
 import java.util.concurrent.atomic.AtomicInteger
@@ -7,6 +8,7 @@ import kotlin.concurrent.thread
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Test
 
 class CaptureStateRepositoryTest {
@@ -273,5 +275,16 @@ class CaptureStateRepositoryTest {
         repository.setLastUnlockTime(1_700_000_000_000L)
 
         assertEquals(1_700_000_000_000L, repository.lastUnlockTime)
+    }
+
+    @Test
+    fun `the user starts empty and a set replaces it`() {
+        assertNull(repository.user.emailHash)
+
+        val participant = UserEntity(emailHash = "hash1")
+        repository.setUser(participant)
+
+        assertEquals("hash1", repository.user.emailHash)
+        assertSame(participant, repository.user)
     }
 }

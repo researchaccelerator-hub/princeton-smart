@@ -898,7 +898,7 @@ class ScreenRecordFragment : Fragment(R.layout.fragment_screen_record) {
                             user.emailHash = inviteCode
 
                             userDao.insertUserObj(user)
-                            ScreenshotService.user = user
+                            captureState.setUser(user)
                             if (view != null) showConfirmationCode()
                         }
 

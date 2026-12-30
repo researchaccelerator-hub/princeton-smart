@@ -6,9 +6,9 @@ import androidx.lifecycle.MutableLiveData
 import com.googlecode.tesseract.android.TessBaseAPI
 import com.screenlake.data.database.dao.UserDao
 import com.screenlake.data.database.entity.ScreenshotEntity
+import com.screenlake.data.repository.CaptureStateRepository
 import com.screenlake.data.repository.GeneralOperationsRepository
 import com.screenlake.recorder.constants.ConstantSettings
-import com.screenlake.recorder.services.ScreenshotService
 import com.screenlake.recorder.services.util.ScreenshotData
 import com.screenlake.recorder.utilities.record
 import java.io.File
@@ -23,7 +23,8 @@ import timber.log.Timber
 @Singleton
 class Recognize @Inject constructor(
     private val userDao: UserDao,
-    private val generalOperationsRepository: GeneralOperationsRepository
+    private val generalOperationsRepository: GeneralOperationsRepository,
+    private val captureState: CaptureStateRepository
 ) {
 
     private var tessApi: TessBaseAPI
@@ -122,7 +123,7 @@ class Recognize @Inject constructor(
                             throw e
                         } catch (e: Exception) {
                             Timber.tag(TAG).w(e, "User record unavailable; using the in-memory participant")
-                            ScreenshotService.user.uploadImages
+                            captureState.user.uploadImages
                         }
                         if (!uploadImages) {
                             screenshot.filePath?.let { File(it).delete() }

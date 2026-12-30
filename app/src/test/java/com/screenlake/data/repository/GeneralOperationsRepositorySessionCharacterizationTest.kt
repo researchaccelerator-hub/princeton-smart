@@ -9,7 +9,6 @@ import com.screenlake.data.database.ScreenshotState
 import com.screenlake.data.database.entity.ScreenshotEntity
 import com.screenlake.data.database.entity.SessionTempEntity
 import com.screenlake.data.database.entity.UserEntity
-import com.screenlake.recorder.services.ScreenshotService
 import com.screenlake.recorder.utilities.TimeUtility
 import io.mockk.every
 import io.mockk.mockk
@@ -49,7 +48,6 @@ class GeneralOperationsRepositorySessionCharacterizationTest {
 
     private lateinit var originalLocale: Locale
     private lateinit var originalZone: TimeZone
-    private lateinit var originalUser: UserEntity
 
     // 2023-11-14T22:13:20Z. Midnight UTC of that day is 2023-11-14T00:00:00Z.
     private val t0 = 1_700_000_000_000L
@@ -58,10 +56,8 @@ class GeneralOperationsRepositorySessionCharacterizationTest {
     fun setUp() {
         originalLocale = Locale.getDefault()
         originalZone = TimeZone.getDefault()
-        originalUser = ScreenshotService.user
         Locale.setDefault(Locale.US)
         TimeZone.setDefault(TimeZone.getTimeZone("UTC"))
-        ScreenshotService.user = UserEntity(emailHash = "hash1")
 
         db = Room.inMemoryDatabaseBuilder(context, ScreenshotDatabase::class.java)
             .allowMainThreadQueries().build()
@@ -80,7 +76,10 @@ class GeneralOperationsRepositorySessionCharacterizationTest {
             restrictedAppDao = mockk(relaxed = true),
             packageEventDao = mockk(relaxed = true)
         )
-        repo.captureState = CaptureStateRepository().apply { setSessionIdForTest("session-1") }
+        repo.captureState = CaptureStateRepository().apply {
+            setSessionIdForTest("session-1")
+            setUser(UserEntity(emailHash = "hash1"))
+        }
         mockkObject(TimeUtility)
     }
 
@@ -88,7 +87,6 @@ class GeneralOperationsRepositorySessionCharacterizationTest {
     fun tearDown() {
         unmockkObject(TimeUtility)
         db.close()
-        ScreenshotService.user = originalUser
         Locale.setDefault(originalLocale)
         TimeZone.setDefault(originalZone)
     }
@@ -155,7 +153,7 @@ class GeneralOperationsRepositorySessionCharacterizationTest {
 
     @Test
     fun `tenant and panel come from the placeholder constants, not from the user`() = runBlocking {
-        ScreenshotService.user = UserEntity(emailHash = "hash1", tenantId = "real_tenant", panelId = "real_panel")
+        repo.captureState.setUser(UserEntity(emailHash = "hash1", tenantId = "real_tenant", panelId = "real_panel"))
         startSession(t0)
 
         endAndSave(t0 + 1_000)
@@ -180,7 +178,7 @@ class GeneralOperationsRepositorySessionCharacterizationTest {
 
     @Test
     fun `a session with no user hash records a null user`() = runBlocking {
-        ScreenshotService.user = UserEntity()
+        repo.captureState.setUser(UserEntity())
         startSession(t0)
 
         endAndSave(t0 + 1_000)

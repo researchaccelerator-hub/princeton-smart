@@ -7,14 +7,13 @@ import io.mockk.mockk
 import io.mockk.mockkObject
 import io.mockk.unmockkObject
 import io.mockk.verify
-import java.lang.ref.WeakReference
 import org.junit.After
 import org.junit.Test
 
 class CloudAuthenticationAutoSignInTest {
 
     private val amplifyRepository = mockk<AmplifyRepository>()
-    private val encryptedCredentialsStore = mockk<EncryptedCredentialsStore>()
+    private val encryptedCredentialsStore = mockk<CredentialStore>()
     private val cloudAuthentication =
         CloudAuthentication(amplifyRepository, encryptedCredentialsStore, mockk(relaxed = true))
 
@@ -26,13 +25,13 @@ class CloudAuthenticationAutoSignInTest {
     @Test
     fun `autoSignIn reads stored credentials and forwards them to signInAsync`() {
         val context = mockk<android.content.Context>(relaxed = true)
-        every { encryptedCredentialsStore.getStoredCredentials(any()) } returns EmailPasswordData("a@b.com", "pw")
+        every { encryptedCredentialsStore.getStoredCredentials() } returns EmailPasswordData("a@b.com", "pw")
         mockkObject(CloudAuthentication.Companion)
         every { CloudAuthentication.signInAsync(any(), any()) } returns Unit
 
-        cloudAuthentication.autoSignIn(WeakReference(context))
+        cloudAuthentication.autoSignIn()
 
-        verify { encryptedCredentialsStore.getStoredCredentials(any()) }
+        verify { encryptedCredentialsStore.getStoredCredentials() }
         verify { CloudAuthentication.signInAsync("a@b.com", "pw") }
     }
 }

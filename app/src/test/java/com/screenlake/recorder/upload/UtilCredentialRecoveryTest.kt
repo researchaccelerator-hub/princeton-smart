@@ -65,7 +65,7 @@ class UtilCredentialRecoveryTest {
 
     @Test
     fun `throws CredentialExpiredException when silent reauth fails`() = runTest {
-        coEvery { authRecoveryManager.attemptSilentReauth(context) } returns SignInOutcome.REJECTED
+        coEvery { authRecoveryManager.attemptSilentReauth() } returns SignInOutcome.REJECTED
 
         val util = Util(authRecoveryManager).apply { isOnline = { true } }
 
@@ -91,7 +91,7 @@ class UtilCredentialRecoveryTest {
             neverCountsDown.await()
             error("unreachable — latch never counts down")
         }
-        coEvery { authRecoveryManager.attemptSilentReauth(context) } returns SignInOutcome.REJECTED
+        coEvery { authRecoveryManager.attemptSilentReauth() } returns SignInOutcome.REJECTED
 
         val util = Util(authRecoveryManager).apply { isOnline = { true } }
 
@@ -130,7 +130,7 @@ class UtilCredentialRecoveryTest {
         assertThrows(AwsTransientException::class.java) {
             runBlocking { util.prepareUploadSession(context) }
         }
-        coVerify(exactly = 0) { authRecoveryManager.attemptSilentReauth(any()) }
+        coVerify(exactly = 0) { authRecoveryManager.attemptSilentReauth() }
     }
 
     @Test
@@ -141,7 +141,7 @@ class UtilCredentialRecoveryTest {
             if (calls == 1) throw RuntimeException("token cache expired")
             com.amazonaws.auth.BasicAWSCredentials("AKIDEXAMPLE", "secret")
         }
-        coEvery { authRecoveryManager.attemptSilentReauth(context) } returns SignInOutcome.SIGNED_IN
+        coEvery { authRecoveryManager.attemptSilentReauth() } returns SignInOutcome.SIGNED_IN
         val util = Util(authRecoveryManager).apply { isOnline = { true } }
 
         util.prepareUploadSession(context)
@@ -152,7 +152,7 @@ class UtilCredentialRecoveryTest {
 
     @Test
     fun `an unreachable Cognito during silent re-login is a temporary failure`() = runTest {
-        coEvery { authRecoveryManager.attemptSilentReauth(context) } returns SignInOutcome.UNAVAILABLE
+        coEvery { authRecoveryManager.attemptSilentReauth() } returns SignInOutcome.UNAVAILABLE
         val util = Util(authRecoveryManager).apply { isOnline = { true } }
 
         assertThrows(AwsTransientException::class.java) {

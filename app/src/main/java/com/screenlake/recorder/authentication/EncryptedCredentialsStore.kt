@@ -5,14 +5,14 @@ import android.content.SharedPreferences
 import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKeys
 import com.screenlake.data.model.EmailPasswordData
-import java.lang.ref.WeakReference
+import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import javax.inject.Singleton
 import timber.log.Timber
 
 /**
- * Reads and writes credentials persisted in Android Keystore-backed encrypted shared
- * preferences.
+ * The current [CredentialStore]: credentials persisted in Android Keystore-backed encrypted
+ * shared preferences.
  *
  * The sole owner of the "encrypted_prefs" file and its backing MasterKey/Tink keyset -- every
  * reader and writer of stored credentials must go through this class. [CloudAuthentication] and
@@ -35,19 +35,14 @@ import timber.log.Timber
  * to sign in again.
  */
 @Singleton
-class EncryptedCredentialsStore @Inject constructor() {
+class EncryptedCredentialsStore @Inject constructor(@ApplicationContext private val appContext: Context) :
+    CredentialStore {
 
     @Volatile
     private var cachedPreferences: SharedPreferences? = null
 
-    /**
-     * Retrieves the encrypted credentials.
-     *
-     * @param context The context.
-     * @return The email and password data.
-     */
-    fun getStoredCredentials(context: WeakReference<Context>): EmailPasswordData = synchronized(lock) {
-        val sharedPreferences = getEncryptedSharedPreference(context)
+    override fun getStoredCredentials(): EmailPasswordData = synchronized(lock) {
+        val sharedPreferences = getEncryptedSharedPreference()
             ?: return EmailPasswordData("", "")
         return try {
             val email = sharedPreferences.getString("email", "") ?: ""
@@ -55,24 +50,17 @@ class EncryptedCredentialsStore @Inject constructor() {
             EmailPasswordData(email, password)
         } catch (error: Exception) {
             Timber.tag(TAG).w(error, "Stored credentials could not be decrypted; resetting them")
-            resetPreferences(context)
+            resetPreferences()
             EmailPasswordData("", "")
         }
     }
 
-    /**
-     * Persists the given credentials for later retrieval by [getStoredCredentials].
-     *
-     * @param context The context.
-     * @param email The email to store.
-     * @param password The password to store.
-     */
-    fun storeCredentials(context: WeakReference<Context>, email: String, password: String) = synchronized(lock) {
+    override fun storeCredentials(email: String, password: String) = synchronized(lock) {
         try {
-            writeCredentials(getEncryptedSharedPreference(context) ?: return, email, password)
+            writeCredentials(getEncryptedSharedPreference() ?: return, email, password)
         } catch (error: Exception) {
             Timber.tag(TAG).w(error, "Stored credentials could not be updated; recreating them")
-            val recoveredPreferences = resetPreferences(context) ?: return
+            val recoveredPreferences = resetPreferences() ?: return
             try {
                 writeCredentials(recoveredPreferences, email, password)
             } catch (retryError: Exception) {
@@ -81,18 +69,14 @@ class EncryptedCredentialsStore @Inject constructor() {
         }
     }
 
-    /**
-     * Removes the stored credentials, so silent sign-in has nothing to use until the next
-     * successful login or registration stores new ones.
-     *
-     * @param context The context.
-     */
-    fun clearCredentials(context: WeakReference<Context>) = synchronized(lock) {
-        try {
-            getEncryptedSharedPreference(context)?.edit()?.remove("email")?.remove("password")?.apply()
-        } catch (error: Exception) {
-            Timber.tag(TAG).w(error, "Stored credentials could not be cleared; recreating storage")
-            resetPreferences(context)
+    override fun clearCredentials() {
+        synchronized(lock) {
+            try {
+                getEncryptedSharedPreference()?.edit()?.remove("email")?.remove("password")?.apply()
+            } catch (error: Exception) {
+                Timber.tag(TAG).w(error, "Stored credentials could not be cleared; recreating storage")
+                resetPreferences()
+            }
         }
     }
 
@@ -107,45 +91,37 @@ class EncryptedCredentialsStore @Inject constructor() {
      * Retrieves the encrypted shared preferences, creating (and caching) them on first use.
      * Callers must hold [lock].
      *
-     * @param context The context.
-     * @return The encrypted shared preferences.
+     * @return The encrypted shared preferences, or null if they cannot be created.
      */
-    private fun getEncryptedSharedPreference(context: WeakReference<Context>): SharedPreferences? {
+    private fun getEncryptedSharedPreference(): SharedPreferences? {
         cachedPreferences?.let { return it }
 
-        val appContext = context.get()?.applicationContext ?: return null
         return try {
-            createPreferences(appContext).also { cachedPreferences = it }
+            createPreferences().also { cachedPreferences = it }
         } catch (error: Exception) {
             Timber.tag(TAG).w(error, "Encrypted credential storage is invalid; recreating it")
-            resetPreferences(appContext)
+            resetPreferences()
         }
-    }
-
-    private fun resetPreferences(context: WeakReference<Context>): SharedPreferences? {
-        val appContext = context.get()?.applicationContext ?: return null
-        return resetPreferences(appContext)
     }
 
     /**
      * Deletes the encrypted file, which also holds its Tink keysets, and creates a fresh one.
      * Callers must hold [lock].
      *
-     * @param appContext The application context.
      * @return The recreated preferences, or null if they still cannot be deleted or created.
      */
-    private fun resetPreferences(appContext: Context): SharedPreferences? {
+    private fun resetPreferences(): SharedPreferences? {
         cachedPreferences = null
         return try {
             appContext.deleteSharedPreferences(FILE_NAME)
-            createPreferences(appContext).also { cachedPreferences = it }
+            createPreferences().also { cachedPreferences = it }
         } catch (error: Exception) {
             Timber.tag(TAG).e(error, "Could not recreate encrypted credential storage")
             null
         }
     }
 
-    private fun createPreferences(appContext: Context): SharedPreferences = EncryptedSharedPreferences.create(
+    private fun createPreferences(): SharedPreferences = EncryptedSharedPreferences.create(
         FILE_NAME,
         MasterKeys.getOrCreate(MasterKeys.AES256_GCM_SPEC),
         appContext,

@@ -171,7 +171,7 @@ class ScreenCollectorSvc @Inject constructor(
         if (credentialCounter >= ConstantSettings.getCredentialInterval()) {
             cloudAuthentication.fetchCurrentAuthSession(onBadSession = {
                 appScope.launch(ioDispatcher) {
-                    authRecoveryManager.attemptSilentReauth(context)
+                    authRecoveryManager.attemptSilentReauth()
                 }
             })
             credentialCounter = 0L

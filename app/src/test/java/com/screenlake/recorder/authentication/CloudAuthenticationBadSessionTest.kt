@@ -13,7 +13,7 @@ import org.junit.Test
 class CloudAuthenticationBadSessionTest {
 
     private val amplifyRepository = mockk<AmplifyRepository>()
-    private val encryptedCredentialsStore = mockk<EncryptedCredentialsStore>()
+    private val encryptedCredentialsStore = mockk<CredentialStore>()
     private val cloudAuthentication =
         CloudAuthentication(amplifyRepository, encryptedCredentialsStore, mockk(relaxed = true))
 

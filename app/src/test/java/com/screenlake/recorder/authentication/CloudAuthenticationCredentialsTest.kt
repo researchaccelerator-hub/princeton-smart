@@ -13,14 +13,14 @@ import org.junit.Test
  */
 class CloudAuthenticationCredentialsTest {
 
-    private val store = mockk<EncryptedCredentialsStore>(relaxed = true)
+    private val store = mockk<CredentialStore>(relaxed = true)
     private val cloudAuthentication = CloudAuthentication(mockk(relaxed = true), store, mockk<Context>(relaxed = true))
 
     @Test
     fun `a successful login stores the credentials that signed in`() {
         cloudAuthentication.rememberCredentials("participant@example.com", "new-password")
 
-        verify { store.storeCredentials(any(), "participant@example.com", "new-password") }
+        verify { store.storeCredentials("participant@example.com", "new-password") }
     }
 
     @Test
@@ -28,7 +28,7 @@ class CloudAuthenticationCredentialsTest {
         cloudAuthentication.rememberCredentials("participant@example.com", "")
         cloudAuthentication.rememberCredentials("", "pw")
 
-        verify(exactly = 0) { store.storeCredentials(any(), any(), any()) }
+        verify(exactly = 0) { store.storeCredentials(any(), any()) }
     }
 
     @Test
@@ -36,6 +36,6 @@ class CloudAuthenticationCredentialsTest {
         // Amplify is not configured in unit tests, so its sign-out call fails after the clear.
         runCatching { cloudAuthentication.signOut(MutableLiveData()) }
 
-        verify { store.clearCredentials(any()) }
+        verify { store.clearCredentials() }
     }
 }

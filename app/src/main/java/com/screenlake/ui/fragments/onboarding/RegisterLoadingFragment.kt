@@ -18,12 +18,11 @@ import com.screenlake.R
 import com.screenlake.data.database.entity.UserEntity
 import com.screenlake.data.repository.AmplifyRepository
 import com.screenlake.recorder.authentication.CloudAuthentication
-import com.screenlake.recorder.authentication.EncryptedCredentialsStore
+import com.screenlake.recorder.authentication.CredentialStore
 import com.screenlake.recorder.constants.ConstantSettings
 import com.screenlake.recorder.utilities.BaseUtility
 import com.screenlake.recorder.viewmodels.UserViewModel
 import dagger.hilt.android.AndroidEntryPoint
-import java.lang.ref.WeakReference
 import java.util.UUID
 import javax.inject.Inject
 import kotlinx.coroutines.CoroutineScope
@@ -41,7 +40,7 @@ class RegisterLoadingFragment : Fragment() {
     lateinit var cloudAuthentication: CloudAuthentication
 
     @Inject
-    lateinit var encryptedCredentialsStore: EncryptedCredentialsStore
+    lateinit var credentialStore: CredentialStore
 
     private val userViewModel: UserViewModel by viewModels()
 
@@ -74,7 +73,7 @@ class RegisterLoadingFragment : Fragment() {
         isUserSetupCompleted.observe(viewLifecycleOwner) {
             if (it) {
                 isUserSetupCompleted.removeObservers(viewLifecycleOwner)
-                cloudAuthentication.autoSignIn(WeakReference(this@RegisterLoadingFragment.requireContext()))
+                cloudAuthentication.autoSignIn()
 
                 lifecycleScope.launch {
                     delay(1500)
@@ -116,7 +115,7 @@ class RegisterLoadingFragment : Fragment() {
         editor.apply()
 
         user.email?.let {
-            encryptedCredentialsStore.storeCredentials(WeakReference(requireContext()), it, amplifyRepository.password)
+            credentialStore.storeCredentials(it, amplifyRepository.password)
         }
 
         isUserSetupCompleted.postValue(true)

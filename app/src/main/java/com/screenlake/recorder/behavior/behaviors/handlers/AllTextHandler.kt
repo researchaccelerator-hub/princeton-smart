@@ -8,7 +8,6 @@ import com.screenlake.data.enums.BehavioralEvents
 import com.screenlake.data.repository.CaptureStateRepository
 import com.screenlake.data.repository.GeneralOperationsRepository
 import com.screenlake.recorder.constants.ConstantSettings
-import com.screenlake.recorder.services.ScreenshotService
 import com.screenlake.recorder.services.TouchAccessibilityService
 import com.screenlake.recorder.services.util.ScreenshotData
 import com.screenlake.recorder.utilities.TimeUtility
@@ -87,7 +86,7 @@ class AllTextHandler @Inject constructor(
             previousKey = joinedText
             save(
                 AccessibilityEventEntity(
-                    user = ScreenshotService.user.emailHash,
+                    user = captureState.user.emailHash,
                     packageName = packageName,
                     appIntervalId = TouchAccessibilityService.appIntervalId,
                     text = ScreenshotData.ocrCleanUp(joinedText),
@@ -119,7 +118,7 @@ class AllTextHandler @Inject constructor(
                     if (currentUrl != TouchAccessibilityService.prevUrl && URLUtil.isValidUrl("http://" + currentUrl)) {
                         save(
                             AccessibilityEventEntity(
-                                user = ScreenshotService.user.emailHash,
+                                user = captureState.user.emailHash,
                                 eventType = "URL",
                                 text = currentUrl,
                                 eventTime = currentTime,
@@ -144,7 +143,7 @@ class AllTextHandler @Inject constructor(
                         if (TouchAccessibilityService.prevMeta != text.toString()) {
                             result.add(
                                 AccessibilityEventEntity().apply {
-                                    this.user = ScreenshotService.user.emailHash
+                                    this.user = captureState.user.emailHash
                                     this.eventType = "IMAGE_METADATA"
                                     this.text = text.toString()
                                     this.eventTime = currentTime

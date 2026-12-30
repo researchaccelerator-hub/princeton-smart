@@ -7,6 +7,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import com.screenlake.data.DataHelper
 import com.screenlake.data.database.entity.ScreenshotEntity
 import com.screenlake.data.database.entity.UserEntity
+import com.screenlake.data.repository.CaptureStateRepository
 import com.screenlake.data.repository.GeneralOperationsRepository
 import com.screenlake.di.DatabaseModule
 import com.screenlake.recorder.ocr.Recognize
@@ -59,7 +60,7 @@ class RecognizeInstrumentedTest {
             DatabaseModule.provideDatabase(appContext).getUserDao().insertUserObj(user)
         }
         // Initialize the Recognize class
-        recognize = Recognize(DatabaseModule.provideDatabase(appContext).getUserDao(), genOp)
+        recognize = Recognize(DatabaseModule.provideDatabase(appContext).getUserDao(), genOp, CaptureStateRepository())
     }
 
     /**

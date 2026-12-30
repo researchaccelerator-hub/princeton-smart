@@ -3,6 +3,7 @@ package com.screenlake.data.repository
 import android.os.Handler
 import android.os.Looper
 import androidx.annotation.VisibleForTesting
+import com.screenlake.data.database.entity.UserEntity
 import com.screenlake.recorder.constants.ConstantSettings
 import com.screenlake.recorder.constants.ResearchConfig
 import java.util.UUID
@@ -170,6 +171,20 @@ class CaptureStateRepository @Inject constructor() {
 
     fun setLastUnlockTime(millis: Long) {
         lastUnlockTime = millis
+    }
+
+    /**
+     * The participant the capture rows, sessions and accessibility events are stamped with. Loaded
+     * from the user table when recording starts and replaced when an invite code is entered. An
+     * empty [UserEntity] until then. Kept in memory so a sign-out that deletes the user row while
+     * a Stop is saving its session still has an identity to stamp.
+     */
+    @Volatile
+    var user: UserEntity = UserEntity()
+        private set
+
+    fun setUser(user: UserEntity) {
+        this.user = user
     }
 
     private val _status = MutableStateFlow(ServiceStatus())

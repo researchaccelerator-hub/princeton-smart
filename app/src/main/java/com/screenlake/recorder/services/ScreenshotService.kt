@@ -136,7 +136,6 @@ class ScreenshotService :
         const val ACTION_MEDIA_PROJECTION_DENIED = "ACTION_MEDIA_PROJECTION_DENIED"
         private const val PREFS_NAME = "screenshot_service_state"
         private const val PREF_PENDING_MEDIA_PROJECTION_REQUEST = "pending_media_projection_request"
-        var user = UserEntity()
 
         private const val TAG = "OcrWorker"
         private const val BATCH_SIZE = 10 // Number of images to process per batch
@@ -793,7 +792,7 @@ class ScreenshotService :
 
             captureState.setAppNamesByPackage(allApps.associate { it.packageName to it.appName })
 
-            user = withContext(Dispatchers.Default) {
+            val loadedUser = withContext(Dispatchers.Default) {
                 try {
                     generalOperationsRepository.getUser()
                 } catch (e: Exception) {
@@ -801,6 +800,7 @@ class ScreenshotService :
                     UserEntity() // Fallback to empty user
                 }
             }
+            captureState.setUser(loadedUser)
 
             if (screenshotJob?.isActive != true) {
                 startProcessingWithRestarts()
@@ -1164,7 +1164,7 @@ class ScreenshotService :
                     "",
                     currentAppInUse,
                     captureState.sessionId,
-                    user,
+                    captureState.user,
                     ScreenshotState.RESTRICTED,
                     true
                 )
@@ -1187,7 +1187,7 @@ class ScreenshotService :
                     captureState,
                     currentAppInUse,
                     captureState.sessionId,
-                    user
+                    captureState.user
                 )
                 try {
                     screenCollectorSvc.add(row)
@@ -1293,7 +1293,7 @@ class ScreenshotService :
                 filename,
                 appInfo,
                 captureState.sessionId,
-                user
+                captureState.user
             )
 
             try {
@@ -1524,7 +1524,7 @@ class ScreenshotService :
                     "",
                     appInfo,
                     markerSessionId,
-                    user,
+                    captureState.user,
                     state,
                     eventTime = eventTime
                 ).apply { isOcrComplete = true }

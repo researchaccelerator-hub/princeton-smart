@@ -4,6 +4,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import com.screenlake.data.database.entity.AccessibilityEventEntity
+import com.screenlake.data.repository.CaptureStateRepository
 import com.screenlake.data.repository.GeneralOperationsRepository
 import com.screenlake.di.ApplicationScope
 import com.screenlake.di.IoDispatcher
@@ -28,6 +29,9 @@ class SystemAccessibilityEventReceiver(private val mContext: Context? = null) : 
 
     @Inject
     lateinit var generalOperationsRepository: GeneralOperationsRepository
+
+    @Inject
+    lateinit var captureState: CaptureStateRepository
 
     @Inject
     @ApplicationScope
@@ -121,7 +125,7 @@ class SystemAccessibilityEventReceiver(private val mContext: Context? = null) : 
         appScope.launch(ioDispatcher) {
             try {
                 val event = AccessibilityEventEntity(
-                    user = ScreenshotService.user.emailHash,
+                    user = captureState.user.emailHash,
                     eventTime = eventTime,
                     eventType = eventType,
                     appIntervalId = TouchAccessibilityService.appIntervalId,

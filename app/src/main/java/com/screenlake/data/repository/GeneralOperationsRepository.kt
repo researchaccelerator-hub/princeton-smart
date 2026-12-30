@@ -168,7 +168,7 @@ class GeneralOperationsRepository @Inject constructor(
     suspend fun buildCurrentSession(localFPS: Double, stopReason: String = "UNKNOWN") {
         val lastActiveTime1 = getLastTimeSessionActive()
         val time = TimeUtility.getCurrentTimestamp()
-        currentSession.user = ScreenshotService.user.emailHash
+        currentSession.user = captureState.user.emailHash
         currentSession.sessionEnd = time.toInstant()
         currentSession.sessionCountPerDay = getScreenshotCount(TimeUtility.getCurrentTimestampDefaultTimezone()) + 1
         currentSession.secondsSinceLastActive =
@@ -418,7 +418,7 @@ class GeneralOperationsRepository @Inject constructor(
      *
      * [stopActiveRecording] is fire-and-forget: it does not wait for the service's own async
      * session-save to finish before [deleteUser] runs right after. This is currently safe only
-     * because that save reads the in-memory ScreenshotService.user, not the DB row being deleted
+     * because that save reads the in-memory CaptureStateRepository.user, not the DB row being deleted
      * here -- if that ever changes, this ordering would need to become dependent instead.
      */
     suspend fun forceSignOutForCredentialExpiry(currentUser: UserEntity?) {

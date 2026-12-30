@@ -10,13 +10,15 @@ import android.content.IntentFilter
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
+import com.screenlake.data.repository.CaptureStateRepository
 import com.screenlake.recorder.services.ScreenshotService.Companion.CHANNEL_ID
 import com.screenlake.recorder.services.ScreenshotService.Companion.RESTART_NOTIFICATION_ID
 import dagger.hilt.android.AndroidEntryPoint
 import timber.log.Timber
 
 @AndroidEntryPoint
-class ScreenStateReceiver(private val callback: ScreenStateCallback) : BroadcastReceiver() {
+class ScreenStateReceiver(private val callback: ScreenStateCallback, private val captureState: CaptureStateRepository) :
+    BroadcastReceiver() {
     companion object {
         private const val TAG = "ScreenStateReceiver"
     }
@@ -31,10 +33,10 @@ class ScreenStateReceiver(private val callback: ScreenStateCallback) : Broadcast
         when (intent.action) {
             Intent.ACTION_SCREEN_OFF -> {
                 // showProjectionStoppedNotification(context)
-                if (ScreenshotService.isActionScreenOff.value == true) {
+                if (captureState.isScreenOffGateArmed == true) {
                     Log.d(TAG, "Screen OFF")
                     callback.onScreenOff()
-                    ScreenshotService.isActionScreenOff.postValue(false)
+                    captureState.postScreenOffGateArmed(false)
                 }
             }
 
@@ -46,7 +48,7 @@ class ScreenStateReceiver(private val callback: ScreenStateCallback) : Broadcast
             Intent.ACTION_USER_PRESENT -> {
                 Log.d(TAG, "Screen UNLOCKED")
                 callback.onScreenUnlocked()
-                ScreenshotService.isActionScreenOff.postValue(true)
+                captureState.postScreenOffGateArmed(true)
             }
         }
     }

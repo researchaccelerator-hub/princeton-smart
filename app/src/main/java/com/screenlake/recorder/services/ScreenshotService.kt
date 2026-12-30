@@ -28,7 +28,6 @@ import android.util.DisplayMetrics
 import android.view.WindowManager
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
-import androidx.lifecycle.MutableLiveData
 import com.googlecode.tesseract.android.TessBaseAPI
 import com.screenlake.MainActivity
 import com.screenlake.data.database.ScreenshotState
@@ -96,9 +95,6 @@ class ScreenshotService :
     Service(),
     ScreenStateReceiver.ScreenStateCallback {
     companion object {
-        var manualOcr = MutableLiveData<Boolean>()
-        var screenshotZipDuplicateTracker = HashSet<String>()
-        var isActionScreenOff = MutableLiveData<Boolean>()
 
         // Written by ScreenRecordFragment.updateMediaProjectionInService(); the service
         // uses its own private mediaProjection instance, but this companion reference
@@ -156,11 +152,6 @@ class ScreenshotService :
         // a new session instead of adding rows to the one that was saved. Cleared when it does.
         @Volatile
         private var stoppedSessionId: String? = null
-
-        fun postInitialValues() {
-            manualOcr.postValue(false)
-            isActionScreenOff.postValue(true)
-        }
 
         fun isMediaProjectionRequestPending(context: Context): Boolean =
             context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -318,10 +309,10 @@ class ScreenshotService :
                 // to rearm the screen-off gate that only ACTION_USER_PRESENT sets (an unlock while
                 // no service existed never reached it). Upload settings and other companion
                 // values are kept.
-                isActionScreenOff.postValue(true)
+                captureState.postScreenOffGateArmed(true)
                 startNewSessionIfStopped()
             } else {
-                postInitialValues()
+                captureState.postInitialScreenAndOcrFlags()
                 captureState.setUserRestrictedAppNames(emptySet())
                 captureState.resetSettings(SCREENSHOT_MAPPING[framesPerSecond])
                 captureState.postInitialRunState()
@@ -329,7 +320,7 @@ class ScreenshotService :
             }
 
             // Register screen state receiver
-            screenStateReceiver = ScreenStateReceiver(this)
+            screenStateReceiver = ScreenStateReceiver(this, captureState)
             screenStateReceiver?.register(this)
 
             // Log POWER_OFF; shutdown is not delivered to the manifest-registered BootReceiver.
@@ -931,7 +922,7 @@ class ScreenshotService :
         captureState.startNewSessionId()
         generalOperationsRepository.currentSession =
             SessionTempEntity(sessionStart = TimeUtility.getCurrentTimestamp().toInstant())
-        isActionScreenOff.postValue(true)
+        captureState.postScreenOffGateArmed(true)
     }
 
     /**
@@ -1027,7 +1018,7 @@ class ScreenshotService :
                             Timber.d("Recording paused. Skipping screenshot.")
                         }
 
-                        if (manualOcr.value == true && !ocrSubmitted) {
+                        if (captureState.isOcrRequested == true && !ocrSubmitted) {
                             ocrSubmitted = true
                             beginOcr()
                         }
@@ -1712,7 +1703,7 @@ class ScreenshotService :
 
         // Also runs when screenshots are off: it builds the app segments that make rows zip-eligible,
         // and finds no images to OCR.
-        if (manualOcr.value == false) {
+        if (captureState.isOcrRequested == false) {
             beginOcr()
         }
     }
@@ -1737,7 +1728,7 @@ class ScreenshotService :
         Timber.d("Screen unlocked")
         // Rearm ScreenStateReceiver's screen-off gate; the keyguard probe path has no
         // ACTION_USER_PRESENT to do it.
-        isActionScreenOff.postValue(true)
+        captureState.postScreenOffGateArmed(true)
         logScreenshotState(ScreenshotState.SCREEN_UNLOCKED)
 
         captureState.setLastUnlockTime(System.currentTimeMillis())
@@ -1861,7 +1852,7 @@ class ScreenshotService :
                 return
             }
             ocrJob = coroutineScope.launch(Dispatchers.IO) {
-                val manualRequest = manualOcr.value == true
+                val manualRequest = captureState.isOcrRequested == true
                 val bypassGates = manualRequest || drain
                 var processedAny = false
                 try {
@@ -1928,7 +1919,7 @@ class ScreenshotService :
                     }
                     System.gc()
                     ocrSubmitted = false
-                    manualOcr.postValue(false)
+                    captureState.postOcrRequested(false)
                     synchronized(ocrLock) {
                         ocrJob = null
                     }

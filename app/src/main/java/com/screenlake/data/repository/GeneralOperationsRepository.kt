@@ -138,7 +138,7 @@ class GeneralOperationsRepository @Inject constructor(
 
         deleteAllPackageEvents()
 
-        ScreenshotService.postInitialValues()
+        captureState.postInitialScreenAndOcrFlags()
         captureState.setUserRestrictedAppNames(emptySet())
         captureState.resetSettings(ConstantSettings.SCREENSHOT_MAPPING[ScreenshotService.framesPerSecond])
         captureState.postInitialRunState()

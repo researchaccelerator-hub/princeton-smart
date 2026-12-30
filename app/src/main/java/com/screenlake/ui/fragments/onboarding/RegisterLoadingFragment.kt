@@ -20,7 +20,6 @@ import com.screenlake.data.repository.AmplifyRepository
 import com.screenlake.recorder.authentication.CloudAuthentication
 import com.screenlake.recorder.authentication.EncryptedCredentialsStore
 import com.screenlake.recorder.constants.ConstantSettings
-import com.screenlake.recorder.services.util.SharedPreferencesUtil
 import com.screenlake.recorder.utilities.BaseUtility
 import com.screenlake.recorder.viewmodels.UserViewModel
 import dagger.hilt.android.AndroidEntryPoint
@@ -115,8 +114,6 @@ class RegisterLoadingFragment : Fragment() {
         val editor = PreferenceManager.getDefaultSharedPreferences(context).edit()
         editor.putBoolean(activity?.getString(R.string.limit_data_usage), true)
         editor.apply()
-
-        context?.let { SharedPreferencesUtil.setLimitDataUsage(it, true) }
 
         user.email?.let {
             encryptedCredentialsStore.storeCredentials(WeakReference(requireContext()), it, amplifyRepository.password)

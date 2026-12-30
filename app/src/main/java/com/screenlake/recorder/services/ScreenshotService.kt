@@ -37,6 +37,7 @@ import com.screenlake.data.database.entity.UserEntity
 import com.screenlake.data.model.AppInfo
 import com.screenlake.data.repository.CaptureStateRepository
 import com.screenlake.data.repository.GeneralOperationsRepository
+import com.screenlake.data.repository.SettingsRepository
 import com.screenlake.di.ApplicationScope
 import com.screenlake.di.IoDispatcher
 import com.screenlake.recorder.constants.CaptureSettings
@@ -48,7 +49,6 @@ import com.screenlake.recorder.ocr.Assets
 import com.screenlake.recorder.ocr.Recognize
 import com.screenlake.recorder.screenshot.ScreenCollectorSvc
 import com.screenlake.recorder.services.util.ScreenshotData
-import com.screenlake.recorder.services.util.SharedPreferencesUtil
 import com.screenlake.recorder.utilities.BaseUtility.getForegroundTaskPackageName
 import com.screenlake.recorder.utilities.ScreenshotBitmap
 import com.screenlake.recorder.utilities.TimeUtility
@@ -206,6 +206,9 @@ class ScreenshotService :
 
     @Inject
     lateinit var captureState: CaptureStateRepository
+
+    @Inject
+    lateinit var settingsRepository: SettingsRepository
 
     @Inject
     lateinit var screenCollectorSvc: ScreenCollectorSvc
@@ -381,10 +384,8 @@ class ScreenshotService :
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         try {
-            silence {
-                captureState.setOptimizeUploads(
-                    SharedPreferencesUtil.getBatteryOptimizationDisabled(this@ScreenshotService)
-                )
+            coroutineScope.launch {
+                silence { captureState.setOptimizeUploads(settingsRepository.isBatteryOptimizationDisabled()) }
             }
 
             if (intent != null) {

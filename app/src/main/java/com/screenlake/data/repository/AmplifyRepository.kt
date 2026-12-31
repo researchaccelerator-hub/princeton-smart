@@ -91,16 +91,7 @@ class AmplifyRepository @Inject constructor(context: Context, private val logEve
         Timber.tag("DoWork").d("GET succeeded, response length=${jsonString?.length ?: 0}")
 
         return if (panelInvite?.code?.isSuccessful == true) {
-            val mobileStatus = GsonBuilder().excludeFieldsWithoutExposeAnnotation().create().fromJson(
-                jsonString,
-                MobileStatusItem::class.java
-            )
-
-            if (!mobileStatus?.items.isNullOrEmpty()) {
-                mobileStatus?.items?.first()
-            } else {
-                null
-            }
+            parseMobileStatus(jsonString)
         } else {
             null
         }
@@ -144,13 +135,7 @@ class AmplifyRepository @Inject constructor(context: Context, private val logEve
                 val json = String(response.data.rawBytes)
                 Timber.tag("DoWork").d("Patch succeeded, response length=${json.length}")
 
-                val isSuccess =
-                    GsonBuilder().excludeFieldsWithoutExposeAnnotation().create().fromJson(
-                        json,
-                        SimpleResponse::class.java
-                    )?.message ==
-                        "Success"
-                isSuccess
+                isSuccessResponse(json)
             } catch (ex: Exception) {
                 saveLog("Exception", ex.stackTraceToString())
                 FirebaseCrashlytics.getInstance().recordException(ex)
@@ -194,6 +179,18 @@ class AmplifyRepository @Inject constructor(context: Context, private val logEve
 
     companion object {
         private const val INTERNAL_API = "serverlessrepo-screenlake-internal-data-gateway"
+
+        private val exposedOnly = GsonBuilder().excludeFieldsWithoutExposeAnnotation().create()
+
+        /** The first item of a `/mobile-status` answer, or null when there is none. Throws on malformed JSON. */
+        internal fun parseMobileStatus(json: String?): MobileStatus? {
+            val mobileStatus = exposedOnly.fromJson(json, MobileStatusItem::class.java)
+            return if (!mobileStatus?.items.isNullOrEmpty()) mobileStatus?.items?.first() else null
+        }
+
+        /** Whether a PATCH answer says `"message": "Success"`. Throws on malformed JSON. */
+        internal fun isSuccessResponse(json: String): Boolean =
+            exposedOnly.fromJson(json, SimpleResponse::class.java)?.message == "Success"
     }
 
     private fun readTextFile(inputStream: InputStream): String {

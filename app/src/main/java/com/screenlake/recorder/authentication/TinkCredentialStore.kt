@@ -375,10 +375,17 @@ class TinkCredentialStore internal constructor(
 
         /** Deletes the keyset file and the master key; throws if either could not be deleted. */
         private fun deleteKeystoreKeys(context: Context) {
-            // The keyset file matters most: when it is unencrypted, it alone protects the ciphertext.
-            val keysetDeleted = context.deleteSharedPreferences(KEYSET_FILE)
-            KeyStore.getInstance("AndroidKeyStore").apply { load(null) }.deleteEntry(MASTER_KEY_ALIAS)
-            if (!keysetDeleted) throw IOException("The credential keyset file could not be deleted")
+            // The keyset matters most: when it is unencrypted, deleting the Keystore alias does not
+            // invalidate it, so if its file cannot be deleted it is emptied with a committed clear.
+            val keysetGone = context.deleteSharedPreferences(KEYSET_FILE) ||
+                runCatching {
+                    context.getSharedPreferences(KEYSET_FILE, Context.MODE_PRIVATE).edit().clear().commit()
+                }.getOrDefault(false)
+            try {
+                KeyStore.getInstance("AndroidKeyStore").apply { load(null) }.deleteEntry(MASTER_KEY_ALIAS)
+            } finally {
+                if (!keysetGone) throw IOException("The credential keyset could not be deleted or cleared")
+            }
         }
     }
 }

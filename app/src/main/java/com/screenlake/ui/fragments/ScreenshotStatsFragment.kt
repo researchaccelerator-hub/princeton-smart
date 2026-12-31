@@ -24,9 +24,10 @@ import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import com.screenlake.R
 import com.screenlake.data.database.ScreenshotDatabase
-import com.screenlake.data.database.dao.ScreenshotDao
 import com.screenlake.data.model.AppStat
+import com.screenlake.data.model.ScreenshotStats
 import com.screenlake.data.repository.CaptureStateRepository
+import com.screenlake.data.repository.ScreenshotRepository
 import com.screenlake.data.repository.SettingsRepository
 import com.screenlake.di.DatabaseModule
 import com.screenlake.recorder.services.UploadWorker
@@ -38,6 +39,9 @@ import dagger.hilt.android.AndroidEntryPoint
 import java.io.File
 import javax.inject.Inject
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -62,8 +66,11 @@ class ScreenshotStatsFragment : Fragment() {
     private var uploadRunning = false
     private var uploadButtonBusy = false
 
+    /** Bumped to redraw the stats when an upload finishes; see [observeScreenshotStats]. */
+    private val statsRefresh = MutableStateFlow(0)
+
     @Inject
-    lateinit var screenshotDao: ScreenshotDao
+    lateinit var screenshotRepository: ScreenshotRepository
 
     @Inject
     lateinit var captureState: CaptureStateRepository
@@ -167,8 +174,7 @@ class ScreenshotStatsFragment : Fragment() {
             batteryOptimizationSwitch.isEnabled = true
         }
 
-        // Load data
-        loadScreenshotStats()
+        observeScreenshotStats()
     }
 
     private fun showUploadProgressDialog(logs: String) {
@@ -195,52 +201,56 @@ class ScreenshotStatsFragment : Fragment() {
             .show()
     }
 
-    private fun loadScreenshotStats() {
-        lifecycleScope.launch {
-            // Load database statistics
-            val totalCount = screenshotDao.getTotalCount()
-            val restrictedCount = screenshotDao.getRestrictedCount()
-            val unrestrictedCount = screenshotDao.getUnrestrictedCount()
-            val ocrCompleteCount = screenshotDao.getOcrCompleteCount()
-            val nullAppSegmentCount = screenshotDao.getNullAppSegmentCount()
-            val appStats = screenshotDao.getScreenshotCountsByApp()
-            val status = captureState.status.value
-            val lastOcrTime = if (status.lastOcrTime == 0L) {
-                "0"
-            } else {
-                TimeUtility.getFormattedHhMmSsForDisplay(status.lastOcrTime)
+    /**
+     * Shows the screenshot counters while the view is started. Room emits again whenever
+     * `screenshot_table` changes; [statsRefresh] also redraws the values read outside it (file
+     * counts, last OCR and upload) when an upload finishes. A newer emission cancels a redraw still
+     * counting files.
+     */
+    private fun observeScreenshotStats() {
+        viewLifecycleOwner.lifecycleScope.launch {
+            viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                combine(screenshotRepository.observeStats(), statsRefresh) { stats, _ -> stats }
+                    .collectLatest { showScreenshotStats(it) }
             }
-
-            val result = appStats.map {
-                AppStat(
-                    BaseUtility.getAppNameFromPackage(this@ScreenshotStatsFragment.requireContext(), it.appPackage),
-                    it.count
-                )
-            }
-
-            // Count files in internal storage
-            val fileCount = withContext(Dispatchers.IO) {
-                countFilesInDirectory(requireContext().applicationContext.filesDir)
-            }
-
-            // Update UI
-            tvTotalCount.text = getString(R.string.stats_total_screenshots, totalCount)
-            tvRestrictedCount.text = getString(R.string.stats_app_restricted, restrictedCount)
-            tvUnrestrictedCount.text = getString(R.string.stats_not_restricted, unrestrictedCount)
-            tvFileCount.text = getString(R.string.stats_files_internal, fileCount)
-            tvOcrCompleteCount.text = getString(R.string.stats_ocr_completed, ocrCompleteCount)
-            tvNullAppSegmentCount.text = getString(R.string.stats_no_app_segment, nullAppSegmentCount)
-            lastOcrTimeView.text =
-                getString(R.string.stats_last_ocr, lastOcrTime, captureState.isOcrRequested.toString())
-            lastUploadTime.text =
-                getString(
-                    R.string.stats_last_upload_time,
-                    TimeUtility.getFormattedHhMmSsForDisplay(status.lastUploadTime ?: 0)
-                )
-            lastUploadSuccess.text =
-                getString(R.string.stats_last_upload_success, status.lastUploadSuccessful.toString())
-            adapter.submitList(appStats)
         }
+    }
+
+    private suspend fun showScreenshotStats(stats: ScreenshotStats) {
+        val counts = stats.counts
+        val status = captureState.status.value
+        val lastOcrTime = if (status.lastOcrTime == 0L) {
+            "0"
+        } else {
+            TimeUtility.getFormattedHhMmSsForDisplay(status.lastOcrTime)
+        }
+
+        val appStats = stats.byApp.map {
+            AppStat(BaseUtility.getAppNameFromPackage(requireContext(), it.appPackage), it.count)
+        }
+
+        // Count files in internal storage
+        val fileCount = withContext(Dispatchers.IO) {
+            countFilesInDirectory(requireContext().applicationContext.filesDir)
+        }
+
+        // Update UI
+        tvTotalCount.text = getString(R.string.stats_total_screenshots, counts.total)
+        tvRestrictedCount.text = getString(R.string.stats_app_restricted, counts.restricted)
+        tvUnrestrictedCount.text = getString(R.string.stats_not_restricted, counts.unrestricted)
+        tvFileCount.text = getString(R.string.stats_files_internal, fileCount)
+        tvOcrCompleteCount.text = getString(R.string.stats_ocr_completed, counts.ocrComplete)
+        tvNullAppSegmentCount.text = getString(R.string.stats_no_app_segment, counts.noAppSegment)
+        lastOcrTimeView.text =
+            getString(R.string.stats_last_ocr, lastOcrTime, captureState.isOcrRequested.toString())
+        lastUploadTime.text =
+            getString(
+                R.string.stats_last_upload_time,
+                TimeUtility.getFormattedHhMmSsForDisplay(status.lastUploadTime ?: 0)
+            )
+        lastUploadSuccess.text =
+            getString(R.string.stats_last_upload_success, status.lastUploadSuccessful.toString())
+        adapter.submitList(appStats)
     }
 
     /**
@@ -289,7 +299,7 @@ class ScreenshotStatsFragment : Fragment() {
 
     private fun updateUploadButton() {
         val busy = captureState.isOcrRequested == true || zipQueued || zipRunning || uploadRunning
-        if (uploadButtonBusy && !busy) loadScreenshotStats()
+        if (uploadButtonBusy && !busy) statsRefresh.value++
         uploadButtonBusy = busy
         uploadButton.isEnabled = !busy
         uploadButton.setText(if (busy) R.string.record_uploading else R.string.stats_upload_button)

@@ -12,7 +12,6 @@ import com.screenlake.data.database.dao.ScreenshotDao
 import com.screenlake.data.database.dao.ScreenshotZipDao
 import com.screenlake.data.database.dao.ScrollEventDao
 import com.screenlake.data.database.dao.SessionDao
-import com.screenlake.data.database.dao.SettingsDao
 import com.screenlake.data.database.dao.TopicSeenDao
 import com.screenlake.data.database.dao.UploadDailyDao
 import com.screenlake.data.database.dao.UploadHistoryDao
@@ -61,7 +60,6 @@ abstract class ScreenshotDatabase : RoomDatabase() {
     abstract fun getScreenshotZipDao(): ScreenshotZipDao
     abstract fun getRestrictedAppDao(): RestrictedAppDao
     abstract fun getUserDao(): UserDao
-    abstract fun getSettingsDao(): SettingsDao
     abstract fun getUploadDailyDao(): UploadDailyDao
     abstract fun getUploadHistoryDao(): UploadHistoryDao
     abstract fun getPanelDao(): PanelDao

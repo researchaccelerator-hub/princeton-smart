@@ -44,7 +44,7 @@
         <error line="3" column="1" source="standard:no-wildcard-imports" />
     </file>
     <file name="src/main/java/com/screenlake/data/database/dao/RestrictedAppDao.kt">
-        <error line="4" column="1" source="standard:no-wildcard-imports" />
+        <error line="3" column="1" source="standard:no-wildcard-imports" />
     </file>
     <file name="src/main/java/com/screenlake/data/database/dao/ScreenshotDao.kt">
         <error line="3" column="1" source="standard:no-wildcard-imports" />

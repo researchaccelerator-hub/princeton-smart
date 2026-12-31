@@ -36,9 +36,10 @@ import com.screenlake.recorder.utilities.BaseUtility
 import com.screenlake.recorder.utilities.TimeUtility
 import com.screenlake.recorder.viewmodels.WorkerProgressManager
 import dagger.hilt.android.AndroidEntryPoint
-import java.io.File
 import javax.inject.Inject
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
@@ -203,20 +204,31 @@ class ScreenshotStatsFragment : Fragment() {
 
     /**
      * Shows the screenshot counters while the view is started. Room emits again whenever
-     * `screenshot_table` changes; [statsRefresh] also redraws the values read outside it (file
-     * counts, last OCR and upload) when an upload finishes. A newer emission cancels a redraw still
-     * counting files.
+     * `screenshot_table` changes, and the counters are drawn at once. File counts come from a scan
+     * of internal storage, so they refresh on their own every [FILE_COUNT_REFRESH_MS] instead of on
+     * every Room emission. [statsRefresh] redraws both when an upload finishes, which restarts a
+     * scan still in progress.
      */
     private fun observeScreenshotStats() {
         viewLifecycleOwner.lifecycleScope.launch {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
-                combine(screenshotRepository.observeStats(), statsRefresh) { stats, _ -> stats }
-                    .collectLatest { showScreenshotStats(it) }
+                launch {
+                    combine(screenshotRepository.observeStats(), statsRefresh) { stats, _ -> stats }
+                        .collect { showScreenshotStats(it) }
+                }
+                launch {
+                    statsRefresh.collectLatest {
+                        while (true) {
+                            tvFileCount.text = getString(R.string.stats_files_internal, countFilesInDirectory())
+                            delay(FILE_COUNT_REFRESH_MS)
+                        }
+                    }
+                }
             }
         }
     }
 
-    private suspend fun showScreenshotStats(stats: ScreenshotStats) {
+    private fun showScreenshotStats(stats: ScreenshotStats) {
         val counts = stats.counts
         val status = captureState.status.value
         val lastOcrTime = if (status.lastOcrTime == 0L) {
@@ -229,16 +241,10 @@ class ScreenshotStatsFragment : Fragment() {
             AppStat(BaseUtility.getAppNameFromPackage(requireContext(), it.appPackage), it.count)
         }
 
-        // Count files in internal storage
-        val fileCount = withContext(Dispatchers.IO) {
-            countFilesInDirectory(requireContext().applicationContext.filesDir)
-        }
-
         // Update UI
         tvTotalCount.text = getString(R.string.stats_total_screenshots, counts.total)
         tvRestrictedCount.text = getString(R.string.stats_app_restricted, counts.restricted)
         tvUnrestrictedCount.text = getString(R.string.stats_not_restricted, counts.unrestricted)
-        tvFileCount.text = getString(R.string.stats_files_internal, fileCount)
         tvOcrCompleteCount.text = getString(R.string.stats_ocr_completed, counts.ocrComplete)
         tvNullAppSegmentCount.text = getString(R.string.stats_no_app_segment, counts.noAppSegment)
         lastOcrTimeView.text =
@@ -254,46 +260,25 @@ class ScreenshotStatsFragment : Fragment() {
     }
 
     /**
-     * Recursively counts all files in a directory and its subdirectories
+     * Counts the image and zip files under internal storage, in all subdirectories. Checks for
+     * cancellation at every file, so a refresh or leaving the screen stops a scan still running.
      */
-    private fun countFilesInDirectory(directory: File): String {
-        // We'll keep counters as top-level vars so they can be updated in recursion
-        var imageCount = 0
-        var zipCount = 0
-
-        // A helper (recursive) function that increments counts
-        fun recurseFiles(dir: File) {
-            // Safety check
-            if (!dir.exists() || !dir.isDirectory) return
-
-            dir.listFiles()?.forEach { file ->
-                if (file.isDirectory) {
-                    // Recurse into subdirectories
-                    recurseFiles(file)
-                } else if (file.isFile) {
-                    // Check file extension in lowercase
-                    val lowerName = file.name.lowercase()
-                    when {
-                        // You can add more image extensions as needed
-                        lowerName.endsWith(".jpg") ||
-                            lowerName.endsWith(".jpeg") ||
-                            lowerName.endsWith(".png") ||
-                            lowerName.endsWith(".gif") -> {
-                            imageCount++
-                        }
-
-                        lowerName.endsWith(".zip") -> {
-                            zipCount++
-                        }
-                    }
+    private suspend fun countFilesInDirectory(): String {
+        val directory = requireContext().applicationContext.filesDir
+        val (imageCount, zipCount) = withContext(Dispatchers.IO) {
+            var images = 0
+            var zips = 0
+            for (file in directory.walkTopDown()) {
+                ensureActive()
+                if (!file.isFile) continue
+                val name = file.name.lowercase()
+                when {
+                    IMAGE_EXTENSIONS.any { name.endsWith(it) } -> images++
+                    name.endsWith(".zip") -> zips++
                 }
             }
+            images to zips
         }
-
-        // Start recursion from the top-level directory
-        recurseFiles(directory)
-
-        // Return the desired string format
         return getString(R.string.stats_file_counts, imageCount, zipCount)
     }
 
@@ -321,6 +306,11 @@ class ScreenshotStatsFragment : Fragment() {
             scrollView.fullScroll(ScrollView.FOCUS_DOWN)
         }
     }
-}
 
-// The rest of the code remains the same...
+    private companion object {
+        /** How often the file counts are rescanned while the screen is shown. */
+        const val FILE_COUNT_REFRESH_MS = 5_000L
+
+        val IMAGE_EXTENSIONS = listOf(".jpg", ".jpeg", ".png", ".gif")
+    }
+}

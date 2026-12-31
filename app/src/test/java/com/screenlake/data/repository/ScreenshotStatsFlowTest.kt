@@ -79,7 +79,11 @@ class ScreenshotStatsFlowTest {
         repository.observeStats().test {
             assertEquals(0, awaitItem().counts.total)
             db.getScreenshotDao().insertScreenshot(shot("com.a", restricted = false, ocr = false, segment = null))
-            assertEquals(1, awaitItem().counts.total)
+            // The two queries emit separately, so an item with only the per-app list updated can
+            // come first. Wait for the total to change.
+            var item = awaitItem()
+            while (item.counts.total == 0) item = awaitItem()
+            assertEquals(1, item.counts.total)
             cancelAndIgnoreRemainingEvents()
         }
     }

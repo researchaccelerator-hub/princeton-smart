@@ -36,7 +36,7 @@ A run skips while recovery is pending (below) or when no participant is signed i
 
 ## One credential fetch per run
 
-At the start of each upload run, the app loads AWS credentials once (`Util.prepareUploadSession`) and signs every upload in the run with them.
+At the start of each upload run, the app loads AWS credentials once (`UploadGateway.prepareUploadSession`, implemented by `S3UploadGateway`) and signs every upload in the run with them.
 
 If loading fails while the phone is online and the error is not a network or server error, the app signs in again silently with the participant's stored credentials and tries once more. It also does this when the credential call hangs, which happens when a session was revoked on the server; each AWS call has a 15-second timeout.
 
@@ -93,7 +93,7 @@ These events appear in the uploaded event log. They never include credentials, p
 
 | Piece | File |
 |---|---|
-| Credential loading, silent re-login, presigned URLs | `recorder/upload/Util.kt` |
+| Credential loading, silent re-login, presigned URLs | `recorder/upload/UploadGateway.kt`, `S3UploadGateway.kt` |
 | Saving credentials at login, clearing them at sign-out | `recorder/authentication/CloudAuthentication.kt`, `CredentialStore.kt`, `EncryptedCredentialsStore.kt` |
 | Error sorting | `recorder/upload/UploadFailureClassifier.kt` |
 | Upload results, HTTP status mapping, retry after 401/403 | `recorder/services/RealUploadHandler.kt` |

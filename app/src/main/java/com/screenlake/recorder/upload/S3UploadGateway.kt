@@ -35,10 +35,11 @@ import org.json.JSONObject
 import timber.log.Timber
 
 /**
- * Handles basic helper functions used throughout the app.
+ * [UploadGateway] on the AWS SDK: AWSMobileClient credentials and an S3 client per upload run.
+ * The companion also builds the Amplify and AWS SDK configurations.
  */
 @Singleton
-class Util @Inject constructor(private val authRecoveryManager: AuthRecoveryManager) {
+class S3UploadGateway @Inject constructor(private val authRecoveryManager: AuthRecoveryManager) : UploadGateway {
     private var sMobileClient: AWSCredentialsProvider? = null
     private var amazonS3Client: AmazonS3Client? = null
 
@@ -74,23 +75,23 @@ class Util @Inject constructor(private val authRecoveryManager: AuthRecoveryMana
      *   [CredentialExpiredException] if that does not help.
      * - AWS SDK not initialized: [AwsConfigurationException].
      */
-    suspend fun prepareUploadSession(applicationContext: Context) {
-        getCredProvider(applicationContext)
+    override suspend fun prepareUploadSession(context: Context) {
+        getCredProvider(context)
             ?: throw AwsConfigurationException("AWSMobileClient initialization did not complete")
 
         val credentials = try {
             acquireCredentials()
         } catch (error: Exception) {
-            throwIfTransient(applicationContext, error)
+            throwIfTransient(context, error)
             Timber.tag(TAG).w("Credential refresh failed before upload: ${error.message}")
-            recoverWithSilentReauth(applicationContext, error)
+            recoverWithSilentReauth(context, error)
         }
         amazonS3Client = buildS3Client(credentials)
     }
 
     /** After AWS rejects a signed upload (401/403): sign in again silently and reload credentials. */
-    suspend fun refreshUploadSession(applicationContext: Context) {
-        amazonS3Client = buildS3Client(recoverWithSilentReauth(applicationContext, null))
+    override suspend fun refreshUploadSession(context: Context) {
+        amazonS3Client = buildS3Client(recoverWithSilentReauth(context, null))
     }
 
     private suspend fun recoverWithSilentReauth(applicationContext: Context, cause: Throwable?): AWSCredentials {
@@ -129,14 +130,14 @@ class Util @Inject constructor(private val authRecoveryManager: AuthRecoveryMana
      * Generates a presigned S3 PUT URL for [uploadPath], signed with the current batch's
      * credentials (prepared on first use if [prepareUploadSession] was not called).
      *
-     * @param applicationContext The application context.
-     * @param path The local file path, used for the content type.
+     * @param context The application context.
+     * @param localPath The local file path, used for the content type.
      * @param uploadPath The S3 key to upload to.
      * @return The presigned URL.
      */
-    suspend fun generates3ShareUrl(applicationContext: Context, path: String?, uploadPath: String): String {
+    override suspend fun presignedUploadUrl(context: Context, localPath: String?, uploadPath: String): String {
         val s3client = amazonS3Client ?: run {
-            prepareUploadSession(applicationContext)
+            prepareUploadSession(context)
             amazonS3Client ?: throw AwsConfigurationException("Upload session was not prepared")
         }
 
@@ -145,7 +146,7 @@ class Util @Inject constructor(private val authRecoveryManager: AuthRecoveryMana
         msec += 1000 * 60 * 60.toLong() // 1 hour.
         expiration.time = msec
         val overrideHeader = ResponseHeaderOverrides()
-        overrideHeader.contentType = getMimeType(path)
+        overrideHeader.contentType = getMimeType(localPath)
         val generatePresignedUrlRequest =
             GeneratePresignedUrlRequest(BuildConfig.AMAZON_BUCKET_NAME, uploadPath, HttpMethod.PUT)
         generatePresignedUrlRequest.method = HttpMethod.PUT // Default.
@@ -393,7 +394,7 @@ class Util @Inject constructor(private val authRecoveryManager: AuthRecoveryMana
             return awsConfig.toString(4) // Pretty-print with 4-space indentation
         }
 
-        private val TAG = Util::class.java.simpleName
+        private val TAG = S3UploadGateway::class.java.simpleName
         private const val AWS_OPERATION_TIMEOUT_MS = 15_000L
     }
 }

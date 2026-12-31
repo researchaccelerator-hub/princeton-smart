@@ -2,7 +2,6 @@ package com.screenlake.data.database.entity
 
 import androidx.room.Entity
 import androidx.room.PrimaryKey
-import com.google.gson.annotations.SerializedName
 import com.screenlake.data.enums.BehavioralEvents
 
 /**
@@ -39,21 +38,13 @@ data class AccessibilityEventEntity(
     var appIntervalId: String? = null,
     var eventType: String? = "ROOT",
     var eventTime: Long? = null,
-    @SerializedName("PackageName")
     var packageName: String? = null,
-    @SerializedName("ClassName")
     var className: String? = null,
-    @SerializedName("Text")
     var text: String? = null,
-    @SerializedName("ContentDescription")
     var contentDescription: String? = null,
-    @SerializedName("Password")
     var password: Boolean? = null,
-    @SerializedName("IsFocused")
     var isFocused: Boolean? = null,
-    @SerializedName("ScrollDeltaX")
     var scrollDeltaX: Int = -1,
-    @SerializedName("ScrollDeltaY")
     var scrollDeltaY: Int = -1,
     var r1: Int? = -1,
     var r2: Int? = -1,

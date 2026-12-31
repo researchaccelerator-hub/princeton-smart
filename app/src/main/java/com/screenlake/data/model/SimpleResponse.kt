@@ -1,7 +1,8 @@
 package com.screenlake.data.model
 
 import androidx.annotation.Keep
-import com.google.gson.annotations.Expose
+import kotlinx.serialization.Serializable
 
 @Keep
-data class SimpleResponse(@Expose val message: String)
+@Serializable
+data class SimpleResponse(val message: String? = null)

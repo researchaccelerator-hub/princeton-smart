@@ -1,7 +1,7 @@
 package com.screenlake.recorder.authentication
 
-import com.google.gson.GsonBuilder
 import com.screenlake.data.model.UserExistItem
+import com.screenlake.data.model.receivedJson
 import com.screenlake.recorder.constants.ResearchConfig
 import java.io.IOException
 import kotlinx.coroutines.Dispatchers
@@ -47,11 +47,9 @@ class UserExistsCheck(
     }
 
     companion object {
-        private val gson = GsonBuilder().excludeFieldsWithoutExposeAnnotation().create()
-
         /** Reads {"items":[{"message":true}]}; anything else counts as not taken. */
-        internal fun isTaken(json: String?): Boolean = runCatching {
-            gson.fromJson(json, UserExistItem::class.java)?.items?.firstOrNull()?.message == true
+        internal fun isTaken(json: String?): Boolean = json != null && runCatching {
+            receivedJson.decodeFromString<UserExistItem?>(json)?.items?.firstOrNull()?.message == true
         }.getOrDefault(false)
     }
 }

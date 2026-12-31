@@ -1,7 +1,7 @@
 package com.screenlake.data.model
 
 import androidx.annotation.Keep
-import com.google.gson.annotations.Expose
+import kotlinx.serialization.Serializable
 
 /**
  * Data class representing a list of user existence items.
@@ -9,4 +9,5 @@ import com.google.gson.annotations.Expose
  * @property items The list of user existence items.
  */
 @Keep
-data class UserExistItem(@Expose val items: List<UserExist>)
+@Serializable
+data class UserExistItem(val items: List<UserExist?> = emptyList())

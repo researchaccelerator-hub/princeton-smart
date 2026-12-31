@@ -11,7 +11,7 @@ import com.screenlake.data.repository.ScreenshotZipRepository
 import com.screenlake.recorder.constants.ConstantSettings
 import com.screenlake.recorder.upload.AwsTransientException
 import com.screenlake.recorder.upload.CredentialExpiredException
-import com.screenlake.recorder.upload.Util
+import com.screenlake.recorder.upload.UploadGateway
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
@@ -41,7 +41,7 @@ class RealUploadHandlerCredentialFailureTest {
     private val awsService = mockk<AwsService>()
     private val accountRepository = mockk<AccountRepository>(relaxed = true)
     private val logRepository = mockk<LogRepository>(relaxed = true)
-    private val util = mockk<Util>(relaxed = true)
+    private val uploadGateway = mockk<UploadGateway>(relaxed = true)
 
     private fun buildHandler() = RealUploadHandler(
         context,
@@ -49,7 +49,7 @@ class RealUploadHandlerCredentialFailureTest {
         accountRepository,
         mockk<ScreenshotZipRepository>(relaxed = true),
         logRepository,
-        util,
+        uploadGateway,
         CaptureStateRepository()
     )
 
@@ -86,7 +86,7 @@ class RealUploadHandlerCredentialFailureTest {
     @Test
     fun `credentials that cannot be recovered are an authentication failure and keep the file`() = runTest {
         val file = tempFile()
-        coEvery { util.generates3ShareUrl(any(), any(), any()) } throws CredentialExpiredException("expired")
+        coEvery { uploadGateway.presignedUploadUrl(any(), any(), any()) } throws CredentialExpiredException("expired")
 
         val result = buildHandler().uploadFile(file, entryId = 1, user = completeUser())
 
@@ -101,7 +101,7 @@ class RealUploadHandlerCredentialFailureTest {
     @Test
     fun `offline is a temporary failure, not a credential failure`() = runTest {
         val file = tempFile()
-        coEvery { util.generates3ShareUrl(any(), any(), any()) } throws AwsTransientException("offline")
+        coEvery { uploadGateway.presignedUploadUrl(any(), any(), any()) } throws AwsTransientException("offline")
 
         val result = buildHandler().uploadFile(file, entryId = 1, user = completeUser())
 
@@ -113,7 +113,7 @@ class RealUploadHandlerCredentialFailureTest {
     @Test
     fun `server errors are temporary failures`() = runTest {
         val file = tempFile()
-        coEvery { util.generates3ShareUrl(any(), any(), any()) } returns "https://s3/upload"
+        coEvery { uploadGateway.presignedUploadUrl(any(), any(), any()) } returns "https://s3/upload"
         respond(503)
 
         assertEquals(
@@ -127,20 +127,20 @@ class RealUploadHandlerCredentialFailureTest {
     @Test
     fun `a rejected upload refreshes credentials and retries once`() = runTest {
         val file = tempFile()
-        coEvery { util.generates3ShareUrl(any(), any(), any()) } returns "https://s3/upload"
+        coEvery { uploadGateway.presignedUploadUrl(any(), any(), any()) } returns "https://s3/upload"
         respond(403, 200)
 
         val result = buildHandler().uploadFile(file, entryId = 1, user = completeUser())
 
         assertEquals(UploadResult.SUCCESS, result)
-        coVerify(exactly = 1) { util.refreshUploadSession(any()) }
+        coVerify(exactly = 1) { uploadGateway.refreshUploadSession(any()) }
         assertTrue(!file.exists())
     }
 
     @Test
     fun `a rejected upload that is rejected again after refreshing is an authentication failure`() = runTest {
         val file = tempFile()
-        coEvery { util.generates3ShareUrl(any(), any(), any()) } returns "https://s3/upload"
+        coEvery { uploadGateway.presignedUploadUrl(any(), any(), any()) } returns "https://s3/upload"
         respond(403, 403)
 
         assertEquals(

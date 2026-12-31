@@ -29,13 +29,13 @@ import org.robolectric.annotation.Config
 /**
  * Runs under Robolectric (not a bare JVM test) because preparing an upload session calls
  * getCredProvider(), which builds a real JSONObject via
- * Util.buildAWSConfiguration() and calls the real (mocked-instance) AWSMobileClient.initialize().
+ * S3UploadGateway.buildAWSConfiguration() and calls the real (mocked-instance) AWSMobileClient.initialize().
  * A bare JVM test hits Android's stub org.json.JSONObject ("Method put ... not mocked");
  * Robolectric provides a working shadow so that path can actually run.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [28])
-class UtilCredentialRecoveryTest {
+class S3UploadGatewayCredentialRecoveryTest {
 
     private val authRecoveryManager = mockk<AuthRecoveryManager>()
     private lateinit var context: Context
@@ -67,11 +67,11 @@ class UtilCredentialRecoveryTest {
     fun `throws CredentialExpiredException when silent reauth fails`() = runTest {
         coEvery { authRecoveryManager.attemptSilentReauth() } returns SignInOutcome.REJECTED
 
-        val util = Util(authRecoveryManager).apply { isOnline = { true } }
+        val util = S3UploadGateway(authRecoveryManager).apply { isOnline = { true } }
 
         assertThrows(CredentialExpiredException::class.java) {
             runBlocking {
-                util.generates3ShareUrl(context, "/tmp/file.zip", "some/upload/path.zip")
+                util.presignedUploadUrl(context, "/tmp/file.zip", "some/upload/path.zip")
             }
         }
     }
@@ -80,7 +80,7 @@ class UtilCredentialRecoveryTest {
      * Regression test for a real device-testing finding: AWSMobileClient.getCredentials() can
      * block forever (an un-timed-out internal latch, confirmed by decompiling the SDK) when the
      * session has been revoked server-side. This simulates that hang directly with a
-     * CountDownLatch that never counts down, and proves generates3ShareUrl() still terminates
+     * CountDownLatch that never counts down, and proves presignedUploadUrl() still terminates
      * (via the 15s timeout in checkCredentials()) instead of hanging forever. If the timeout
      * mechanism regresses, this test times out at 30s rather than hanging the whole build.
      */
@@ -93,11 +93,11 @@ class UtilCredentialRecoveryTest {
         }
         coEvery { authRecoveryManager.attemptSilentReauth() } returns SignInOutcome.REJECTED
 
-        val util = Util(authRecoveryManager).apply { isOnline = { true } }
+        val util = S3UploadGateway(authRecoveryManager).apply { isOnline = { true } }
 
         assertThrows(CredentialExpiredException::class.java) {
             runBlocking {
-                util.generates3ShareUrl(context, "/tmp/file.zip", "some/upload/path.zip")
+                util.presignedUploadUrl(context, "/tmp/file.zip", "some/upload/path.zip")
             }
         }
     }
@@ -114,10 +114,10 @@ class UtilCredentialRecoveryTest {
             calls++
             com.amazonaws.auth.BasicAWSCredentials("AKIDEXAMPLE", "secret")
         }
-        val util = Util(authRecoveryManager)
+        val util = S3UploadGateway(authRecoveryManager)
 
         util.prepareUploadSession(context)
-        repeat(3) { util.generates3ShareUrl(context, "/tmp/file$it.zip", "some/upload/path$it.zip") }
+        repeat(3) { util.presignedUploadUrl(context, "/tmp/file$it.zip", "some/upload/path$it.zip") }
 
         assertEquals(1, calls)
         Unit
@@ -125,7 +125,7 @@ class UtilCredentialRecoveryTest {
 
     @Test
     fun `offline is a temporary failure and does not try a silent re-login`() = runTest {
-        val util = Util(authRecoveryManager).apply { isOnline = { false } }
+        val util = S3UploadGateway(authRecoveryManager).apply { isOnline = { false } }
 
         assertThrows(AwsTransientException::class.java) {
             runBlocking { util.prepareUploadSession(context) }
@@ -142,18 +142,18 @@ class UtilCredentialRecoveryTest {
             com.amazonaws.auth.BasicAWSCredentials("AKIDEXAMPLE", "secret")
         }
         coEvery { authRecoveryManager.attemptSilentReauth() } returns SignInOutcome.SIGNED_IN
-        val util = Util(authRecoveryManager).apply { isOnline = { true } }
+        val util = S3UploadGateway(authRecoveryManager).apply { isOnline = { true } }
 
         util.prepareUploadSession(context)
 
-        assertTrue(util.generates3ShareUrl(context, "/tmp/file.zip", "some/upload/path.zip").isNotEmpty())
+        assertTrue(util.presignedUploadUrl(context, "/tmp/file.zip", "some/upload/path.zip").isNotEmpty())
         Unit
     }
 
     @Test
     fun `an unreachable Cognito during silent re-login is a temporary failure`() = runTest {
         coEvery { authRecoveryManager.attemptSilentReauth() } returns SignInOutcome.UNAVAILABLE
-        val util = Util(authRecoveryManager).apply { isOnline = { true } }
+        val util = S3UploadGateway(authRecoveryManager).apply { isOnline = { true } }
 
         assertThrows(AwsTransientException::class.java) {
             runBlocking { util.prepareUploadSession(context) }

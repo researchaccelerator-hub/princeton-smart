@@ -8,7 +8,7 @@ import com.screenlake.data.repository.AwsService
 import com.screenlake.data.repository.CaptureStateRepository
 import com.screenlake.data.repository.LogRepository
 import com.screenlake.data.repository.ScreenshotZipRepository
-import com.screenlake.recorder.upload.Util
+import com.screenlake.recorder.upload.UploadGateway
 import io.mockk.coVerify
 import io.mockk.mockk
 import java.io.File
@@ -35,7 +35,7 @@ class RealUploadHandlerPanelistGuardTest {
     private val awsService = mockk<AwsService>()
     private val accountRepository = mockk<AccountRepository>(relaxed = true)
     private val logRepository = mockk<LogRepository>(relaxed = true)
-    private val util = mockk<Util>()
+    private val uploadGateway = mockk<UploadGateway>()
 
     private fun buildHandler() = RealUploadHandler(
         context,
@@ -43,7 +43,7 @@ class RealUploadHandlerPanelistGuardTest {
         accountRepository,
         mockk<ScreenshotZipRepository>(relaxed = true),
         logRepository,
-        util,
+        uploadGateway,
         CaptureStateRepository()
     )
 
@@ -69,7 +69,7 @@ class RealUploadHandlerPanelistGuardTest {
 
         runBlocking { handler.uploadFile(file, entryId = 1, user = null) }
 
-        coVerify(exactly = 0) { util.generates3ShareUrl(any(), any(), any()) }
+        coVerify(exactly = 0) { uploadGateway.presignedUploadUrl(any(), any(), any()) }
         file.delete()
     }
 
@@ -81,7 +81,7 @@ class RealUploadHandlerPanelistGuardTest {
 
         runBlocking { handler.uploadFile(file, entryId = 1, user = user) }
 
-        coVerify(exactly = 0) { util.generates3ShareUrl(any(), any(), any()) }
+        coVerify(exactly = 0) { uploadGateway.presignedUploadUrl(any(), any(), any()) }
         coVerify { logRepository.saveLog("UPLOAD_MISSING_PANELIST_INFO", any()) }
         file.delete()
     }
@@ -94,7 +94,7 @@ class RealUploadHandlerPanelistGuardTest {
 
         runBlocking { handler.uploadFile(file, entryId = 1, user = user) }
 
-        coVerify(exactly = 0) { util.generates3ShareUrl(any(), any(), any()) }
+        coVerify(exactly = 0) { uploadGateway.presignedUploadUrl(any(), any(), any()) }
         file.delete()
     }
 
@@ -106,7 +106,7 @@ class RealUploadHandlerPanelistGuardTest {
 
         runBlocking { handler.uploadFile(file, entryId = 1, user = user) }
 
-        coVerify(exactly = 0) { util.generates3ShareUrl(any(), any(), any()) }
+        coVerify(exactly = 0) { uploadGateway.presignedUploadUrl(any(), any(), any()) }
         file.delete()
     }
 
@@ -115,11 +115,11 @@ class RealUploadHandlerPanelistGuardTest {
         val file = tempFile()
         val user = completeUser()
         val handler = buildHandler()
-        io.mockk.coEvery { util.generates3ShareUrl(any(), any(), any()) } returns ""
+        io.mockk.coEvery { uploadGateway.presignedUploadUrl(any(), any(), any()) } returns ""
 
         runBlocking { handler.uploadFile(file, entryId = 1, user = user) }
 
-        coVerify { util.generates3ShareUrl(any(), any(), any()) }
+        coVerify { uploadGateway.presignedUploadUrl(any(), any(), any()) }
         file.delete()
     }
 }

@@ -27,7 +27,7 @@ import com.screenlake.data.model.SimpleResponse
 import com.screenlake.data.model.UserItem
 import com.screenlake.data.repository.NativeLib.getAmplifyConfigurationJson
 import com.screenlake.recorder.services.util.ScreenshotData
-import com.screenlake.recorder.upload.Util.Companion.buildAmplifyConfiguration
+import com.screenlake.recorder.upload.S3UploadGateway.Companion.buildAmplifyConfiguration
 import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.io.InputStream

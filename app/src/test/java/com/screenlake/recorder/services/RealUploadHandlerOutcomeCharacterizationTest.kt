@@ -15,7 +15,7 @@ import com.screenlake.recorder.constants.ConstantSettings
 import com.screenlake.recorder.upload.AwsConfigurationException
 import com.screenlake.recorder.upload.AwsTransientException
 import com.screenlake.recorder.upload.CredentialExpiredException
-import com.screenlake.recorder.upload.Util
+import com.screenlake.recorder.upload.UploadGateway
 import com.screenlake.testutil.LiveDataTestSupport
 import io.mockk.coEvery
 import io.mockk.coVerify
@@ -56,7 +56,7 @@ class RealUploadHandlerOutcomeCharacterizationTest {
     private val repository = mockk<AccountRepository>(relaxed = true)
     private val logRepository = mockk<LogRepository>(relaxed = true)
     private val zipRepository = mockk<ScreenshotZipRepository>(relaxed = true)
-    private val util = mockk<Util>(relaxed = true)
+    private val uploadGateway = mockk<UploadGateway>(relaxed = true)
     private val created = mutableListOf<File>()
 
     private val captureState = CaptureStateRepository()
@@ -67,7 +67,7 @@ class RealUploadHandlerOutcomeCharacterizationTest {
         // test's Robolectric looper, so a later test would never see a postValue.
         LiveDataTestSupport.runTasksImmediately()
         LiveDataTestSupport.clearPendingPost(UploadWorker.uploadFeedback)
-        coEvery { util.generates3ShareUrl(any(), any(), any()) } returns "https://s3.example.invalid/upload"
+        coEvery { uploadGateway.presignedUploadUrl(any(), any(), any()) } returns "https://s3.example.invalid/upload"
     }
 
     @After
@@ -89,7 +89,7 @@ class RealUploadHandlerOutcomeCharacterizationTest {
         repository,
         zipRepository,
         logRepository,
-        util,
+        uploadGateway,
         captureState
     )
 
@@ -292,7 +292,7 @@ class RealUploadHandlerOutcomeCharacterizationTest {
     @Test
     fun `an AWS configuration error while signing the url is a configuration failure`() = runTest {
         val f = file("cfg.zip")
-        coEvery { util.generates3ShareUrl(any(), any(), any()) } throws AwsConfigurationException("no bucket")
+        coEvery { uploadGateway.presignedUploadUrl(any(), any(), any()) } throws AwsConfigurationException("no bucket")
 
         assertEquals(UploadResult.CONFIGURATION_FAILURE, handler().uploadFile(f, 1, user()))
 
@@ -304,7 +304,7 @@ class RealUploadHandlerOutcomeCharacterizationTest {
     @Test
     fun `a transient error while signing the url logs the file and keeps it`() = runTest {
         val f = file("sign.zip")
-        coEvery { util.generates3ShareUrl(any(), any(), any()) } throws AwsTransientException("slow")
+        coEvery { uploadGateway.presignedUploadUrl(any(), any(), any()) } throws AwsTransientException("slow")
 
         assertEquals(UploadResult.TRANSIENT_FAILURE, handler().uploadFile(f, 1, user()))
 
@@ -321,7 +321,7 @@ class RealUploadHandlerOutcomeCharacterizationTest {
 
         assertEquals(UploadResult.TRANSIENT_FAILURE, handler().uploadFile(f, 1, user()))
 
-        coVerify(exactly = 1) { util.refreshUploadSession(any()) }
+        coVerify(exactly = 1) { uploadGateway.refreshUploadSession(any()) }
         assertTrue(f.exists())
     }
 
@@ -329,7 +329,7 @@ class RealUploadHandlerOutcomeCharacterizationTest {
     fun `a rejection when the refresh itself fails is an authentication failure and keeps the file`() = runTest {
         val f = file("refresh.zip")
         respond(401)
-        coEvery { util.refreshUploadSession(any()) } throws CredentialExpiredException("no session")
+        coEvery { uploadGateway.refreshUploadSession(any()) } throws CredentialExpiredException("no session")
 
         assertEquals(UploadResult.AUTHENTICATION_FAILURE, handler().uploadFile(f, 1, user()))
 
@@ -353,7 +353,7 @@ class RealUploadHandlerOutcomeCharacterizationTest {
 
         handler().uploadFile(file("once.zip"), 1, user())
 
-        coVerify(exactly = 0) { util.refreshUploadSession(any()) }
+        coVerify(exactly = 0) { uploadGateway.refreshUploadSession(any()) }
         verify(exactly = 1) { awsService.uploadAsset(any(), any()) }
     }
 
@@ -361,10 +361,10 @@ class RealUploadHandlerOutcomeCharacterizationTest {
 
     @Test
     fun `prepareUploadSession maps each credential outcome`() = runTest {
-        coEvery { util.prepareUploadSession(any()) } returns Unit
+        coEvery { uploadGateway.prepareUploadSession(any()) } returns Unit
         assertEquals(UploadResult.SUCCESS, handler().prepareUploadSession())
 
-        coEvery { util.prepareUploadSession(any()) } throws CredentialExpiredException("gone")
+        coEvery { uploadGateway.prepareUploadSession(any()) } throws CredentialExpiredException("gone")
         assertEquals(UploadResult.AUTHENTICATION_FAILURE, handler().prepareUploadSession())
         coVerify {
             logRepository.saveLog(
@@ -373,11 +373,11 @@ class RealUploadHandlerOutcomeCharacterizationTest {
             )
         }
 
-        coEvery { util.prepareUploadSession(any()) } throws AwsTransientException("offline")
+        coEvery { uploadGateway.prepareUploadSession(any()) } throws AwsTransientException("offline")
         assertEquals(UploadResult.TRANSIENT_FAILURE, handler().prepareUploadSession())
         coVerify { logRepository.saveLog("UPLOAD_AWS_TRANSIENT_FAILURE", "offline") }
 
-        coEvery { util.prepareUploadSession(any()) } throws AwsConfigurationException("no pool")
+        coEvery { uploadGateway.prepareUploadSession(any()) } throws AwsConfigurationException("no pool")
         assertEquals(UploadResult.CONFIGURATION_FAILURE, handler().prepareUploadSession())
         coVerify { logRepository.saveLog("UPLOAD_AWS_CONFIGURATION_FAILURE", "no pool") }
     }
@@ -386,7 +386,9 @@ class RealUploadHandlerOutcomeCharacterizationTest {
 
     private suspend fun pathFor(file: File, user: UserEntity, test: Boolean = false): String {
         val path = slot<String>()
-        coEvery { util.generates3ShareUrl(any(), any(), capture(path)) } returns "https://s3.example.invalid/upload"
+        coEvery {
+            uploadGateway.presignedUploadUrl(any(), any(), capture(path))
+        } returns "https://s3.example.invalid/upload"
         respond(200)
         handler().uploadFile(file, entryId = null, user = user, test = test)
         return path.captured

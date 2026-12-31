@@ -31,7 +31,7 @@ import com.screenlake.recorder.authentication.CognitoSessionAuthenticator
 import com.screenlake.recorder.authentication.RealCognitoSessionAuthenticator
 import com.screenlake.recorder.services.RealUploadHandler
 import com.screenlake.recorder.services.UploadHandler
-import com.screenlake.recorder.upload.Util
+import com.screenlake.recorder.upload.UploadGateway
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -65,7 +65,7 @@ object DatabaseModule {
         accountRepository: AccountRepository,
         screenshotZipRepository: ScreenshotZipRepository,
         logRepository: LogRepository,
-        util: Util,
+        uploadGateway: UploadGateway,
         captureState: CaptureStateRepository
     ): UploadHandler = RealUploadHandler(
         context,
@@ -73,7 +73,7 @@ object DatabaseModule {
         accountRepository,
         screenshotZipRepository,
         logRepository,
-        util,
+        uploadGateway,
         captureState
     )
 
@@ -83,7 +83,7 @@ object DatabaseModule {
 
     // Fixes a pre-existing gap from Task 3 of the AC-1043 plan: CognitoSessionAuthenticator
     // (interface) and RealCognitoSessionAuthenticator (impl) were added without ever wiring a
-    // Hilt binding between them. This went unnoticed because nothing routed Util through Hilt
+    // Hilt binding between them. This went unnoticed because nothing routed Util (now S3UploadGateway) through Hilt
     // until this task, so the AuthRecoveryManager -> CognitoSessionAuthenticator chain was never
     // actually resolved by the DI graph before now.
     @Provides

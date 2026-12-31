@@ -15,7 +15,7 @@ import com.screenlake.recorder.upload.AwsConfigurationException
 import com.screenlake.recorder.upload.AwsTransientException
 import com.screenlake.recorder.upload.CredentialExpiredException
 import com.screenlake.recorder.upload.UploadFailureClassifier
-import com.screenlake.recorder.upload.Util
+import com.screenlake.recorder.upload.UploadGateway
 import com.screenlake.recorder.utilities.HardwareChecks
 import com.screenlake.recorder.viewmodels.WorkerProgressManager
 import java.io.File
@@ -38,7 +38,7 @@ class RealUploadHandler @Inject constructor(
     private val accountRepository: AccountRepository,
     private val screenshotZipRepository: ScreenshotZipRepository,
     private val logRepository: LogRepository,
-    private val util: Util,
+    private val uploadGateway: UploadGateway,
     private val captureState: CaptureStateRepository
 ) : UploadHandler {
     private var zipsToUpload: List<ScreenshotZipEntity>? = mutableListOf()
@@ -48,7 +48,7 @@ class RealUploadHandler @Inject constructor(
     }
 
     override suspend fun prepareUploadSession(): UploadResult = try {
-        util.prepareUploadSession(context)
+        uploadGateway.prepareUploadSession(context)
         UploadResult.SUCCESS
     } catch (error: CredentialExpiredException) {
         logRepository.saveLog(
@@ -93,7 +93,7 @@ class RealUploadHandler @Inject constructor(
             val requestFile = file.asRequestBody()
             val firstResult =
                 putFile(
-                    util.generates3ShareUrl(uploadContext, file.path, uploadPath),
+                    uploadGateway.presignedUploadUrl(uploadContext, file.path, uploadPath),
                     requestFile,
                     file,
                     entryId,
@@ -104,9 +104,9 @@ class RealUploadHandler @Inject constructor(
 
             // AWS rejected the signed request (401/403), e.g. the batch's credentials expired
             // mid-run. Sign in again silently and retry this file once.
-            util.refreshUploadSession(uploadContext)
+            uploadGateway.refreshUploadSession(uploadContext)
             putFile(
-                util.generates3ShareUrl(uploadContext, file.path, uploadPath),
+                uploadGateway.presignedUploadUrl(uploadContext, file.path, uploadPath),
                 requestFile,
                 file,
                 entryId,

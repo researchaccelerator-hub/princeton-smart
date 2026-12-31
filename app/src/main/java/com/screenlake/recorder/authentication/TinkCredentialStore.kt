@@ -104,8 +104,7 @@ class TinkCredentialStore internal constructor(
         (loadCredentials() as? CredentialLoad.Read)?.credentials ?: EMPTY
 
     override fun loadCredentials(): CredentialLoad = synchronized(lock) {
-        if (!moveLegacyCredentials()) return CredentialLoad.Read(legacy.read())
-        readCredentials()
+        moveLegacyCredentials() ?: readCredentials()
     }
 
     override fun storeCredentials(email: String, password: String) {
@@ -119,6 +118,9 @@ class TinkCredentialStore internal constructor(
 
     override fun clearCredentials() {
         synchronized(lock) {
+            // First, so a process killed during the sign-out cannot leave old credentials to be
+            // moved back in on the next start.
+            retireLegacy()
             val cleared = try {
                 preferences().edit().remove(CREDENTIALS_KEY).remove(LOAD_FAILURES_KEY).commit()
             } catch (error: Exception) {
@@ -131,7 +133,6 @@ class TinkCredentialStore internal constructor(
                 Timber.tag(TAG).w("Removing the credentials failed; deleting the keys instead")
                 resetStorage()
             }
-            retireLegacy()
         }
     }
 
@@ -165,25 +166,53 @@ class TinkCredentialStore internal constructor(
      * Moves credentials from the old store, then deletes it. Stored credentials here win over the
      * old ones, since they were written later. Callers must hold [lock].
      *
-     * @return false when the old credentials could not be written here, so the old file was kept.
+     * @return null when the move is done (or not needed) and this store should be read; otherwise
+     *   the result to return now, while the old file is kept for a later start: its credentials
+     *   when they could not be written here, or [CredentialLoad.KeysUnavailable] when they could
+     *   not be read.
      */
-    private fun moveLegacyCredentials(): Boolean {
-        if (!legacy.exists()) return true
+    private fun moveLegacyCredentials(): CredentialLoad? {
+        if (!legacy.exists()) return null
         if (preferences().getBoolean(LEGACY_RETIRED_KEY, false)) {
             // Already moved or replaced; a file left behind (its delete failed) is never read.
             retireLegacy()
-            return true
+            return null
         }
-        if (moveFailed) return false
+        if (moveFailed) return legacy.read()?.let { CredentialLoad.Read(it) } ?: CredentialLoad.KeysUnavailable
         val old = legacy.read()
+        if (old == null) {
+            // Maybe a passing Keystore failure: keep the old file and try again next start. A
+            // file that cannot be read in MAX_LOAD_FAILURES starts never will be, so it is retired.
+            if (!countLegacyReadFailure()) {
+                moveFailed = true
+                return CredentialLoad.KeysUnavailable
+            }
+            Timber.tag(TAG).w("Old credentials unreadable in %d starts; retiring them", MAX_LOAD_FAILURES)
+            retireLegacy()
+            return null
+        }
         val hasOld = old.email.isNotEmpty() || old.password.isNotEmpty()
         if (hasOld && !preferences().contains(CREDENTIALS_KEY) && !writeCredentials(old)) {
             Timber.tag(TAG).w("Could not move credentials from the old store; keeping it until the next start")
             moveFailed = true
-            return false
+            return CredentialLoad.Read(old)
         }
         retireLegacy()
-        return true
+        return null
+    }
+
+    /**
+     * Counts, once per start, a failure to read the old file. Callers must hold [lock].
+     *
+     * @return whether it has now failed in [MAX_LOAD_FAILURES] starts.
+     */
+    private fun countLegacyReadFailure(): Boolean = try {
+        val count = preferences().getInt(LEGACY_READ_FAILURES_KEY, 0) + 1
+        preferences().edit().putInt(LEGACY_READ_FAILURES_KEY, count).commit()
+        count >= MAX_LOAD_FAILURES
+    } catch (error: Exception) {
+        Timber.tag(TAG).w(error, "Could not count the failure to read the old credentials")
+        false
     }
 
     /** Callers must hold [lock]. */
@@ -339,6 +368,7 @@ class TinkCredentialStore internal constructor(
         private const val DATA_FILE = "credentials_store"
         private const val CREDENTIALS_KEY = "credentials"
         private const val LOAD_FAILURES_KEY = "key_load_failures"
+        private const val LEGACY_READ_FAILURES_KEY = "legacy_read_failures"
 
         /** Set once the old store's credentials were moved or replaced: the old file is never read again. */
         private const val LEGACY_RETIRED_KEY = "legacy_retired"

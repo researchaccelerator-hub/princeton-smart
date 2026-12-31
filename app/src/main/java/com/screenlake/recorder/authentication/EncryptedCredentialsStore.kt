@@ -92,7 +92,16 @@ class EncryptedCredentialsStore @Inject constructor(@ApplicationContext private 
 
     override fun exists(): Boolean = File(appContext.applicationInfo.dataDir, "shared_prefs/$FILE_NAME.xml").exists()
 
-    override fun read(): EmailPasswordData = getStoredCredentials()
+    override fun read(): EmailPasswordData? = synchronized(lock) {
+        try {
+            val preferences = cachedPreferences ?: createPreferences().also { cachedPreferences = it }
+            EmailPasswordData(preferences.getString("email", "") ?: "", preferences.getString("password", "") ?: "")
+        } catch (error: Exception) {
+            // Unlike getStoredCredentials, nothing is reset: the move tries again next start.
+            Timber.tag(TAG).w(error, "Old credentials could not be read; keeping them for a later start")
+            null
+        }
+    }
 
     override fun delete() {
         synchronized(lock) {

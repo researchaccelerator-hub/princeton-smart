@@ -11,8 +11,12 @@ interface LegacyCredentials {
     /** Whether the old storage file is still on the phone. */
     fun exists(): Boolean
 
-    /** The old stored credentials, or empty strings when there are none or they cannot be read. */
-    fun read(): EmailPasswordData
+    /**
+     * The old stored credentials (empty strings when there are none), or null when the file could
+     * not be read this time. Never resets or deletes anything, so a passing Keystore failure
+     * cannot lose credentials that a later start could still move.
+     */
+    fun read(): EmailPasswordData?
 
     /** Deletes the old storage file. */
     fun delete()

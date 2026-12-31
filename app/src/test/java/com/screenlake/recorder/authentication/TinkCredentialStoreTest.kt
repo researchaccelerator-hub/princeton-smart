@@ -343,6 +343,33 @@ class TinkCredentialStoreTest {
     }
 
     @Test
+    fun `an old file that cannot be read is kept and moved in a later start`() {
+        legacy.stored = EmailPasswordData("participant@example.com", "hunter2")
+        legacy.unreadable = true
+
+        val first = store()
+        assertEquals(CredentialLoad.KeysUnavailable, first.loadCredentials())
+        assertEquals(CredentialLoad.KeysUnavailable, first.loadCredentials())
+        assertTrue(legacy.exists())
+
+        legacy.unreadable = false
+        assertEquals("participant@example.com" to "hunter2", store().getStoredCredentials().pair())
+        assertFalse(legacy.exists())
+    }
+
+    @Test
+    fun `an old file unreadable in three starts is retired`() {
+        legacy.stored = EmailPasswordData("participant@example.com", "hunter2")
+        legacy.unreadable = true
+
+        repeat(2) { assertEquals(CredentialLoad.KeysUnavailable, store().loadCredentials()) }
+        assertTrue(legacy.exists())
+
+        assertEquals("" to "", store().loadCredentials().pair())
+        assertFalse(legacy.exists())
+    }
+
+    @Test
     fun `keys that fail to load in three starts reset the storage`() {
         store().storeCredentials("participant@example.com", "hunter2")
         failAead = Int.MAX_VALUE
@@ -528,7 +555,10 @@ class TinkCredentialStoreTest {
 
         override fun exists() = stored != null
 
-        override fun read() = stored ?: EmailPasswordData("", "")
+        /** When set, read fails as a passing Keystore error would. */
+        var unreadable = false
+
+        override fun read() = if (unreadable) null else stored ?: EmailPasswordData("", "")
 
         override fun delete() {
             if (deletable) stored = null

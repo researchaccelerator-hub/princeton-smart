@@ -16,6 +16,7 @@ import kotlin.concurrent.thread
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Before
 import org.junit.Test
 
@@ -295,6 +296,19 @@ class EncryptedCredentialsStoreTest {
 
         verify { fakeEditor.commit() }
         assertEquals("", store.getStoredCredentials().email)
+    }
+
+    @Test
+    fun `reading for the move does not reset an unreadable old file`() {
+        val context = fakeContext()
+        every {
+            EncryptedSharedPreferences.create(any(), any(), any(), any(), any())
+        } throws corruptKeysetError()
+        val store = EncryptedCredentialsStore(context)
+
+        assertNull(store.read())
+
+        verify(exactly = 0) { context.deleteSharedPreferences(any()) }
     }
 
     private fun corruptKeysetError() = java.io.IOException("Protocol message contained an invalid tag (zero).")

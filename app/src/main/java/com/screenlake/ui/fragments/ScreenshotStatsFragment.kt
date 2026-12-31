@@ -36,13 +36,18 @@ import com.screenlake.recorder.utilities.BaseUtility
 import com.screenlake.recorder.utilities.TimeUtility
 import com.screenlake.recorder.viewmodels.WorkerProgressManager
 import dagger.hilt.android.AndroidEntryPoint
+import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -69,6 +74,9 @@ class ScreenshotStatsFragment : Fragment() {
 
     /** Bumped to redraw the stats when an upload finishes; see [observeScreenshotStats]. */
     private val statsRefresh = MutableStateFlow(0)
+
+    /** App labels by package name, filled off the main thread by [withAppNames]. */
+    private val appNames = ConcurrentHashMap<String, String>()
 
     @Inject
     lateinit var screenshotRepository: ScreenshotRepository
@@ -204,17 +212,24 @@ class ScreenshotStatsFragment : Fragment() {
 
     /**
      * Shows the screenshot counters while the view is started. Room emits again whenever
-     * `screenshot_table` changes, and the counters are drawn at once. File counts come from a scan
-     * of internal storage, so they refresh on their own every [FILE_COUNT_REFRESH_MS] instead of on
-     * every Room emission. [statsRefresh] redraws both when an upload finishes, which restarts a
-     * scan still in progress.
+     * `screenshot_table` changes, and the counters are drawn at once, with no other work. The
+     * per-app list is drawn separately, only when it changes, with app names from [appNames]. File
+     * counts come from a scan of internal storage, so they refresh on their own every
+     * [FILE_COUNT_REFRESH_MS] instead of on every Room emission. [statsRefresh] redraws the counters
+     * and file counts when an upload finishes, which restarts a scan still in progress.
      */
     private fun observeScreenshotStats() {
         viewLifecycleOwner.lifecycleScope.launch {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                val stats = screenshotRepository.observeStats().shareIn(this, SharingStarted.Eagerly, replay = 1)
                 launch {
-                    combine(screenshotRepository.observeStats(), statsRefresh) { stats, _ -> stats }
+                    combine(stats, statsRefresh) { latest, _ -> latest }
                         .collect { showScreenshotStats(it) }
+                }
+                launch {
+                    stats.map { it.byApp }
+                        .distinctUntilChanged()
+                        .collectLatest { adapter.submitList(withAppNames(it)) }
                 }
                 launch {
                     statsRefresh.collectLatest {
@@ -228,6 +243,22 @@ class ScreenshotStatsFragment : Fragment() {
         }
     }
 
+    /**
+     * Replaces each package name with its app label. Labels are cached by package for the life of
+     * the fragment, and the PackageManager lookups for new packages run off the main thread.
+     */
+    private suspend fun withAppNames(byApp: List<AppStat>): List<AppStat> {
+        val context = requireContext().applicationContext
+        return withContext(Dispatchers.Default) {
+            byApp.map { stat ->
+                val name = appNames.getOrPut(stat.appPackage) {
+                    BaseUtility.getAppNameFromPackage(context, stat.appPackage)
+                }
+                AppStat(name, stat.count)
+            }
+        }
+    }
+
     private fun showScreenshotStats(stats: ScreenshotStats) {
         val counts = stats.counts
         val status = captureState.status.value
@@ -235,10 +266,6 @@ class ScreenshotStatsFragment : Fragment() {
             "0"
         } else {
             TimeUtility.getFormattedHhMmSsForDisplay(status.lastOcrTime)
-        }
-
-        val appStats = stats.byApp.map {
-            AppStat(BaseUtility.getAppNameFromPackage(requireContext(), it.appPackage), it.count)
         }
 
         // Update UI
@@ -256,7 +283,6 @@ class ScreenshotStatsFragment : Fragment() {
             )
         lastUploadSuccess.text =
             getString(R.string.stats_last_upload_success, status.lastUploadSuccessful.toString())
-        adapter.submitList(appStats)
     }
 
     /**

@@ -59,12 +59,16 @@ import timber.log.Timber
  * These files are excluded from backup and device transfer (`res/xml/backup_rules.xml`,
  * `data_extraction_rules.xml`), because the Keystore key never leaves the phone.
  */
+// Writes use commit, not apply, and the plain editor where the result is needed: a sign-in or
+// sign-out must be on disk, and a failed write changes what the store does next.
+@SuppressLint("ApplySharedPref", "UseKtx")
 @Singleton
 class TinkCredentialStore internal constructor(
     private val preferences: () -> SharedPreferences,
     private val legacy: LegacyCredentials,
     private val loadKeys: () -> CredentialKeys,
     private val deleteKeys: () -> Unit,
+    private val deleteDataFile: () -> Boolean,
     private val onKeysUnencrypted: () -> Unit
 ) : CredentialStore {
 
@@ -78,6 +82,7 @@ class TinkCredentialStore internal constructor(
         legacy = legacy,
         loadKeys = { loadKeystoreKeys(appContext) },
         deleteKeys = { deleteKeystoreKeys(appContext) },
+        deleteDataFile = { appContext.deleteSharedPreferences(DATA_FILE) },
         onKeysUnencrypted = { logRepository.saveLogInBackground(KEYS_UNENCRYPTED_EVENT) }
     )
 
@@ -91,6 +96,9 @@ class TinkCredentialStore internal constructor(
 
     /** Set when moving the old credentials failed in this process, so it is only retried next start. */
     private var moveFailed = false
+
+    /** Set once this process has counted a failure to load the keys, so each start counts once. */
+    private var loadFailureCounted = false
 
     override fun getStoredCredentials(): EmailPasswordData = synchronized(lock) {
         if (!moveLegacyCredentials()) return legacy.read()
@@ -106,12 +114,10 @@ class TinkCredentialStore internal constructor(
         }
     }
 
-    // commit, not apply, and the plain editor: sign-out needs to know whether the removal was written.
-    @SuppressLint("ApplySharedPref", "UseKtx")
     override fun clearCredentials() {
         synchronized(lock) {
             val cleared = try {
-                preferences().edit().remove(CREDENTIALS_KEY).commit()
+                preferences().edit().remove(CREDENTIALS_KEY).remove(LOAD_FAILURES_KEY).commit()
             } catch (error: Exception) {
                 Timber.tag(TAG).w(error, "Stored credentials could not be removed")
                 false
@@ -155,8 +161,7 @@ class TinkCredentialStore internal constructor(
         if (!preferences().contains(CREDENTIALS_KEY)) return EMPTY
         return try {
             val aead = aead() ?: run {
-                // Keys that cannot be loaded will not load next time either: start again.
-                resetStorage()
+                onKeysNotLoaded()
                 return EMPTY
             }
             val stored = preferences().getString(CREDENTIALS_KEY, null) ?: return EMPTY
@@ -216,7 +221,39 @@ class TinkCredentialStore internal constructor(
             return null
         }
         if (!keys.keysetEncrypted) encryptKeysetIfPossible(keys)
+        clearLoadFailures()
         return keys.aead.also { cachedAead = it }
+    }
+
+    /**
+     * Keys that cannot be loaded may be a passing Keystore problem (just after boot, for example),
+     * so the credentials are kept. Only when loading has failed in [MAX_LOAD_FAILURES] separate
+     * starts is the storage reset, so it does not fail the same way for ever. Callers must hold [lock].
+     */
+    private fun onKeysNotLoaded() {
+        if (loadFailureCounted) return
+        loadFailureCounted = true
+        val failures = try {
+            val count = preferences().getInt(LOAD_FAILURES_KEY, 0) + 1
+            preferences().edit().putInt(LOAD_FAILURES_KEY, count).commit()
+            count
+        } catch (error: Exception) {
+            Timber.tag(TAG).w(error, "Could not count the failure to load the credential keys")
+            return
+        }
+        if (failures >= MAX_LOAD_FAILURES) {
+            Timber.tag(TAG).w("Credential keys failed to load in %d starts; resetting them", failures)
+            resetStorage()
+        }
+    }
+
+    /** Callers must hold [lock]. */
+    private fun clearLoadFailures() {
+        try {
+            if (preferences().contains(LOAD_FAILURES_KEY)) preferences().edit().remove(LOAD_FAILURES_KEY).commit()
+        } catch (error: Exception) {
+            Timber.tag(TAG).w(error, "Could not clear the credential key failure count")
+        }
     }
 
     /**
@@ -233,14 +270,32 @@ class TinkCredentialStore internal constructor(
         }
     }
 
-    /** Deletes the ciphertext and both keys, so the next use creates new ones. Callers must hold [lock]. */
+    /**
+     * Deletes the ciphertext and both keys, so the next use creates new ones. Each step is tried
+     * on its own, so one failure does not leave the rest in place: if the ciphertext cannot be
+     * removed, its whole file is deleted, and the keys are deleted either way. Callers must hold [lock].
+     */
     private fun resetStorage() {
         cachedAead = null
+        val removed = try {
+            preferences().edit().remove(CREDENTIALS_KEY).remove(LOAD_FAILURES_KEY).commit()
+        } catch (error: Exception) {
+            Timber.tag(TAG).e(error, "Could not remove the stored credentials")
+            false
+        }
+        if (!removed) {
+            val deleted = try {
+                deleteDataFile()
+            } catch (error: Exception) {
+                Timber.tag(TAG).e(error, "Could not delete the credential file")
+                false
+            }
+            if (!deleted) Timber.tag(TAG).e("The stored credentials could not be removed; deleting their keys")
+        }
         try {
-            preferences().edit(commit = true) { remove(CREDENTIALS_KEY) }
             deleteKeys()
         } catch (error: Exception) {
-            Timber.tag(TAG).e(error, "Could not reset credential storage")
+            Timber.tag(TAG).e(error, "Could not delete the credential keys")
         }
     }
 
@@ -251,6 +306,8 @@ class TinkCredentialStore internal constructor(
         private const val TAG = "TinkCredentialStore"
         private const val DATA_FILE = "credentials_store"
         private const val CREDENTIALS_KEY = "credentials"
+        private const val LOAD_FAILURES_KEY = "key_load_failures"
+        private const val MAX_LOAD_FAILURES = 3
         private const val KEYSET_FILE = "credentials_keyset"
         private const val KEYSET_NAME = "credentials_keyset"
         private const val MASTER_KEY_ALIAS = "screenlake_credentials_master_key"
@@ -295,11 +352,8 @@ class TinkCredentialStore internal constructor(
                     InsecureSecretKeyAccess.get()
                 )
                 true
-            } catch (error: IOException) {
-                false
-            } catch (error: java.security.GeneralSecurityException) {
-                false
-            } catch (error: IllegalArgumentException) {
+            } catch (error: Exception) {
+                // Not a plain keyset. Wrongly saying "encrypted" only skips the re-wrap.
                 false
             }
         }
@@ -319,9 +373,12 @@ class TinkCredentialStore internal constructor(
             )
         }
 
+        /** Deletes the keyset file and the master key; throws if either could not be deleted. */
         private fun deleteKeystoreKeys(context: Context) {
-            context.deleteSharedPreferences(KEYSET_FILE)
+            // The keyset file matters most: when it is unencrypted, it alone protects the ciphertext.
+            val keysetDeleted = context.deleteSharedPreferences(KEYSET_FILE)
             KeyStore.getInstance("AndroidKeyStore").apply { load(null) }.deleteEntry(MASTER_KEY_ALIAS)
+            if (!keysetDeleted) throw IOException("The credential keyset file could not be deleted")
         }
     }
 }

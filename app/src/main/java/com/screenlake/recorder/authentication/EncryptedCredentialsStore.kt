@@ -91,10 +91,17 @@ class EncryptedCredentialsStore @Inject constructor(@ApplicationContext private 
     override fun delete() {
         synchronized(lock) {
             cachedPreferences = null
-            try {
+            val deleted = try {
                 appContext.deleteSharedPreferences(FILE_NAME)
             } catch (error: Exception) {
                 Timber.tag(TAG).w(error, "Old credential storage could not be deleted")
+                false
+            }
+            if (!deleted) {
+                // A file left behind must not move a signed-out account back in on the next
+                // start, so empty it instead.
+                Timber.tag(TAG).w("Old credential file not deleted; emptying it")
+                clearCredentials()
             }
         }
     }

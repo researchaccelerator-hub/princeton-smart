@@ -52,6 +52,9 @@ class TinkCredentialStoreTest {
     private var keysetEncrypted: Boolean? = null
     private var unencryptedEvents = 0
     private var keysetsEncrypted = 0
+    private var dataFileDeletes = 0
+    private var dataFileDeletable = true
+    private var failKeyDeletion = false
 
     /** When set, every SharedPreferences commit reports failure and writes nothing. */
     private var commitsFail = false
@@ -83,9 +86,14 @@ class TinkCredentialStoreTest {
             }
         },
         deleteKeys = {
+            if (failKeyDeletion) throw java.io.IOException("keyset file not deleted")
             keysDeleted++
             aead = newAead()
             keysetEncrypted = null
+        },
+        deleteDataFile = {
+            dataFileDeletes++
+            dataFileDeletable && prefs.edit().clear().commit()
         },
         onKeysUnencrypted = { unencryptedEvents++ }
     )
@@ -282,11 +290,32 @@ class TinkCredentialStoreTest {
     }
 
     @Test
-    fun `keys that cannot be loaded for a read reset the storage`() {
+    fun `keys that fail to load in one start keep the credentials for the next`() {
         store().storeCredentials("participant@example.com", "hunter2")
         failAead = 1
 
         assertEquals("" to "", store().getStoredCredentials().pair())
+        assertEquals(0, keysDeleted)
+        assertEquals("participant@example.com" to "hunter2", store().getStoredCredentials().pair())
+        // A successful load clears the count, so later passing failures start from zero.
+        assertFalse(prefs.contains("key_load_failures"))
+    }
+
+    @Test
+    fun `keys that fail to load in three starts reset the storage`() {
+        store().storeCredentials("participant@example.com", "hunter2")
+        failAead = Int.MAX_VALUE
+
+        repeat(2) {
+            val store = store()
+            // Several reads in one start count once.
+            repeat(3) { assertEquals("" to "", store.getStoredCredentials().pair()) }
+            assertTrue(prefs.contains("credentials"))
+        }
+        assertEquals(0, keysDeleted)
+
+        store().getStoredCredentials()
+
         assertFalse(prefs.contains("credentials"))
         assertEquals(1, keysDeleted)
     }
@@ -301,10 +330,38 @@ class TinkCredentialStoreTest {
         store.clearCredentials()
         commitsFail = false
 
-        // The ciphertext is still on disk, but its keys are gone.
-        assertTrue(prefs.contains("credentials"))
+        // Its file was deleted instead, and the keys too.
+        assertFalse(prefs.contains("credentials"))
         assertEquals(1, keysDeleted)
         assertEquals("" to "", store().getStoredCredentials().pair())
+    }
+
+    @Test
+    fun `a sign-out that can neither remove nor delete the ciphertext still deletes the keys`() {
+        store().storeCredentials("participant@example.com", "hunter2")
+        val store = store()
+        store.getStoredCredentials()
+
+        commitsFail = true
+        dataFileDeletable = false
+        store.clearCredentials()
+        commitsFail = false
+
+        assertEquals(1, dataFileDeletes)
+        assertEquals(1, keysDeleted)
+        // The ciphertext is left, but no key can read it.
+        assertTrue(prefs.contains("credentials"))
+        assertEquals("" to "", store().getStoredCredentials().pair())
+    }
+
+    @Test
+    fun `a failing key deletion does not stop the rest of a reset`() {
+        store().storeCredentials("participant@example.com", "hunter2")
+        aead = newAead() // the keys changed under the stored ciphertext
+        failKeyDeletion = true
+
+        assertEquals("" to "", store().getStoredCredentials().pair())
+        assertFalse(prefs.contains("credentials"))
     }
 
     @Test
@@ -413,6 +470,8 @@ class TinkCredentialStoreTest {
             override fun putString(key: String?, value: String?) = apply { editor.putString(key, value) }
 
             override fun remove(key: String?) = apply { editor.remove(key) }
+
+            override fun putInt(key: String?, value: Int) = apply { editor.putInt(key, value) }
 
             override fun commit(): Boolean = if (failing()) false else editor.commit()
         }

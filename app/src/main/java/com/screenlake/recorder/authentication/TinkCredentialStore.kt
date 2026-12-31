@@ -178,6 +178,13 @@ class TinkCredentialStore internal constructor(
             retireLegacy()
             return null
         }
+        if (preferences().contains(CREDENTIALS_KEY)) {
+            // Credentials here were written later than the old ones (a move or login whose
+            // retirement did not happen, the process killed in between, say), so they win, and
+            // the old file is never read: it may not even be readable.
+            retireLegacy()
+            return null
+        }
         if (moveFailed) return legacy.read()?.let { CredentialLoad.Read(it) } ?: CredentialLoad.KeysUnavailable
         val old = legacy.read()
         if (old == null) {
@@ -192,7 +199,7 @@ class TinkCredentialStore internal constructor(
             return null
         }
         val hasOld = old.email.isNotEmpty() || old.password.isNotEmpty()
-        if (hasOld && !preferences().contains(CREDENTIALS_KEY) && !writeCredentials(old)) {
+        if (hasOld && !writeCredentials(old)) {
             Timber.tag(TAG).w("Could not move credentials from the old store; keeping it until the next start")
             moveFailed = true
             return CredentialLoad.Read(old)
@@ -442,15 +449,16 @@ class TinkCredentialStore internal constructor(
         private fun deleteKeystoreKeys(context: Context) {
             // The keyset matters most: when it is unencrypted, deleting the Keystore alias does not
             // invalidate it, so if its file cannot be deleted it is emptied with a committed clear.
-            val keysetGone = context.deleteSharedPreferences(KEYSET_FILE) ||
+            // Each step runs on its own, and a step that throws counts as one that failed.
+            val keysetGone = runCatching { context.deleteSharedPreferences(KEYSET_FILE) }.getOrDefault(false) ||
                 runCatching {
                     context.getSharedPreferences(KEYSET_FILE, Context.MODE_PRIVATE).edit().clear().commit()
                 }.getOrDefault(false)
-            try {
+            val aliasDeleted = runCatching {
                 KeyStore.getInstance("AndroidKeyStore").apply { load(null) }.deleteEntry(MASTER_KEY_ALIAS)
-            } finally {
-                if (!keysetGone) throw IOException("The credential keyset could not be deleted or cleared")
-            }
+            }.isSuccess
+            if (!keysetGone) throw IOException("The credential keyset could not be deleted or cleared")
+            if (!aliasDeleted) throw IOException("The credential master key could not be deleted")
         }
     }
 }

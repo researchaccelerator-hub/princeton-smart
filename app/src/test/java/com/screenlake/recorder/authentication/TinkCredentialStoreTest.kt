@@ -358,6 +358,19 @@ class TinkCredentialStoreTest {
     }
 
     @Test
+    fun `a move killed after saving but before retiring the old file does not block on an unreadable old file`() {
+        // The move saved the credentials here, then the process died before the old file was retired.
+        store().storeCredentials("participant@example.com", "hunter2")
+        legacy.stored = EmailPasswordData("participant@example.com", "hunter2")
+        prefs.edit().remove("legacy_retired").commit()
+        // On the next start the old file cannot be read.
+        legacy.unreadable = true
+
+        assertEquals("participant@example.com" to "hunter2", store().loadCredentials().pair())
+        assertFalse(legacy.exists())
+    }
+
+    @Test
     fun `an old file unreadable in three starts is retired`() {
         legacy.stored = EmailPasswordData("participant@example.com", "hunter2")
         legacy.unreadable = true

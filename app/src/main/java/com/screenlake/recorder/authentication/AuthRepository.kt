@@ -11,10 +11,13 @@ import com.amplifyframework.auth.cognito.result.AWSCognitoAuthSignOutResult
 import com.amplifyframework.auth.options.AuthSignUpOptions
 import com.amplifyframework.auth.result.AuthSignOutResult
 import com.amplifyframework.auth.result.step.AuthSignInStep
+import java.util.concurrent.atomic.AtomicLong
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.coroutines.resume
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import timber.log.Timber
 
 /** The outcome of a Cognito account call: it worked, or it failed with an error to show the participant. */
@@ -71,6 +74,18 @@ interface AuthRepository {
 @Singleton
 class AmplifyAuthRepository @Inject constructor(private val auth: AuthCategoryBehavior) : AuthRepository {
 
+    /**
+     * Sign-in (with its retry) and sign-out never run at the same time, so a sign-out cannot
+     * finish in the middle of a sign-in that then signs the old participant back in.
+     */
+    private val sessionMutex = Mutex()
+
+    /**
+     * Bumped as soon as a sign-out is asked for. A sign-in started before that (a silent re-login
+     * waiting for the lock, say) gives up instead of signing in after the participant signed out.
+     */
+    private val signOutGeneration = AtomicLong()
+
     override suspend fun signUp(email: String, password: String): AuthResult =
         call("Sign up result") { onSuccess, onError ->
             val options = AuthSignUpOptions.builder().userAttribute(AuthUserAttributeKey.email(), email).build()
@@ -88,13 +103,23 @@ class AmplifyAuthRepository @Inject constructor(private val auth: AuthCategoryBe
         }
 
     override suspend fun signIn(email: String, password: String): SignInResult {
-        val result = signInOnce(email, password)
-        if (result !is SignInResult.Failure || result.error !is SignedInException) return result
-        // Amplify 2.x refuses a sign-in while a session is open (Amplify 1.x replaced it). That
-        // session is stale, or the caller would not be signing in, so close it on the phone.
-        log("A session is already open; signing it out locally first")
-        if (signOutResult() is AWSCognitoAuthSignOutResult.FailedSignOut) return result
-        return signInOnce(email, password)
+        val generation = signOutGeneration.get()
+        return sessionMutex.withLock {
+            if (signOutGeneration.get() != generation) return@withLock signedOutMeanwhile()
+            val result = signInOnce(email, password)
+            if (result !is SignInResult.Failure || result.error !is SignedInException) return@withLock result
+            // Amplify 2.x refuses a sign-in while a session is open (Amplify 1.x replaced it). That
+            // session is stale, or the caller would not be signing in, so close it on the phone.
+            log("A session is already open; signing it out locally first")
+            if (signOutResult() is AWSCognitoAuthSignOutResult.FailedSignOut) return@withLock result
+            if (signOutGeneration.get() != generation) return@withLock signedOutMeanwhile()
+            signInOnce(email, password)
+        }
+    }
+
+    private fun signedOutMeanwhile(): SignInResult {
+        log("The participant signed out while this sign-in was waiting; not signing in")
+        return SignInResult.Failure(SignedOutWhileSigningInException())
     }
 
     private suspend fun signInOnce(email: String, password: String): SignInResult =
@@ -138,7 +163,12 @@ class AmplifyAuthRepository @Inject constructor(private val auth: AuthCategoryBe
      * Signs out on the phone and asks Cognito to revoke the tokens. Only a failure to clear the
      * phone's session is a failure; if only the revoke fails, the phone is still signed out.
      */
-    override suspend fun signOut(): AuthResult = when (val result = signOutResult()) {
+    override suspend fun signOut(): AuthResult {
+        signOutGeneration.incrementAndGet()
+        return sessionMutex.withLock { signOutLocked() }
+    }
+
+    private suspend fun signOutLocked(): AuthResult = when (val result = signOutResult()) {
         is AWSCognitoAuthSignOutResult.FailedSignOut -> AuthResult.Failure(result.exception)
 
         is AWSCognitoAuthSignOutResult.PartialSignOut -> {
@@ -179,3 +209,13 @@ class AmplifyAuthRepository @Inject constructor(private val auth: AuthCategoryBe
         const val TAG = "AuthRepository"
     }
 }
+
+/**
+ * A sign-in given up because the participant signed out while it waited. Not a rejection of the
+ * credentials, so silent re-login reports Cognito as unavailable and no forced sign-out follows.
+ */
+class SignedOutWhileSigningInException :
+    AuthException(
+        "Signed out while the sign-in was waiting",
+        "Sign in again"
+    )

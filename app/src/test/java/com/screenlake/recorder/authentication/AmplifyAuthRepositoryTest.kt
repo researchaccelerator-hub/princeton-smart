@@ -20,6 +20,10 @@ import io.mockk.every
 import io.mockk.mockk
 import io.mockk.slot
 import io.mockk.verify
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertSame
@@ -167,6 +171,55 @@ class AmplifyAuthRepositoryTest {
         assertTrue(repository.signIn("a@b.com", "pw") is SignInResult.Done)
         assertEquals(2, attempts)
         verify(exactly = 1) { auth.signOut(any<Consumer<AuthSignOutResult>>()) }
+    }
+
+    @Test
+    fun `a logout during the open-session retry stops the participant being signed back in`() = runBlocking {
+        every { auth.signIn(any(), any(), any(), any(), any()) } answers {
+            arg<Consumer<AuthException>>(4).accept(SignedInException())
+        }
+        // The retry's local sign-out is held until released.
+        val retrySignOut = CompletableDeferred<Consumer<AuthSignOutResult>>()
+        var signOuts = 0
+        every { auth.signOut(any<Consumer<AuthSignOutResult>>()) } answers {
+            signOuts++
+            if (signOuts == 1) {
+                retrySignOut.complete(firstArg())
+            } else {
+                firstArg<Consumer<AuthSignOutResult>>().accept(AWSCognitoAuthSignOutResult.CompleteSignOut)
+            }
+        }
+
+        val signIn = async(Dispatchers.Default) { repository.signIn("a@b.com", "pw") }
+        val release = retrySignOut.await()
+        val logout = async(Dispatchers.Default) { repository.signOut() }
+        // The logout waits for the sign-in; let the retry's sign-out finish.
+        delay(100)
+        release.accept(AWSCognitoAuthSignOutResult.CompleteSignOut)
+
+        val result = signIn.await()
+        assertTrue(result.toString(), (result as SignInResult.Failure).error is SignedOutWhileSigningInException)
+        assertSame(AuthResult.Success, logout.await())
+        // One attempt (refused for the open session), no retry, then the logout's own sign-out.
+        verify(exactly = 1) { auth.signIn(any(), any(), any(), any(), any()) }
+        assertEquals(2, signOuts)
+    }
+
+    @Test
+    fun `a sign-in asked for after a logout waits for it and then goes ahead`() = runBlocking {
+        val logoutHeld = CompletableDeferred<Consumer<AuthSignOutResult>>()
+        every { auth.signOut(any<Consumer<AuthSignOutResult>>()) } answers { logoutHeld.complete(firstArg()) }
+        signInAnswers(AuthSignInStep.DONE)
+
+        val logout = async(Dispatchers.Default) { repository.signOut() }
+        val release = logoutHeld.await()
+        // A new login, asked for after the logout.
+        val signIn = async(Dispatchers.Default) { repository.signIn("a@b.com", "pw") }
+        release.accept(AWSCognitoAuthSignOutResult.CompleteSignOut)
+
+        logout.await()
+        // It started after the logout was asked for, so it is a new login and goes ahead.
+        assertTrue(signIn.await() is SignInResult.Done)
     }
 
     @Test

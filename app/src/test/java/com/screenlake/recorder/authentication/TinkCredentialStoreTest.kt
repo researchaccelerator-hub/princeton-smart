@@ -3,6 +3,7 @@ package com.screenlake.recorder.authentication
 import android.app.Application
 import android.content.Context
 import android.content.SharedPreferences
+import android.util.Base64
 import androidx.test.core.app.ApplicationProvider
 import com.google.crypto.tink.Aead
 import com.google.crypto.tink.KeyTemplates
@@ -23,6 +24,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import timber.log.Timber
 
 /**
  * [TinkCredentialStore] (AC-1557 step 4.4) with real Tink and real SharedPreferences. Unit tests
@@ -39,6 +41,11 @@ class TinkCredentialStoreTest {
     private val aeadsCreated = AtomicInteger()
     private var keysDeleted = 0
     private var failAead = 0
+    private var keystoreWorks = true
+
+    // Like Tink: a keyset is encrypted by the Keystore or not when it is created, and stays so.
+    private var keysetEncrypted: Boolean? = null
+    private var unencryptedEvents = 0
 
     @Before
     fun setUp() {
@@ -50,18 +57,21 @@ class TinkCredentialStoreTest {
     private fun store() = TinkCredentialStore(
         preferences = { prefs },
         legacy = legacy,
-        createAead = {
+        loadKeys = {
             aeadsCreated.incrementAndGet()
             if (failAead > 0) {
                 failAead--
                 throw GeneralSecurityException("Keystore unavailable")
             }
-            aead
+            val encrypted = keysetEncrypted ?: keystoreWorks.also { keysetEncrypted = it }
+            TinkCredentialStore.CredentialKeys(aead, encrypted)
         },
         deleteKeys = {
             keysDeleted++
             aead = newAead()
-        }
+            keysetEncrypted = null
+        },
+        onKeysUnencrypted = { unencryptedEvents++ }
     )
 
     @Test
@@ -210,6 +220,78 @@ class TinkCredentialStoreTest {
         assertEquals("a@b.com" to "pw", store.getStoredCredentials().pair())
     }
 
+    @Test
+    fun `an unencrypted keyset is replaced under the Keystore and the credentials survive`() {
+        keystoreWorks = false
+        store().storeCredentials("participant@example.com", "hunter2")
+        val deletesBefore = keysDeleted
+
+        keystoreWorks = true
+        val store = store()
+
+        assertEquals("participant@example.com" to "hunter2", store.getStoredCredentials().pair())
+        assertEquals(deletesBefore + 1, keysDeleted)
+        // Recorded once, by the start that could only keep the keyset unencrypted.
+        assertEquals(1, unencryptedEvents)
+    }
+
+    @Test
+    fun `without a Keystore the credentials still work and each start records the event once`() {
+        keystoreWorks = false
+        val first = store()
+        first.storeCredentials("participant@example.com", "hunter2")
+        first.getStoredCredentials()
+        assertEquals(1, unencryptedEvents)
+
+        assertEquals("participant@example.com" to "hunter2", store().getStoredCredentials().pair())
+        assertEquals(2, unencryptedEvents)
+    }
+
+    @Test
+    fun `a login that cannot be saved still deletes the old file`() {
+        legacy.stored = EmailPasswordData("earlier@example.com", "earlier")
+        failAead = Int.MAX_VALUE
+
+        store().storeCredentials("new@example.com", "new")
+
+        assertFalse(legacy.exists())
+    }
+
+    @Test
+    fun `a move that failed is not retried until the next start`() {
+        legacy.stored = EmailPasswordData("participant@example.com", "hunter2")
+        failAead = 2
+        val store = store()
+        store.getStoredCredentials()
+        val loads = aeadsCreated.get()
+
+        assertEquals("participant@example.com" to "hunter2", store.getStoredCredentials().pair())
+        assertEquals(loads, aeadsCreated.get())
+        assertTrue(legacy.exists())
+    }
+
+    @Test
+    fun `credentials that decrypt but do not parse are reset without logging their contents`() {
+        val logged = mutableListOf<String>()
+        val tree = object : Timber.Tree() {
+            override fun log(priority: Int, tag: String?, message: String, t: Throwable?) {
+                logged += message
+                t?.let { logged += it.toString() }
+            }
+        }
+        Timber.plant(tree)
+        try {
+            val ciphertext = aead.encrypt("{\"email\":\"secret-email\",".encodeToByteArray(), ASSOCIATED_DATA)
+            prefs.edit().putString("credentials", Base64.encodeToString(ciphertext, Base64.NO_WRAP)).commit()
+
+            assertEquals("" to "", store().getStoredCredentials().pair())
+            assertTrue(logged.isNotEmpty())
+            assertFalse(logged.any { it.contains("secret-email") })
+        } finally {
+            Timber.uproot(tree)
+        }
+    }
+
     private fun EmailPasswordData.pair() = email to password
 
     private class FakeLegacy : LegacyCredentials {
@@ -225,6 +307,8 @@ class TinkCredentialStoreTest {
     }
 
     private companion object {
+        val ASSOCIATED_DATA = "screenlake.credentials.v1".encodeToByteArray()
+
         fun newAead(): Aead {
             AeadConfig.register()
             return KeysetHandle.generateNew(KeyTemplates.get("AES256_GCM"))

@@ -6,11 +6,16 @@ import android.content.SharedPreferences
 import android.util.Base64
 import androidx.test.core.app.ApplicationProvider
 import com.google.crypto.tink.Aead
+import com.google.crypto.tink.BinaryKeysetWriter
+import com.google.crypto.tink.InsecureSecretKeyAccess
 import com.google.crypto.tink.KeyTemplates
 import com.google.crypto.tink.KeysetHandle
+import com.google.crypto.tink.LegacyKeysetSerialization
 import com.google.crypto.tink.RegistryConfiguration
 import com.google.crypto.tink.aead.AeadConfig
+import com.google.crypto.tink.subtle.Hex
 import com.screenlake.data.model.EmailPasswordData
+import java.io.ByteArrayOutputStream
 import java.security.GeneralSecurityException
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -46,6 +51,10 @@ class TinkCredentialStoreTest {
     // Like Tink: a keyset is encrypted by the Keystore or not when it is created, and stays so.
     private var keysetEncrypted: Boolean? = null
     private var unencryptedEvents = 0
+    private var keysetsEncrypted = 0
+
+    /** When set, every SharedPreferences commit reports failure and writes nothing. */
+    private var commitsFail = false
 
     @Before
     fun setUp() {
@@ -54,8 +63,10 @@ class TinkCredentialStoreTest {
         prefs.edit().clear().commit()
     }
 
+    private val flakyPrefs: SharedPreferences by lazy { FlakyPreferences(prefs) { commitsFail } }
+
     private fun store() = TinkCredentialStore(
-        preferences = { prefs },
+        preferences = { flakyPrefs },
         legacy = legacy,
         loadKeys = {
             aeadsCreated.incrementAndGet()
@@ -64,7 +75,12 @@ class TinkCredentialStoreTest {
                 throw GeneralSecurityException("Keystore unavailable")
             }
             val encrypted = keysetEncrypted ?: keystoreWorks.also { keysetEncrypted = it }
-            TinkCredentialStore.CredentialKeys(aead, encrypted)
+            TinkCredentialStore.CredentialKeys(aead, encrypted) {
+                // Re-wraps the same keyset: the AEAD, and so the stored ciphertext, is unchanged.
+                if (!keystoreWorks) throw GeneralSecurityException("Keystore unavailable")
+                keysetEncrypted = true
+                keysetsEncrypted++
+            }
         },
         deleteKeys = {
             keysDeleted++
@@ -221,18 +237,111 @@ class TinkCredentialStoreTest {
     }
 
     @Test
-    fun `an unencrypted keyset is replaced under the Keystore and the credentials survive`() {
+    fun `an unencrypted keyset is encrypted under the Keystore without changing its keys`() {
         keystoreWorks = false
         store().storeCredentials("participant@example.com", "hunter2")
-        val deletesBefore = keysDeleted
+        val stored = prefs.getString("credentials", null)
 
         keystoreWorks = true
         val store = store()
 
         assertEquals("participant@example.com" to "hunter2", store.getStoredCredentials().pair())
-        assertEquals(deletesBefore + 1, keysDeleted)
+        assertEquals(1, keysetsEncrypted)
+        assertEquals(true, keysetEncrypted)
+        // Same keys: nothing deleted and the ciphertext was not rewritten.
+        assertEquals(0, keysDeleted)
+        assertEquals(stored, prefs.getString("credentials", null))
         // Recorded once, by the start that could only keep the keyset unencrypted.
         assertEquals(1, unencryptedEvents)
+    }
+
+    @Test
+    fun `a start killed before the keyset is encrypted loses nothing`() {
+        keystoreWorks = false
+        store().storeCredentials("participant@example.com", "hunter2")
+        // A start that dies before the keyset write commits leaves exactly this state behind:
+        // the same unencrypted keyset and the same ciphertext. The next start finishes the job.
+        keystoreWorks = true
+
+        assertEquals("participant@example.com" to "hunter2", store().getStoredCredentials().pair())
+        assertEquals(true, keysetEncrypted)
+    }
+
+    @Test
+    fun `when the Keystore upgrade fails the working unencrypted keyset is kept`() {
+        keystoreWorks = false
+        val store = store()
+        store.storeCredentials("participant@example.com", "hunter2")
+
+        assertEquals("participant@example.com" to "hunter2", store.getStoredCredentials().pair())
+        assertEquals(0, keysDeleted)
+        assertEquals(false, keysetEncrypted)
+        // New logins are still saved on the unencrypted keyset.
+        store.storeCredentials("participant@example.com", "new-password")
+        assertEquals("new-password", store().getStoredCredentials().password)
+    }
+
+    @Test
+    fun `keys that cannot be loaded for a read reset the storage`() {
+        store().storeCredentials("participant@example.com", "hunter2")
+        failAead = 1
+
+        assertEquals("" to "", store().getStoredCredentials().pair())
+        assertFalse(prefs.contains("credentials"))
+        assertEquals(1, keysDeleted)
+    }
+
+    @Test
+    fun `a sign-out whose commit fails deletes the keys so the account cannot come back`() {
+        store().storeCredentials("participant@example.com", "hunter2")
+        val store = store()
+        store.getStoredCredentials()
+
+        commitsFail = true
+        store.clearCredentials()
+        commitsFail = false
+
+        // The ciphertext is still on disk, but its keys are gone.
+        assertTrue(prefs.contains("credentials"))
+        assertEquals(1, keysDeleted)
+        assertEquals("" to "", store().getStoredCredentials().pair())
+    }
+
+    @Test
+    fun `a sign-out that commits keeps the keys`() {
+        val store = store()
+        store.storeCredentials("participant@example.com", "hunter2")
+
+        store.clearCredentials()
+
+        assertEquals(0, keysDeleted)
+        assertFalse(prefs.contains("credentials"))
+    }
+
+    @Test
+    fun `a saved keyset is recognized as unencrypted or encrypted the way Tink writes it`() {
+        AeadConfig.register()
+        val handle = KeysetHandle.generateNew(KeyTemplates.get("AES256_GCM"))
+        val cleartext = ByteArrayOutputStream().also {
+            LegacyKeysetSerialization.serializeKeyset(
+                handle,
+                BinaryKeysetWriter.withOutputStream(it),
+                InsecureSecretKeyAccess.get()
+            )
+        }.toByteArray()
+        val encrypted = ByteArrayOutputStream().also {
+            LegacyKeysetSerialization.serializeEncryptedKeyset(
+                handle,
+                BinaryKeysetWriter.withOutputStream(it),
+                newAead(),
+                ByteArray(0)
+            )
+        }.toByteArray()
+
+        assertTrue(TinkCredentialStore.isCleartextKeyset(Hex.encode(cleartext)))
+        assertFalse(TinkCredentialStore.isCleartextKeyset(Hex.encode(encrypted)))
+        assertFalse(TinkCredentialStore.isCleartextKeyset(null))
+        assertFalse(TinkCredentialStore.isCleartextKeyset("not hex"))
     }
 
     @Test
@@ -293,6 +402,21 @@ class TinkCredentialStoreTest {
     }
 
     private fun EmailPasswordData.pair() = email to password
+
+    /** Delegates to [real], except that every commit fails (and writes nothing) while [failing]. */
+    private class FlakyPreferences(private val real: SharedPreferences, private val failing: () -> Boolean) :
+        SharedPreferences by real {
+        override fun edit(): SharedPreferences.Editor = FlakyEditor(real.edit())
+
+        private inner class FlakyEditor(private val editor: SharedPreferences.Editor) :
+            SharedPreferences.Editor by editor {
+            override fun putString(key: String?, value: String?) = apply { editor.putString(key, value) }
+
+            override fun remove(key: String?) = apply { editor.remove(key) }
+
+            override fun commit(): Boolean = if (failing()) false else editor.commit()
+        }
+    }
 
     private class FakeLegacy : LegacyCredentials {
         var stored: EmailPasswordData? = null

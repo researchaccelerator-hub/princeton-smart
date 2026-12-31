@@ -5,13 +5,21 @@ import android.content.SharedPreferences
 import android.util.Base64
 import androidx.core.content.edit
 import com.google.crypto.tink.Aead
+import com.google.crypto.tink.BinaryKeysetReader
+import com.google.crypto.tink.InsecureSecretKeyAccess
 import com.google.crypto.tink.KeyTemplates
+import com.google.crypto.tink.KeysetHandle
+import com.google.crypto.tink.LegacyKeysetSerialization
 import com.google.crypto.tink.RegistryConfiguration
 import com.google.crypto.tink.aead.AeadConfig
 import com.google.crypto.tink.integration.android.AndroidKeysetManager
+import com.google.crypto.tink.integration.android.AndroidKeystoreKmsClient
+import com.google.crypto.tink.integration.android.SharedPrefKeysetWriter
+import com.google.crypto.tink.subtle.Hex
 import com.screenlake.data.model.EmailPasswordData
 import com.screenlake.data.repository.LogRepository
 import dagger.hilt.android.qualifiers.ApplicationContext
+import java.io.IOException
 import java.security.KeyStore
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -39,11 +47,13 @@ import timber.log.Timber
  *
  * **No Keystore.** When Android Keystore is unusable, Tink keeps the keyset unencrypted in
  * app-private storage instead, as `EncryptedSharedPreferences` (built on the same Tink class) did.
- * Tink never moves such a keyset back under a Keystore key by itself, so the first time the keys
- * are loaded in each process, an unencrypted keyset is replaced by a new one under the Keystore
- * and the stored credentials are encrypted again with it. If the Keystore still cannot be used,
- * the participant stays signed in on the unencrypted keyset and a [KEYS_UNENCRYPTED_EVENT] log
- * event (no personal data) is recorded.
+ * Tink never moves such a keyset back under a Keystore key by itself, and its `isUsingKeystore`
+ * can be true for a keyset it read unencrypted, so the store checks the saved keyset itself. The
+ * first time the keys are loaded in each process, an unencrypted keyset is encrypted under the
+ * Keystore master key in one committed write. Its keys do not change, so the stored credentials
+ * stay readable whether or not that write happens. If the Keystore still cannot be used, the
+ * participant stays signed in on the unencrypted keyset and a [KEYS_UNENCRYPTED_EVENT] log event
+ * (no personal data) is recorded.
  *
  * These files are excluded from backup and device transfer (`res/xml/backup_rules.xml`,
  * `data_extraction_rules.xml`), because the Keystore key never leaves the phone.
@@ -70,8 +80,11 @@ class TinkCredentialStore internal constructor(
         onKeysUnencrypted = { logRepository.saveLogInBackground(KEYS_UNENCRYPTED_EVENT) }
     )
 
-    /** An AEAD and whether its keyset is encrypted by an Android Keystore key. */
-    internal class CredentialKeys(val aead: Aead, val usingKeystore: Boolean)
+    /**
+     * An AEAD, whether its saved keyset is encrypted by an Android Keystore key, and how to encrypt
+     * the saved keyset under the Keystore without changing its keys (throws if it cannot).
+     */
+    internal class CredentialKeys(val aead: Aead, val keysetEncrypted: Boolean, val encryptKeyset: () -> Unit)
 
     private var cachedAead: Aead? = null
 
@@ -94,8 +107,23 @@ class TinkCredentialStore internal constructor(
 
     override fun clearCredentials() {
         synchronized(lock) {
-            preferences().edit(commit = true) { remove(CREDENTIALS_KEY) }
-            if (legacy.exists()) legacy.delete()
+            val cleared = try {
+                preferences().edit().remove(CREDENTIALS_KEY).commit()
+            } catch (error: Exception) {
+                Timber.tag(TAG).w(error, "Stored credentials could not be removed")
+                false
+            }
+            if (!cleared) {
+                // Without the keys the ciphertext left behind can never be read, so silent
+                // sign-in cannot bring the signed-out account back.
+                Timber.tag(TAG).w("Removing the credentials failed; deleting the keys instead")
+                resetStorage()
+            }
+            try {
+                if (legacy.exists()) legacy.delete()
+            } catch (error: Exception) {
+                Timber.tag(TAG).w(error, "The old credential file could not be deleted")
+            }
         }
     }
 
@@ -123,8 +151,11 @@ class TinkCredentialStore internal constructor(
     private fun readCredentials(): EmailPasswordData {
         if (!preferences().contains(CREDENTIALS_KEY)) return EMPTY
         return try {
-            // Load the keys first: loading can re-key and re-encrypt the stored credentials.
-            val aead = aead() ?: return EMPTY
+            val aead = aead() ?: run {
+                // Keys that cannot be loaded will not load next time either: start again.
+                resetStorage()
+                return EMPTY
+            }
             val stored = preferences().getString(CREDENTIALS_KEY, null) ?: return EMPTY
             val plaintext = aead.decrypt(Base64.decode(stored, Base64.NO_WRAP), ASSOCIATED_DATA)
             json.decodeFromString<StoredCredentials>(plaintext.decodeToString()).let {
@@ -171,48 +202,31 @@ class TinkCredentialStore internal constructor(
 
     /**
      * The AEAD, loaded once per process and cached, or null when it cannot be loaded. A keyset Tink
-     * kept unencrypted is first moved under the Keystore if it can be. Callers must hold [lock].
+     * kept unencrypted is first encrypted under the Keystore if it can be. Callers must hold [lock].
      */
     private fun aead(): Aead? {
         cachedAead?.let { return it }
-        return try {
-            val keys = loadKeys()
-            val aead = if (keys.usingKeystore) keys.aead else keyUnderKeystore(keys.aead)
-            aead.also { cachedAead = it }
+        val keys = try {
+            loadKeys()
         } catch (error: Exception) {
             Timber.tag(TAG).w(error, "Credential keys could not be loaded")
-            null
+            return null
         }
+        if (!keys.keysetEncrypted) encryptKeysetIfPossible(keys)
+        return keys.aead.also { cachedAead = it }
     }
 
     /**
-     * Replaces an unencrypted keyset with new keys, under the Keystore if it can be used now, and
-     * encrypts the stored credentials again with them. Callers must hold [lock].
+     * Encrypts an unencrypted keyset under the Keystore. The keys stay the same, so the stored
+     * ciphertext stays readable whatever happens; on failure the working unencrypted keyset is
+     * kept and the event recorded. Callers must hold [lock].
      */
-    private fun keyUnderKeystore(unencrypted: Aead): Aead {
-        val plaintext = preferences().getString(CREDENTIALS_KEY, null)?.let { stored ->
-            runCatching { unencrypted.decrypt(Base64.decode(stored, Base64.NO_WRAP), ASSOCIATED_DATA) }.getOrNull()
-        }
+    private fun encryptKeysetIfPossible(keys: CredentialKeys) {
         try {
-            deleteKeys()
-            val fresh = loadKeys()
-            if (!fresh.usingKeystore) {
-                Timber.tag(TAG).w("Android Keystore is unavailable; the credential keyset is stored unencrypted")
-                onKeysUnencrypted()
-            }
-            preferences().edit(commit = true) {
-                if (plaintext == null) {
-                    remove(CREDENTIALS_KEY)
-                } else {
-                    val ciphertext = fresh.aead.encrypt(plaintext, ASSOCIATED_DATA)
-                    putString(CREDENTIALS_KEY, Base64.encodeToString(ciphertext, Base64.NO_WRAP))
-                }
-            }
-            return fresh.aead
+            keys.encryptKeyset()
         } catch (error: Exception) {
-            // The old keys are gone, so the stored ciphertext can no longer be read.
-            preferences().edit(commit = true) { remove(CREDENTIALS_KEY) }
-            throw error
+            Timber.tag(TAG).w(error, "Android Keystore is unavailable; the credential keyset is stored unencrypted")
+            onKeysUnencrypted()
         }
     }
 
@@ -255,8 +269,51 @@ class TinkCredentialStore internal constructor(
                 .withKeyTemplate(KeyTemplates.get("AES256_GCM"))
                 .withMasterKeyUri(MASTER_KEY_URI)
                 .build()
-            val aead = manager.keysetHandle.getPrimitive(RegistryConfiguration.get(), Aead::class.java)
-            return CredentialKeys(aead, manager.isUsingKeystore)
+            val handle = manager.keysetHandle
+            return CredentialKeys(
+                aead = handle.getPrimitive(RegistryConfiguration.get(), Aead::class.java),
+                keysetEncrypted = !isCleartextKeyset(savedKeyset(context)),
+                encryptKeyset = { encryptSavedKeyset(context, handle) }
+            )
+        }
+
+        private fun savedKeyset(context: Context): String? =
+            context.getSharedPreferences(KEYSET_FILE, Context.MODE_PRIVATE).getString(KEYSET_NAME, null)
+
+        /**
+         * Whether a saved keyset (hex, as Tink saves it) is unencrypted. Tink's own test: it parses
+         * as a plain keyset. An encrypted keyset does not.
+         */
+        internal fun isCleartextKeyset(savedHex: String?): Boolean {
+            if (savedHex == null) return false
+            return try {
+                LegacyKeysetSerialization.parseKeyset(
+                    BinaryKeysetReader.withBytes(Hex.decode(savedHex)),
+                    InsecureSecretKeyAccess.get()
+                )
+                true
+            } catch (error: IOException) {
+                false
+            } catch (error: java.security.GeneralSecurityException) {
+                false
+            } catch (error: IllegalArgumentException) {
+                false
+            }
+        }
+
+        /**
+         * Writes [handle] back encrypted under the Keystore master key (created if missing), in the
+         * format Tink reads. One committed write replaces the unencrypted keyset; it throws if the
+         * Keystore or the write fails, leaving the unencrypted keyset in place.
+         */
+        private fun encryptSavedKeyset(context: Context, handle: KeysetHandle) {
+            val masterKey = AndroidKeystoreKmsClient.getOrGenerateNewAeadKey(MASTER_KEY_URI)
+            LegacyKeysetSerialization.serializeEncryptedKeyset(
+                handle,
+                SharedPrefKeysetWriter(context, KEYSET_NAME, KEYSET_FILE),
+                masterKey,
+                ByteArray(0)
+            )
         }
 
         private fun deleteKeystoreKeys(context: Context) {

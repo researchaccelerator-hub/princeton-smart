@@ -1,0 +1,120 @@
+package com.screenlake.ui.register
+
+import android.content.Context
+import android.os.Build
+import androidx.core.content.edit
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import androidx.preference.PreferenceManager
+import com.screenlake.R
+import com.screenlake.data.database.entity.UserEntity
+import com.screenlake.data.repository.AccountRepository
+import com.screenlake.data.repository.AmplifyRepository
+import com.screenlake.data.repository.UserRepository
+import com.screenlake.recorder.authentication.CloudAuthentication
+import com.screenlake.recorder.authentication.CredentialStore
+import com.screenlake.recorder.utilities.BaseUtility
+import dagger.hilt.android.lifecycle.HiltViewModel
+import dagger.hilt.android.qualifiers.ApplicationContext
+import java.util.UUID
+import javax.inject.Inject
+import kotlin.coroutines.cancellation.CancellationException
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.launch
+import timber.log.Timber
+
+sealed interface RegisterLoadingEffect {
+    data object OpenInfo : RegisterLoadingEffect
+}
+
+/**
+ * The screen shown while a new account is set up (AC-1557 step 5.1): saves the participant and
+ * their credentials, signs them in, then opens the info screen once, when setup finishes or after
+ * [TIMEOUT_MS], whichever comes first.
+ */
+@HiltViewModel
+class RegisterLoadingViewModel @Inject constructor(
+    @ApplicationContext private val context: Context,
+    private val amplifyRepository: AmplifyRepository,
+    private val userRepository: UserRepository,
+    private val accountRepository: AccountRepository,
+    private val credentialStore: CredentialStore,
+    private val cloudAuthentication: CloudAuthentication
+) : ViewModel() {
+
+    private val _effects = Channel<RegisterLoadingEffect>(Channel.BUFFERED)
+    val effects: Flow<RegisterLoadingEffect> = _effects.receiveAsFlow()
+
+    /** Device details for the saved participant; replaceable in tests. */
+    internal var deviceUser: (email: String, code: String) -> UserEntity = { email, code ->
+        UserEntity(
+            email = email,
+            emailHash = code,
+            model = BaseUtility.getDeviceName(),
+            sdk = Build.VERSION.SDK,
+            device = Build.DEVICE,
+            product = Build.PRODUCT,
+            isEmulator = Build.MODEL.contains("Emulator")
+        )
+    }
+
+    private var started = false
+    private var infoOpened = false
+
+    /** Starts setup once per ViewModel, so a recreated screen does not add the participant twice. */
+    fun start() {
+        if (started) return
+        started = true
+        // The registration screens' email, code and password, taken once.
+        val email = amplifyRepository.email
+        val code = amplifyRepository.code
+        val password = amplifyRepository.password
+        amplifyRepository.username = UUID.randomUUID().toString()
+
+        viewModelScope.launch {
+            delay(TIMEOUT_MS)
+            openInfo()
+        }
+        viewModelScope.launch {
+            delay(SETUP_PAUSE_MS)
+            try {
+                setUp(deviceUser(email, code), password)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // The timeout still moves the participant on, as before.
+                Timber.tag(TAG).e(e, "Setting up the new participant failed")
+                return@launch
+            }
+            delay(SETUP_PAUSE_MS)
+            openInfo()
+        }
+    }
+
+    private suspend fun setUp(user: UserEntity, password: String) {
+        if (!userRepository.userExists()) {
+            accountRepository.reconcilePendingReauthUser(user)
+            userRepository.insertUser(user)
+        }
+        PreferenceManager.getDefaultSharedPreferences(context).edit {
+            putBoolean(context.getString(R.string.limit_data_usage), true)
+        }
+        user.email?.let { credentialStore.storeCredentials(it, password) }
+        cloudAuthentication.autoSignIn()
+    }
+
+    private suspend fun openInfo() {
+        if (infoOpened) return
+        infoOpened = true
+        _effects.send(RegisterLoadingEffect.OpenInfo)
+    }
+
+    internal companion object {
+        const val TAG = "RegisterLoading"
+        const val SETUP_PAUSE_MS = 1_500L
+        const val TIMEOUT_MS = 10_000L
+    }
+}

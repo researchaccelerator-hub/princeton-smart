@@ -1,0 +1,221 @@
+package com.screenlake.ui.register
+
+import android.app.Application
+import android.content.Context
+import androidx.preference.PreferenceManager
+import androidx.test.core.app.ApplicationProvider
+import app.cash.turbine.test
+import com.screenlake.R
+import com.screenlake.data.database.entity.UserEntity
+import com.screenlake.data.repository.AccountRepository
+import com.screenlake.data.repository.AmplifyRepository
+import com.screenlake.data.repository.UserRepository
+import com.screenlake.recorder.authentication.AuthRepository
+import com.screenlake.recorder.authentication.AuthResult
+import com.screenlake.recorder.authentication.CloudAuthentication
+import com.screenlake.recorder.authentication.CredentialStore
+import io.mockk.coEvery
+import io.mockk.coVerify
+import io.mockk.every
+import io.mockk.mockk
+import io.mockk.verify
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+/** The last two registration screens' logic: the emailed code, then account setup. */
+@OptIn(ExperimentalCoroutinesApi::class)
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [28], application = Application::class)
+class RegisterConfirmAndLoadingViewModelsTest {
+
+    private val context: Context = ApplicationProvider.getApplicationContext()
+    private val authRepository = mockk<AuthRepository>()
+    private val amplifyRepository = mockk<AmplifyRepository>(relaxed = true)
+    private val userRepository = mockk<UserRepository>(relaxed = true)
+    private val accountRepository = mockk<AccountRepository>(relaxed = true)
+    private val credentialStore = mockk<CredentialStore>(relaxed = true)
+    private val cloudAuthentication = mockk<CloudAuthentication>(relaxed = true)
+    private var heldEmail = "new@b.com"
+
+    @Before
+    fun setUp() {
+        // Main shares runTest's scheduler, so the screens' delays run in virtual time.
+        Dispatchers.setMain(StandardTestDispatcher())
+        every { amplifyRepository.email } answers { heldEmail }
+        every { amplifyRepository.email = any() } answers { heldEmail = firstArg() }
+        every { amplifyRepository.code } returns "123456"
+        every { amplifyRepository.password } returns "Abcdef1!"
+        coEvery { userRepository.userExists() } returns false
+        PreferenceManager.getDefaultSharedPreferences(context).edit().clear().commit()
+    }
+
+    @After
+    fun tearDown() {
+        Dispatchers.resetMain()
+    }
+
+    private fun confirmViewModel() = RegisterConfirmEmailViewModel(context, authRepository, amplifyRepository)
+
+    private fun loadingViewModel() = RegisterLoadingViewModel(
+        context,
+        amplifyRepository,
+        userRepository,
+        accountRepository,
+        credentialStore,
+        cloudAuthentication
+    ).apply { deviceUser = { email, code -> UserEntity(email = email, emailHash = code) } }
+
+    // Confirm email
+
+    @Test
+    fun `a blank code is shown as badly formatted and nothing is sent`() = runTest {
+        val vm = confirmViewModel()
+
+        vm.onConfirmClicked("  ")
+
+        assertEquals(context.getString(R.string.confirmation_failed_badly_formatted_code), vm.state.value.codeError)
+        coVerify(exactly = 0) { authRepository.confirmSignUp(any(), any()) }
+        vm.onCodeChanged()
+        assertNull(vm.state.value.codeError)
+    }
+
+    @Test
+    fun `a good code confirms the account for the email it was sent to, then opens setup`() = runTest {
+        val answer = CompletableDeferred<AuthResult>()
+        coEvery { authRepository.confirmSignUp(any(), any()) } coAnswers { answer.await() }
+        val vm = confirmViewModel()
+
+        vm.effects.test {
+            vm.onConfirmClicked(" 654321 ")
+            runCurrent()
+            assertEquals(R.string.confirming, vm.state.value.confirmLabel)
+            vm.onConfirmClicked("654321") // ignored while confirming
+            heldEmail = "changed@b.com" // another screen changes the shared email meanwhile
+            answer.complete(AuthResult.Success)
+            runCurrent()
+            assertEquals(R.string.confirmed, vm.state.value.confirmLabel)
+
+            assertEquals(RegisterConfirmEmailEffect.OpenLoading, awaitItem())
+        }
+        coVerify(exactly = 1) { authRepository.confirmSignUp("new@b.com", "654321") }
+    }
+
+    @Test
+    fun `a rejected code shows a readable error and lets the participant try again`() = runTest {
+        coEvery { authRepository.confirmSignUp(any(), any()) } returns
+            AuthResult.Failure(RuntimeException("CodeMismatchException"))
+        val vm = confirmViewModel()
+
+        vm.onConfirmClicked("000000")
+        advanceUntilIdle()
+
+        assertNotNull(vm.state.value.codeError)
+        assertFalse(vm.state.value.confirmBusy)
+    }
+
+    @Test
+    fun `a resent code says so for a few seconds, and taps meanwhile are ignored`() = runTest {
+        coEvery { authRepository.resendSignUpCode(any()) } returns AuthResult.Success
+        val vm = confirmViewModel()
+
+        vm.onResendClicked()
+        runCurrent()
+        assertEquals(R.string.confirm_email_code_sent, vm.state.value.resendLabel)
+        vm.onResendClicked()
+        advanceTimeBy(3_001)
+
+        assertEquals(R.string.confirm_email_resend_capitalized, vm.state.value.resendLabel)
+        coVerify(exactly = 1) { authRepository.resendSignUpCode("new@b.com") }
+    }
+
+    // Setup
+
+    @Test
+    fun `setup saves the participant and credentials, signs in, and opens the info screen once`() = runTest {
+        val vm = loadingViewModel()
+
+        vm.effects.test {
+            vm.start()
+            vm.start() // a recreated screen does not set up twice
+            advanceTimeBy(3_001)
+            assertEquals(RegisterLoadingEffect.OpenInfo, awaitItem())
+
+            // The timeout that follows does not open it again.
+            advanceUntilIdle()
+            expectNoEvents()
+        }
+        coVerify(exactly = 1) { accountRepository.reconcilePendingReauthUser(match { it.email == "new@b.com" }) }
+        coVerify(exactly = 1) {
+            userRepository.insertUser(match { it.email == "new@b.com" && it.emailHash == "123456" })
+        }
+        verify(exactly = 1) { credentialStore.storeCredentials("new@b.com", "Abcdef1!") }
+        verify(exactly = 1) { cloudAuthentication.autoSignIn() }
+        assertTrue(
+            PreferenceManager.getDefaultSharedPreferences(
+                context
+            ).getBoolean(context.getString(R.string.limit_data_usage), false)
+        )
+    }
+
+    @Test
+    fun `an existing participant is not added again`() = runTest {
+        coEvery { userRepository.userExists() } returns true
+        val vm = loadingViewModel()
+
+        vm.start()
+        advanceUntilIdle()
+
+        coVerify(exactly = 0) { userRepository.insertUser(any()) }
+    }
+
+    @Test
+    fun `a setup that fails still moves on after the timeout instead of crashing`() = runTest {
+        coEvery { userRepository.insertUser(any()) } throws IllegalStateException("database closed")
+        val vm = loadingViewModel()
+
+        vm.effects.test {
+            vm.start()
+            advanceTimeBy(9_000)
+            expectNoEvents()
+            advanceTimeBy(1_001)
+            assertEquals(RegisterLoadingEffect.OpenInfo, awaitItem())
+        }
+    }
+
+    @Test
+    fun `a slow setup is overtaken by the timeout and opens the info screen only once`() = runTest {
+        val insert = CompletableDeferred<Unit>()
+        coEvery { userRepository.insertUser(any()) } coAnswers { insert.await() }
+        val vm = loadingViewModel()
+
+        vm.effects.test {
+            vm.start()
+            advanceTimeBy(10_001)
+            assertEquals(RegisterLoadingEffect.OpenInfo, awaitItem())
+
+            insert.complete(Unit)
+            advanceUntilIdle()
+            expectNoEvents()
+        }
+    }
+}

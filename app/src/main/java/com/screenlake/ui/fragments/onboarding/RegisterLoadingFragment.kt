@@ -1,8 +1,6 @@
 package com.screenlake.ui.fragments.onboarding
 
-import android.os.Build
 import android.os.Bundle
-import android.preference.PreferenceManager
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
@@ -10,39 +8,21 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.viewModels
-import androidx.lifecycle.MutableLiveData
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.navigation.fragment.findNavController
-import com.screenlake.MainActivity
 import com.screenlake.R
-import com.screenlake.data.database.entity.UserEntity
-import com.screenlake.data.repository.AmplifyRepository
-import com.screenlake.recorder.authentication.CloudAuthentication
-import com.screenlake.recorder.authentication.CredentialStore
-import com.screenlake.recorder.constants.ConstantSettings
-import com.screenlake.recorder.utilities.BaseUtility
-import com.screenlake.recorder.viewmodels.UserViewModel
+import com.screenlake.ui.register.RegisterLoadingEffect
+import com.screenlake.ui.register.RegisterLoadingViewModel
 import dagger.hilt.android.AndroidEntryPoint
-import java.util.UUID
-import javax.inject.Inject
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
+/** Registration: shown while the new account is set up. [RegisterLoadingViewModel] does the work. */
 @AndroidEntryPoint
 class RegisterLoadingFragment : Fragment() {
 
-    @Inject
-    lateinit var amplifyRepository: AmplifyRepository
-
-    @Inject
-    lateinit var cloudAuthentication: CloudAuthentication
-
-    @Inject
-    lateinit var credentialStore: CredentialStore
-
-    private val userViewModel: UserViewModel by viewModels()
+    private val viewModel: RegisterLoadingViewModel by viewModels()
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
@@ -55,88 +35,19 @@ class RegisterLoadingFragment : Fragment() {
             insets
         }
 
-        isConfirmed.removeObservers(viewLifecycleOwner)
-        val userName = UUID.randomUUID().toString()
-        amplifyRepository.username = userName
-        val user = UserEntity(
-            email = amplifyRepository.email,
-            emailHash = amplifyRepository.code,
-            model = BaseUtility.getDeviceName(),
-            sdk = Build.VERSION.SDK,
-            device = Build.DEVICE,
-            product = Build.PRODUCT,
-            isEmulator = Build.MODEL.contains("Emulator")
-        )
+        viewModel.start()
 
-        setUpUser(user)
-
-        isUserSetupCompleted.observe(viewLifecycleOwner) {
-            if (it) {
-                isUserSetupCompleted.removeObservers(viewLifecycleOwner)
-                cloudAuthentication.autoSignIn()
-
-                lifecycleScope.launch {
-                    delay(1500)
-                    findNavController().navigate(R.id.screenlakeInfoFragment)
+        viewLifecycleOwner.lifecycleScope.launch {
+            viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                viewModel.effects.collect { effect ->
+                    when (effect) {
+                        RegisterLoadingEffect.OpenInfo -> findNavController().navigate(R.id.screenlakeInfoFragment)
+                    }
                 }
             }
         }
-
-        if (!ConstantSettings.IS_PRODUCTION) {
-            isConfirmed.postValue(true)
-        }
-
-        startTimerForTenSeconds()
     }
 
-    fun startTimerForTenSeconds() {
-        lifecycleScope.launch {
-            // Delay for 10 seconds
-            delay(10000)
-
-            // This code will execute after 10 seconds
-            performAction()
-        }
-    }
-
-    fun performAction() {
-        // Replace this with whatever action you want to perform after 10 seconds
-        findNavController().navigate(R.id.screenlakeInfoFragment)
-    }
-
-    fun setUpUser(user: UserEntity) = lifecycleScope.launch {
-        delay(1500)
-
-        // TODO: Two user are being added.
-        insertUser(user)
-
-        val editor = PreferenceManager.getDefaultSharedPreferences(context).edit()
-        editor.putBoolean(activity?.getString(R.string.limit_data_usage), true)
-        editor.apply()
-
-        user.email?.let {
-            credentialStore.storeCredentials(it, amplifyRepository.password)
-        }
-
-        isUserSetupCompleted.postValue(true)
-    }
-
-    private suspend fun insertUser(user: UserEntity) {
-        val userExist = userViewModel.userExist()
-
-        if (!userExist) {
-            // Save user locally
-            userViewModel.insertUser(user)
-        }
-    }
-
-    override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View? {
-        // Inflate the layout for this fragment
-        return inflater.inflate(R.layout.fragment_register_loading, container, false)
-    }
-
-    companion object {
-        var isConfirmed = MutableLiveData<Boolean>()
-        var isUserSetupCompleted = MutableLiveData<Boolean>()
-    }
+    override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View? =
+        inflater.inflate(R.layout.fragment_register_loading, container, false)
 }

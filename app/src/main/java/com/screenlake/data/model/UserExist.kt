@@ -10,4 +10,4 @@ import kotlinx.serialization.Serializable
  */
 @Keep
 @Serializable
-data class UserExist(val message: Boolean = false)
+data class UserExist(@Serializable(with = GsonBooleanSerializer::class) val message: Boolean = false)

@@ -25,10 +25,10 @@ data class MobileStatus(
     val id: String? = null,
     val createdAt: String? = null,
     val updatedAt: String? = null,
-    val allTimeUploads: Int = 0,
+    @Serializable(with = GsonIntSerializer::class) val allTimeUploads: Int = 0,
     val mobileStatus: String? = null,
-    val mobileStatusConfirmed: Boolean = false,
-    val notUploaded: Int = 0,
+    @Serializable(with = GsonBooleanSerializer::class) val mobileStatusConfirmed: Boolean = false,
+    @Serializable(with = GsonIntSerializer::class) val notUploaded: Int = 0,
     val tenant: String? = null,
-    val uploadsThisWeek: Int = 0
+    @Serializable(with = GsonIntSerializer::class) val uploadsThisWeek: Int = 0
 )

@@ -49,7 +49,7 @@ class UserExistsCheck(
     companion object {
         /** Reads {"items":[{"message":true}]}; anything else counts as not taken. */
         internal fun isTaken(json: String?): Boolean = json != null && runCatching {
-            receivedJson.decodeFromString<UserExistItem>(json).items.firstOrNull()?.message == true
+            receivedJson.decodeFromString<UserExistItem?>(json)?.items?.firstOrNull()?.message == true
         }.getOrDefault(false)
     }
 }

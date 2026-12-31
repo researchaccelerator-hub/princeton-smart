@@ -157,13 +157,13 @@ class AmplifyRepository @Inject constructor(context: Context, private val logEve
         /** The first item of a `/mobile-status` answer, or null when there is none. Throws on malformed JSON. */
         internal fun parseMobileStatus(json: String?): MobileStatus? {
             if (json.isNullOrBlank()) return null
-            return receivedJson.decodeFromString<MobileStatusItem>(json).items.firstOrNull()
+            return receivedJson.decodeFromString<MobileStatusItem?>(json)?.items?.firstOrNull()
         }
 
         /** Whether a PATCH answer says `"message": "Success"`. Throws on malformed JSON. */
         internal fun isSuccessResponse(json: String): Boolean {
             if (json.isBlank()) return false
-            return receivedJson.decodeFromString<SimpleResponse>(json).message == "Success"
+            return receivedJson.decodeFromString<SimpleResponse?>(json)?.message == "Success"
         }
     }
 

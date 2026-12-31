@@ -10,4 +10,4 @@ import kotlinx.serialization.Serializable
  */
 @Keep
 @Serializable
-data class UserExistItem(val items: List<UserExist> = emptyList())
+data class UserExistItem(val items: List<UserExist?> = emptyList())

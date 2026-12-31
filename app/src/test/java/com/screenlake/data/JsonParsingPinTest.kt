@@ -67,6 +67,45 @@ class JsonParsingPinTest {
     // --- PATCH answers (AmplifyRepository.patch) ---
 
     @Test
+    fun `counters accept whole numbers written as decimals or strings`() {
+        val status = AmplifyRepository.parseMobileStatus(
+            """{"items":[{"id":"ms-1","mobileStatus":"TERMINATED","allTimeUploads":12.0,""" +
+                """"notUploaded":"3.0","uploadsThisWeek":"4"}]}"""
+        )!!
+        assertEquals(12, status.allTimeUploads)
+        assertEquals(3, status.notUploaded)
+        assertEquals(4, status.uploadsThisWeek)
+    }
+
+    @Test
+    fun `a counter that is not a whole number throws`() {
+        assertThrows(Exception::class.java) {
+            AmplifyRepository.parseMobileStatus("""{"items":[{"id":"ms-1","allTimeUploads":12.5}]}""")
+        }
+    }
+
+    @Test
+    fun `a quoted confirmed flag reads true only for true, in any case`() {
+        fun confirmed(value: String) = AmplifyRepository.parseMobileStatus(
+            """{"items":[{"id":"ms-1","mobileStatus":"TERMINATED","mobileStatusConfirmed":$value}]}"""
+        )!!.mobileStatusConfirmed
+        assertTrue(confirmed("\"TRUE\""))
+        assertFalse(confirmed("\"maybe\""))
+        assertTrue(confirmed("true"))
+    }
+
+    @Test
+    fun `a null body or a null first item gives no status`() {
+        assertNull(AmplifyRepository.parseMobileStatus("null"))
+        assertNull(AmplifyRepository.parseMobileStatus("""{"items":[null]}"""))
+    }
+
+    @Test
+    fun `a null PATCH answer is not a success`() {
+        assertFalse(AmplifyRepository.isSuccessResponse("null"))
+    }
+
+    @Test
     fun `only a Success message counts as success`() {
         assertTrue(AmplifyRepository.isSuccessResponse("""{"message":"Success"}"""))
         assertTrue(AmplifyRepository.isSuccessResponse("""{"message":"Success","extra":1}"""))
@@ -110,6 +149,14 @@ class JsonParsingPinTest {
             """"FromIndex":"-1","ToIndex":"-1","ScrollX":"0","ScrollY":"0","MaxScrollX":"0","MaxScrollY":"0",""" +
             """"ScrollDeltaX":"-1","ScrollDeltaY":"-1","AddedCount":"-1","RemovedCount":"-1",""" +
             """"ParcelableData":"null","DisplayId":"-1 ]","recordCount":"0"}"""
+
+    @Test
+    fun `later items with loose booleans do not change whether the email is taken`() {
+        assertTrue(UserExistsCheck.isTaken("""{"items":[{"message":true},{"message":"maybe"}]}"""))
+        assertTrue(UserExistsCheck.isTaken("""{"items":[{"message":"TRUE"}]}"""))
+        assertFalse(UserExistsCheck.isTaken("""{"items":[{"message":1}]}"""))
+        assertFalse(UserExistsCheck.isTaken("null"))
+    }
 
     private fun parse(json: String) = AccessibilityEventUtils.convertStringToAccessibilityEvent(
         json,
@@ -155,6 +202,17 @@ class JsonParsingPinTest {
         assertEquals(5, event.scrollDeltaX)
         assertEquals(7, event.scrollDeltaY)
         assertEquals("b", event.text)
+    }
+
+    @Test
+    fun `a scroll delta written as a whole decimal is read`() {
+        assertEquals(12, parse("""{"ScrollDeltaX":"12.0","ScrollDeltaY":3.0}""")?.scrollDeltaX)
+        assertEquals(3, parse("""{"ScrollDeltaX":"12.0","ScrollDeltaY":3.0}""")?.scrollDeltaY)
+    }
+
+    @Test
+    fun `an unquoted number for a boolean drops the event`() {
+        assertNull(parse("""{"Password":1}"""))
     }
 
     @Test

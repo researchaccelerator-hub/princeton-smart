@@ -10,4 +10,4 @@ import kotlinx.serialization.Serializable
  */
 @Keep
 @Serializable
-data class MobileStatusItem(val items: List<MobileStatus> = emptyList())
+data class MobileStatusItem(val items: List<MobileStatus?> = emptyList())

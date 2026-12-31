@@ -155,6 +155,9 @@ class JsonParsingPinTest {
         assertTrue(UserExistsCheck.isTaken("""{"items":[{"message":true},{"message":"maybe"}]}"""))
         assertTrue(UserExistsCheck.isTaken("""{"items":[{"message":"TRUE"}]}"""))
         assertFalse(UserExistsCheck.isTaken("""{"items":[{"message":1}]}"""))
+        assertTrue(UserExistsCheck.isTaken("""{"items":[{"message":true},{"message":01}]}"""))
+        assertTrue(UserExistsCheck.isTaken("""{"items":[{"message":true},{"message":1.}]}"""))
+        assertTrue(UserExistsCheck.isTaken("""{"items":[{"message":true},{"message":+1}]}"""))
         assertFalse(UserExistsCheck.isTaken("null"))
     }
 
@@ -213,6 +216,13 @@ class JsonParsingPinTest {
     @Test
     fun `an unquoted number for a boolean drops the event`() {
         assertNull(parse("""{"Password":1}"""))
+        assertNull(parse("""{"Password":-0.5e3}"""))
+    }
+
+    @Test
+    fun `an unquoted word that is not JSON number syntax reads as a false boolean`() {
+        assertEquals(false, parse("""{"Password":01,"PackageName":"p"}""")?.password)
+        assertEquals(false, parse("""{"Password":NaN,"PackageName":"p"}""")?.password)
     }
 
     @Test

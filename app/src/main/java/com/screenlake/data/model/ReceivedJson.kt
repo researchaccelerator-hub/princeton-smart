@@ -37,6 +37,12 @@ internal fun JsonPrimitive.gsonInt(): Int {
 }
 
 /**
+ * JSON number syntax, which is how Gson told an unquoted number from an unquoted word. Anything else,
+ * such as 01, 1., +1 or NaN, Gson read as a word.
+ */
+private val jsonNumber = Regex("""-?(0|[1-9]\d*)(\.\d+)?([eE][+-]?\d+)?""")
+
+/**
  * A Boolean as Gson read one: a quoted value is true only when it says "true" in any case, and an
  * unquoted word other than true or false reads as false. An unquoted number throws.
  */
@@ -44,7 +50,7 @@ internal fun JsonPrimitive.gsonBoolean(): Boolean = when {
     isString -> content.equals("true", ignoreCase = true)
     content.equals("true", ignoreCase = true) -> true
     content.equals("false", ignoreCase = true) -> false
-    content.toDoubleOrNull() != null -> throw SerializationException("$content is not a Boolean")
+    jsonNumber.matches(content) -> throw SerializationException("$content is not a Boolean")
     else -> false
 }
 

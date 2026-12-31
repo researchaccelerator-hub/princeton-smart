@@ -257,5 +257,18 @@ class EncryptedCredentialsStoreTest {
         assertEquals("pw", fakeBackingMap["password"])
     }
 
+    @Test
+    fun `deleting the old store removes its file and the next read opens it again`() {
+        val context = fakeContext()
+        val store = EncryptedCredentialsStore(context)
+        store.storeCredentials("a@b.com", "pw")
+
+        store.delete()
+        store.getStoredCredentials()
+
+        verify(exactly = 1) { context.deleteSharedPreferences("encrypted_prefs") }
+        verify(exactly = 2) { EncryptedSharedPreferences.create(any(), any(), any(), any(), any()) }
+    }
+
     private fun corruptKeysetError() = java.io.IOException("Protocol message contained an invalid tag (zero).")
 }

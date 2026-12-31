@@ -6,13 +6,16 @@ import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKeys
 import com.screenlake.data.model.EmailPasswordData
 import dagger.hilt.android.qualifiers.ApplicationContext
+import java.io.File
 import javax.inject.Inject
 import javax.inject.Singleton
 import timber.log.Timber
 
 /**
- * The current [CredentialStore]: credentials persisted in Android Keystore-backed encrypted
- * shared preferences.
+ * The credential store used before 1.56.0: credentials persisted in Android Keystore-backed
+ * encrypted shared preferences. From 1.56.0 the app reads and writes [TinkCredentialStore], which
+ * uses this class only as [LegacyCredentials], to move existing credentials across once and then
+ * delete this file. Kept for one release; remove it with the `security-crypto` dependency after.
  *
  * The sole owner of the "encrypted_prefs" file and its backing MasterKey/Tink keyset -- every
  * reader and writer of stored credentials must go through this class. [CloudAuthentication] and
@@ -36,7 +39,8 @@ import timber.log.Timber
  */
 @Singleton
 class EncryptedCredentialsStore @Inject constructor(@ApplicationContext private val appContext: Context) :
-    CredentialStore {
+    CredentialStore,
+    LegacyCredentials {
 
     @Volatile
     private var cachedPreferences: SharedPreferences? = null
@@ -76,6 +80,21 @@ class EncryptedCredentialsStore @Inject constructor(@ApplicationContext private 
             } catch (error: Exception) {
                 Timber.tag(TAG).w(error, "Stored credentials could not be cleared; recreating storage")
                 resetPreferences()
+            }
+        }
+    }
+
+    override fun exists(): Boolean = File(appContext.applicationInfo.dataDir, "shared_prefs/$FILE_NAME.xml").exists()
+
+    override fun read(): EmailPasswordData = getStoredCredentials()
+
+    override fun delete() {
+        synchronized(lock) {
+            cachedPreferences = null
+            try {
+                appContext.deleteSharedPreferences(FILE_NAME)
+            } catch (error: Exception) {
+                Timber.tag(TAG).w(error, "Old credential storage could not be deleted")
             }
         }
     }

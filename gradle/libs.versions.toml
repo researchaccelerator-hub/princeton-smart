@@ -27,6 +27,7 @@ junit = "4.13.2"
 junitVersion = "1.2.1"
 kotlin = "2.3.10"
 kotlinxSerialization = "1.10.0"
+tink = "1.24.0"
 ktlint = "1.8.0"
 ktlintGradle = "15.0.1"
 kotlinxCoroutinesAndroid = "1.10.2"
@@ -74,6 +75,7 @@ androidx-room-common = { group = "androidx.room", name = "room-common", version.
 androidx-room-compiler = { group = "androidx.room", name = "room-compiler", version.ref = "room" }
 androidx-room-ktx = { group = "androidx.room", name = "room-ktx", version.ref = "room" }
 androidx-security-crypto = { group = "androidx.security", name = "security-crypto", version.ref = "androidxSecurityCrypto" }
+google-tink-android = { group = "com.google.crypto.tink", name = "tink-android", version.ref = "tink" }
 androidx-test-core-ktx = { group = "androidx.test", name = "core-ktx", version.ref = "androidxTestCoreKtx" }
 androidx-test-ext-junit-ktx = { group = "androidx.test.ext", name = "junit-ktx", version.ref = "androidxTestExtJunitKtx" }
 androidx-work-runtime-ktx = { group = "androidx.work", name = "work-runtime-ktx", version.ref = "androidxWork" }

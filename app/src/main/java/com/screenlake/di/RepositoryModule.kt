@@ -20,6 +20,8 @@ import com.screenlake.recorder.authentication.AmplifyAuthRepository
 import com.screenlake.recorder.authentication.AuthRepository
 import com.screenlake.recorder.authentication.CredentialStore
 import com.screenlake.recorder.authentication.EncryptedCredentialsStore
+import com.screenlake.recorder.authentication.LegacyCredentials
+import com.screenlake.recorder.authentication.TinkCredentialStore
 import com.screenlake.recorder.upload.S3UploadGateway
 import com.screenlake.recorder.upload.UploadGateway
 import dagger.Binds
@@ -57,7 +59,10 @@ internal abstract class RepositoryModule {
     abstract fun bindUploadStatsRepository(impl: RoomUploadStatsRepository): UploadStatsRepository
 
     @Binds
-    abstract fun bindCredentialStore(impl: EncryptedCredentialsStore): CredentialStore
+    abstract fun bindCredentialStore(impl: TinkCredentialStore): CredentialStore
+
+    @Binds
+    abstract fun bindLegacyCredentials(impl: EncryptedCredentialsStore): LegacyCredentials
 
     @Binds
     abstract fun bindAuthRepository(impl: AmplifyAuthRepository): AuthRepository

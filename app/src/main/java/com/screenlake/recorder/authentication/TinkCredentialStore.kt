@@ -1,5 +1,6 @@
 package com.screenlake.recorder.authentication
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.content.SharedPreferences
 import android.util.Base64
@@ -105,6 +106,8 @@ class TinkCredentialStore internal constructor(
         }
     }
 
+    // commit, not apply, and the plain editor: sign-out needs to know whether the removal was written.
+    @SuppressLint("ApplySharedPref", "UseKtx")
     override fun clearCredentials() {
         synchronized(lock) {
             val cleared = try {

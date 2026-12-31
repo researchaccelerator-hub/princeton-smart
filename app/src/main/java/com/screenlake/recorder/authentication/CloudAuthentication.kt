@@ -105,7 +105,14 @@ class CloudAuthentication @Inject constructor(
         credentialStore.clearCredentials()
         uploadGateway.clearUploadSession()
         appScope.launch {
-            when (val result = authRepository.signOut()) {
+            val result = try {
+                authRepository.signOut()
+            } finally {
+                // An upload may have loaded the old session's credentials after the first clear,
+                // while the sign-out was still running; they must not outlive it either.
+                uploadGateway.clearUploadSession()
+            }
+            when (result) {
                 AuthResult.Success -> isLoggedOut.postValue(true)
                 is AuthResult.Failure -> Timber.e("Sign out error: ${result.error}")
             }

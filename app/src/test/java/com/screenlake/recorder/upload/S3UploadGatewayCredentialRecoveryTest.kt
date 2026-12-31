@@ -175,6 +175,23 @@ class S3UploadGatewayCredentialRecoveryTest {
     }
 
     @Test
+    fun `credentials loaded between the two sign-out clears are dropped by the second`() = runTest {
+        var calls = 0
+        val util = gateway {
+            calls++
+            if (calls == 1) credentials else Credentials("AKIDNEW", "secret", "token-new")
+        }
+        util.clearUploadSession() // sign-out starts
+        util.prepareUploadSession(context) // an upload starts after it, before Amplify signs out
+
+        util.clearUploadSession() // sign-out finished
+
+        val url = util.presignedUploadUrl(context, "/tmp/f.zip", "k.zip")
+        assertTrue(url.contains("AKIDNEW"))
+        assertEquals(2, calls)
+    }
+
+    @Test
     fun `a re-login still running at sign-out does not restore the old credentials`() = runTest {
         val reauthDone = CompletableDeferred<SignInOutcome>()
         coEvery { authRecoveryManager.attemptSilentReauth() } coAnswers { reauthDone.await() }

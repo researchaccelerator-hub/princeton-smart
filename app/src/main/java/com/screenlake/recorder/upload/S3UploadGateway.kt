@@ -8,6 +8,7 @@ import aws.smithy.kotlin.runtime.auth.awscredentials.Credentials
 import aws.smithy.kotlin.runtime.auth.awscredentials.CredentialsProvider
 import aws.smithy.kotlin.runtime.collections.Attributes
 import com.amplifyframework.auth.AWSTemporaryCredentials
+import com.amplifyframework.auth.AuthSession
 import com.amplifyframework.auth.cognito.AWSCognitoAuthSession
 import com.amplifyframework.kotlin.core.Amplify
 import com.screenlake.BuildConfig
@@ -249,8 +250,12 @@ class S3UploadGateway @Inject constructor(private val authRecoveryManager: AuthR
          * tokens itself; a session it cannot refresh comes back as the credential result's error,
          * which is thrown so the caller can sort it.
          */
-        private suspend fun amplifyCredentials(): Credentials {
-            val session = Amplify.Auth.fetchAuthSession() as AWSCognitoAuthSession
+        private suspend fun amplifyCredentials(): Credentials = credentialsFrom(Amplify.Auth.fetchAuthSession())
+
+        /** The temporary AWS credentials in an Amplify session; throws if it has none. */
+        internal fun credentialsFrom(authSession: AuthSession): Credentials {
+            val session = authSession as? AWSCognitoAuthSession
+                ?: throw AwsConfigurationException("Amplify returned a session without Cognito credentials")
             val result = session.awsCredentialsResult
             result.error?.let { throw it }
             val credentials = result.value as? AWSTemporaryCredentials

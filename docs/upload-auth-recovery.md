@@ -36,7 +36,7 @@ A run skips while recovery is pending (below) or when no participant is signed i
 
 ## One credential fetch per run
 
-At the start of each upload run, the app loads AWS credentials once (`UploadGateway.prepareUploadSession`, implemented by `S3UploadGateway`) and signs every upload in the run with them. The credentials are the Cognito identity pool credentials of the participant's Amplify session; Amplify renews expired tokens itself. Each file gets a presigned S3 PUT URL from the AWS SDK for Kotlin, valid for one hour, that signs only the host header, so the uploader's own content type and headers are accepted.
+At the start of each upload run, the app loads AWS credentials once (`UploadGateway.prepareUploadSession`, implemented by `S3UploadGateway`) and signs every upload in the run with them. The credentials are the Cognito identity pool credentials of the participant's Amplify session; Amplify renews expired tokens itself. Each file gets a presigned S3 PUT URL from the AWS SDK for Kotlin, valid for one hour, that signs only the host header, so the uploader's own content type and headers are accepted. Sign-out clears the run's credentials twice, when it starts and when Amplify has signed out, and credentials still loading when either clear happens are dropped, so an upload never keeps signing with a signed-out account's credentials.
 
 If loading fails while the phone is online and the error is not a network or server error, the app signs in again silently with the participant's stored credentials and tries once more. It also does this when the credential call hangs, which happens when a session was revoked on the server; each AWS call has a 15-second timeout.
 

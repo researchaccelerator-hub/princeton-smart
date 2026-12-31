@@ -160,6 +160,17 @@ class RegisterViewModelsTest {
         assertEquals("", heldEmail)
     }
 
+    @Test
+    fun `an email check that fails unexpectedly lets sign-up continue`() = runTest {
+        val vm = emailViewModel(taken = { throw IllegalStateException("bad response") })
+
+        vm.effects.test {
+            vm.onNextClicked("a@b.com", validCode, termsAccepted = true)
+            assertEquals(RegisterEmailEffect.OpenPassword, awaitItem())
+        }
+        assertTrue(vm.state.value.nextEnabled)
+    }
+
     // Password
 
     @Test

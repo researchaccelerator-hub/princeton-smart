@@ -13,6 +13,7 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.util.Locale
 import javax.inject.Inject
+import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -21,6 +22,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import timber.log.Timber
 
 /** What the registration email and invite code screen shows. */
 data class RegisterEmailUiState(
@@ -107,8 +109,14 @@ class RegisterEmailViewModel @Inject constructor(
     private fun checkEmailThenContinue(checkedEmail: String) {
         _state.update { it.copy(nextEnabled = false) }
         viewModelScope.launch {
+            // The check is optional: if it fails unexpectedly, sign-up continues, as when it is off.
             val taken = try {
                 emailTaken(checkedEmail)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Timber.w(e, "User-exists check failed; continuing sign-up.")
+                false
             } finally {
                 _state.update { it.copy(nextEnabled = true) }
             }

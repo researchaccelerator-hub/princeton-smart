@@ -100,8 +100,11 @@ class TinkCredentialStore internal constructor(
     /** Set once this process has counted a failure to load the keys, so each start counts once. */
     private var loadFailureCounted = false
 
-    override fun getStoredCredentials(): EmailPasswordData = synchronized(lock) {
-        if (!moveLegacyCredentials()) return legacy.read()
+    override fun getStoredCredentials(): EmailPasswordData =
+        (loadCredentials() as? CredentialLoad.Read)?.credentials ?: EMPTY
+
+    override fun loadCredentials(): CredentialLoad = synchronized(lock) {
+        if (!moveLegacyCredentials()) return CredentialLoad.Read(legacy.read())
         readCredentials()
     }
 
@@ -110,7 +113,7 @@ class TinkCredentialStore internal constructor(
             writeCredentials(EmailPasswordData(email, password))
             // Old credentials are out of date after a login, even if the new ones could not be
             // saved: keeping them would let silent sign-in use an earlier account or password.
-            if (legacy.exists()) legacy.delete()
+            retireLegacy()
         }
     }
 
@@ -128,12 +131,34 @@ class TinkCredentialStore internal constructor(
                 Timber.tag(TAG).w("Removing the credentials failed; deleting the keys instead")
                 resetStorage()
             }
-            try {
-                if (legacy.exists()) legacy.delete()
-            } catch (error: Exception) {
-                Timber.tag(TAG).w(error, "The old credential file could not be deleted")
-            }
+            retireLegacy()
         }
+    }
+
+    /**
+     * The old file is never used again: a committed flag stops any later move, then the file is
+     * deleted. Either one alone keeps a signed-out or replaced account from moving back in.
+     * Callers must hold [lock].
+     */
+    private fun retireLegacy() {
+        try {
+            if (!legacy.exists()) return
+            markLegacyRetired()
+            legacy.delete()
+        } catch (error: Exception) {
+            Timber.tag(TAG).w(error, "The old credential file could not be deleted")
+        }
+    }
+
+    /** Callers must hold [lock]. */
+    private fun markLegacyRetired() {
+        val marked = try {
+            preferences().edit().putBoolean(LEGACY_RETIRED_KEY, true).commit()
+        } catch (error: Exception) {
+            Timber.tag(TAG).w(error, "Could not record that the old credentials are retired")
+            false
+        }
+        if (!marked) Timber.tag(TAG).w("Could not record that the old credentials are retired")
     }
 
     /**
@@ -144,6 +169,11 @@ class TinkCredentialStore internal constructor(
      */
     private fun moveLegacyCredentials(): Boolean {
         if (!legacy.exists()) return true
+        if (preferences().getBoolean(LEGACY_RETIRED_KEY, false)) {
+            // Already moved or replaced; a file left behind (its delete failed) is never read.
+            retireLegacy()
+            return true
+        }
         if (moveFailed) return false
         val old = legacy.read()
         val hasOld = old.email.isNotEmpty() || old.password.isNotEmpty()
@@ -152,32 +182,32 @@ class TinkCredentialStore internal constructor(
             moveFailed = true
             return false
         }
-        legacy.delete()
+        retireLegacy()
         return true
     }
 
     /** Callers must hold [lock]. */
-    private fun readCredentials(): EmailPasswordData {
-        if (!preferences().contains(CREDENTIALS_KEY)) return EMPTY
+    private fun readCredentials(): CredentialLoad {
+        if (!preferences().contains(CREDENTIALS_KEY)) return CredentialLoad.Read(EMPTY)
         return try {
             val aead = aead() ?: run {
-                onKeysNotLoaded()
-                return EMPTY
+                // Kept for a later start, unless this was the start that reset them.
+                return if (onKeysNotLoaded()) CredentialLoad.Read(EMPTY) else CredentialLoad.KeysUnavailable
             }
-            val stored = preferences().getString(CREDENTIALS_KEY, null) ?: return EMPTY
+            val stored = preferences().getString(CREDENTIALS_KEY, null) ?: return CredentialLoad.Read(EMPTY)
             val plaintext = aead.decrypt(Base64.decode(stored, Base64.NO_WRAP), ASSOCIATED_DATA)
             json.decodeFromString<StoredCredentials>(plaintext.decodeToString()).let {
-                EmailPasswordData(it.email, it.password)
+                CredentialLoad.Read(EmailPasswordData(it.email, it.password))
             }
         } catch (error: SerializationException) {
             // The message of a parse error quotes the decrypted input, so only the type is logged.
             Timber.tag(TAG).w("Stored credentials could not be parsed (%s); resetting them", error.javaClass.simpleName)
             resetStorage()
-            EMPTY
+            CredentialLoad.Read(EMPTY)
         } catch (error: Exception) {
             Timber.tag(TAG).w(error, "Stored credentials could not be decrypted; resetting them")
             resetStorage()
-            EMPTY
+            CredentialLoad.Read(EMPTY)
         }
     }
 
@@ -229,9 +259,11 @@ class TinkCredentialStore internal constructor(
      * Keys that cannot be loaded may be a passing Keystore problem (just after boot, for example),
      * so the credentials are kept. Only when loading has failed in [MAX_LOAD_FAILURES] separate
      * starts is the storage reset, so it does not fail the same way for ever. Callers must hold [lock].
+     *
+     * @return whether the storage was reset.
      */
-    private fun onKeysNotLoaded() {
-        if (loadFailureCounted) return
+    private fun onKeysNotLoaded(): Boolean {
+        if (loadFailureCounted) return false
         loadFailureCounted = true
         val failures = try {
             val count = preferences().getInt(LOAD_FAILURES_KEY, 0) + 1
@@ -239,12 +271,12 @@ class TinkCredentialStore internal constructor(
             count
         } catch (error: Exception) {
             Timber.tag(TAG).w(error, "Could not count the failure to load the credential keys")
-            return
+            return false
         }
-        if (failures >= MAX_LOAD_FAILURES) {
-            Timber.tag(TAG).w("Credential keys failed to load in %d starts; resetting them", failures)
-            resetStorage()
-        }
+        if (failures < MAX_LOAD_FAILURES) return false
+        Timber.tag(TAG).w("Credential keys failed to load in %d starts; resetting them", failures)
+        resetStorage()
+        return true
     }
 
     /** Callers must hold [lock]. */
@@ -307,6 +339,9 @@ class TinkCredentialStore internal constructor(
         private const val DATA_FILE = "credentials_store"
         private const val CREDENTIALS_KEY = "credentials"
         private const val LOAD_FAILURES_KEY = "key_load_failures"
+
+        /** Set once the old store's credentials were moved or replaced: the old file is never read again. */
+        private const val LEGACY_RETIRED_KEY = "legacy_retired"
         private const val MAX_LOAD_FAILURES = 3
         private const val KEYSET_FILE = "credentials_keyset"
         private const val KEYSET_NAME = "credentials_keyset"

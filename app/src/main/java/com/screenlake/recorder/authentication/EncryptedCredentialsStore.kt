@@ -75,10 +75,16 @@ class EncryptedCredentialsStore @Inject constructor(@ApplicationContext private 
 
     override fun clearCredentials() {
         synchronized(lock) {
-            try {
-                getEncryptedSharedPreference()?.edit()?.remove("email")?.remove("password")?.apply()
+            // Committed and checked: when this is the fallback for a file that could not be
+            // deleted, credentials left in it could be moved back in after a sign-out.
+            val cleared = try {
+                getEncryptedSharedPreference()?.edit()?.remove("email")?.remove("password")?.commit() == true
             } catch (error: Exception) {
-                Timber.tag(TAG).w(error, "Stored credentials could not be cleared; recreating storage")
+                Timber.tag(TAG).w(error, "Stored credentials could not be cleared")
+                false
+            }
+            if (!cleared) {
+                Timber.tag(TAG).w("Stored credentials could not be cleared; recreating storage")
                 resetPreferences()
             }
         }

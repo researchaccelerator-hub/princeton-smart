@@ -36,12 +36,13 @@ class EncryptedCredentialsStoreTest {
 
     private val fakeBackingMap = mutableMapOf<String, String>()
     private lateinit var fakePreferences: SharedPreferences
+    private lateinit var fakeEditor: SharedPreferences.Editor
 
     @Before
     fun setUp() {
         fakeBackingMap.clear()
 
-        val fakeEditor = mockk<SharedPreferences.Editor>(relaxed = true)
+        fakeEditor = mockk(relaxed = true)
         every { fakeEditor.putString(any(), any()) } answers {
             fakeBackingMap[firstArg()] = secondArg()
             fakeEditor
@@ -51,6 +52,7 @@ class EncryptedCredentialsStoreTest {
             fakeEditor
         }
 
+        every { fakeEditor.commit() } returns true
         fakePreferences = mockk()
         every { fakePreferences.getString(any(), any()) } answers {
             fakeBackingMap[firstArg()] ?: secondArg()
@@ -268,6 +270,31 @@ class EncryptedCredentialsStoreTest {
 
         verify(exactly = 1) { context.deleteSharedPreferences("encrypted_prefs") }
         verify(exactly = 2) { EncryptedSharedPreferences.create(any(), any(), any(), any(), any()) }
+    }
+
+    @Test
+    fun `a sign-out clear that is not committed recreates the storage`() {
+        val context = fakeContext()
+        val store = EncryptedCredentialsStore(context)
+        store.storeCredentials("a@b.com", "pw")
+        every { fakeEditor.commit() } returns false
+
+        store.clearCredentials()
+
+        verify(exactly = 1) { context.deleteSharedPreferences("encrypted_prefs") }
+    }
+
+    @Test
+    fun `an old file that cannot be deleted is emptied with a committed clear`() {
+        val context = fakeContext()
+        every { context.deleteSharedPreferences("encrypted_prefs") } returns false
+        val store = EncryptedCredentialsStore(context)
+        store.storeCredentials("a@b.com", "pw")
+
+        store.delete()
+
+        verify { fakeEditor.commit() }
+        assertEquals("", store.getStoredCredentials().email)
     }
 
     private fun corruptKeysetError() = java.io.IOException("Protocol message contained an invalid tag (zero).")

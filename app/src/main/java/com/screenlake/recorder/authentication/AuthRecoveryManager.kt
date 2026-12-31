@@ -20,7 +20,16 @@ class AuthRecoveryManager @Inject constructor(
      * password.
      */
     suspend fun attemptSilentReauth(): SignInOutcome = mutex.withLock {
-        val creds = credentialStore.getStoredCredentials()
+        val creds = when (val load = credentialStore.loadCredentials()) {
+            is CredentialLoad.Read -> load.credentials
+
+            CredentialLoad.KeysUnavailable -> {
+                // A passing Keystore problem: the credentials are kept (the store resets them only
+                // after failures in several starts), so this is not a rejected sign-in.
+                Timber.tag(TAG).w("Stored credentials cannot be read in this start; trying again later.")
+                return@withLock SignInOutcome.UNAVAILABLE
+            }
+        }
         if (creds.email.isBlank() || creds.password.isBlank()) {
             Timber.tag(TAG).w("No stored credentials available for silent reauth.")
             return@withLock SignInOutcome.REJECTED

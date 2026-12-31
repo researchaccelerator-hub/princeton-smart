@@ -302,6 +302,47 @@ class TinkCredentialStoreTest {
     }
 
     @Test
+    fun `keys that fail to load are reported as unavailable until the reset`() {
+        store().storeCredentials("participant@example.com", "hunter2")
+        failAead = Int.MAX_VALUE
+
+        repeat(2) {
+            val store = store()
+            // Every read in a start that keeps the credentials says so, not just the first.
+            repeat(3) { assertEquals(CredentialLoad.KeysUnavailable, store.loadCredentials()) }
+        }
+        // The third start resets them: from then on there is nothing stored.
+        val third = store()
+        assertEquals(CredentialLoad.Read(EmailPasswordData("", "")).pair(), third.loadCredentials().pair())
+        assertEquals("" to "", third.getStoredCredentials().pair())
+    }
+
+    @Test
+    fun `an old file left behind after a sign-out is never moved back in`() {
+        legacy.stored = EmailPasswordData("participant@example.com", "hunter2")
+        legacy.deletable = false
+        val store = store()
+        store.getStoredCredentials()
+
+        store.clearCredentials()
+
+        assertTrue(legacy.exists())
+        assertEquals("" to "", store().getStoredCredentials().pair())
+        assertEquals("" to "", store().getStoredCredentials().pair())
+    }
+
+    @Test
+    fun `an old file left behind after a new login is never moved back in`() {
+        legacy.stored = EmailPasswordData("old@example.com", "old")
+        legacy.deletable = false
+
+        store().storeCredentials("new@example.com", "new")
+        prefs.edit().remove("credentials").commit()
+
+        assertEquals("" to "", store().getStoredCredentials().pair())
+    }
+
+    @Test
     fun `keys that fail to load in three starts reset the storage`() {
         store().storeCredentials("participant@example.com", "hunter2")
         failAead = Int.MAX_VALUE
@@ -460,6 +501,8 @@ class TinkCredentialStoreTest {
 
     private fun EmailPasswordData.pair() = email to password
 
+    private fun CredentialLoad.pair() = (this as CredentialLoad.Read).credentials.pair()
+
     /** Delegates to [real], except that every commit fails (and writes nothing) while [failing]. */
     private class FlakyPreferences(private val real: SharedPreferences, private val failing: () -> Boolean) :
         SharedPreferences by real {
@@ -480,12 +523,15 @@ class TinkCredentialStoreTest {
     private class FakeLegacy : LegacyCredentials {
         var stored: EmailPasswordData? = null
 
+        /** When false, delete fails silently and the file stays, as a failed deleteSharedPreferences does. */
+        var deletable = true
+
         override fun exists() = stored != null
 
         override fun read() = stored ?: EmailPasswordData("", "")
 
         override fun delete() {
-            stored = null
+            if (deletable) stored = null
         }
     }
 

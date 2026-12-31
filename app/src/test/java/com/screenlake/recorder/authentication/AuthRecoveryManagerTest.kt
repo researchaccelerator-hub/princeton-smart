@@ -18,9 +18,20 @@ class AuthRecoveryManagerTest {
 
     private val manager = AuthRecoveryManager(encryptedCredentialsStore, cognitoSessionAuthenticator)
 
+    private fun stored(email: String, password: String) = CredentialLoad.Read(EmailPasswordData(email, password))
+
+    @Test
+    fun `credentials whose keys cannot be loaded in this start are unavailable, not rejected`() = runTest {
+        every { encryptedCredentialsStore.loadCredentials() } returns CredentialLoad.KeysUnavailable
+
+        assertEquals(SignInOutcome.UNAVAILABLE, manager.attemptSilentReauth())
+        coVerify(exactly = 0) { cognitoSessionAuthenticator.signInAwsMobileClient(any(), any()) }
+        coVerify(exactly = 0) { cognitoSessionAuthenticator.signInAmplify(any(), any()) }
+    }
+
     @Test
     fun `blank stored credentials are rejected without trying to sign in`() = runTest {
-        every { encryptedCredentialsStore.getStoredCredentials() } returns EmailPasswordData("", "")
+        every { encryptedCredentialsStore.loadCredentials() } returns stored("", "")
 
         assertEquals(SignInOutcome.REJECTED, manager.attemptSilentReauth())
         coVerify(exactly = 0) { cognitoSessionAuthenticator.signInAwsMobileClient(any(), any()) }
@@ -29,7 +40,7 @@ class AuthRecoveryManagerTest {
 
     @Test
     fun `signed in when both AWSMobileClient and Amplify sign-in succeed`() = runTest {
-        every { encryptedCredentialsStore.getStoredCredentials() } returns EmailPasswordData("a@b.com", "pw")
+        every { encryptedCredentialsStore.loadCredentials() } returns stored("a@b.com", "pw")
         coEvery { cognitoSessionAuthenticator.signInAwsMobileClient("a@b.com", "pw") } returns SignInOutcome.SIGNED_IN
         coEvery { cognitoSessionAuthenticator.signInAmplify("a@b.com", "pw") } returns SignInOutcome.SIGNED_IN
 
@@ -38,7 +49,7 @@ class AuthRecoveryManagerTest {
 
     @Test
     fun `rejected when AWSMobileClient sign-in is rejected`() = runTest {
-        every { encryptedCredentialsStore.getStoredCredentials() } returns EmailPasswordData("a@b.com", "pw")
+        every { encryptedCredentialsStore.loadCredentials() } returns stored("a@b.com", "pw")
         coEvery { cognitoSessionAuthenticator.signInAwsMobileClient("a@b.com", "pw") } returns SignInOutcome.REJECTED
         coEvery { cognitoSessionAuthenticator.signInAmplify("a@b.com", "pw") } returns SignInOutcome.SIGNED_IN
 
@@ -47,7 +58,7 @@ class AuthRecoveryManagerTest {
 
     @Test
     fun `rejected when Amplify sign-in is rejected`() = runTest {
-        every { encryptedCredentialsStore.getStoredCredentials() } returns EmailPasswordData("a@b.com", "pw")
+        every { encryptedCredentialsStore.loadCredentials() } returns stored("a@b.com", "pw")
         coEvery { cognitoSessionAuthenticator.signInAwsMobileClient("a@b.com", "pw") } returns SignInOutcome.SIGNED_IN
         coEvery { cognitoSessionAuthenticator.signInAmplify("a@b.com", "pw") } returns SignInOutcome.REJECTED
 
@@ -56,7 +67,7 @@ class AuthRecoveryManagerTest {
 
     @Test
     fun `an unreachable Cognito is reported as unavailable, not as rejected credentials`() = runTest {
-        every { encryptedCredentialsStore.getStoredCredentials() } returns EmailPasswordData("a@b.com", "pw")
+        every { encryptedCredentialsStore.loadCredentials() } returns stored("a@b.com", "pw")
         coEvery { cognitoSessionAuthenticator.signInAwsMobileClient("a@b.com", "pw") } returns SignInOutcome.UNAVAILABLE
         coEvery { cognitoSessionAuthenticator.signInAmplify("a@b.com", "pw") } returns SignInOutcome.REJECTED
 

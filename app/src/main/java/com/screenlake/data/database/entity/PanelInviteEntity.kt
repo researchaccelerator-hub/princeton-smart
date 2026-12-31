@@ -3,8 +3,6 @@ package com.screenlake.data.database.entity
 import androidx.annotation.Keep
 import androidx.room.Entity
 import androidx.room.PrimaryKey
-import com.google.gson.annotations.Expose
-import com.google.gson.annotations.SerializedName
 
 /**
  * Entity class representing a panel invite.
@@ -22,15 +20,14 @@ import com.google.gson.annotations.SerializedName
 @Keep
 @Entity(tableName = "panel_table")
 class PanelInviteEntity(
-    @SerializedName(value = "id")
-    @Expose var id_dynanmo: String,
-    @Expose var email: String,
-    @Expose var panel_id: String,
-    @Expose var tenant_id: String,
-    @Expose var item_status: String,
-    @Expose var panel_name: String? = null,
-    @Expose var upload_images: Boolean = false,
-    @Expose var created_time: String? = null
+    var id_dynanmo: String,
+    var email: String,
+    var panel_id: String,
+    var tenant_id: String,
+    var item_status: String,
+    var panel_name: String? = null,
+    var upload_images: Boolean = false,
+    var created_time: String? = null
 ) {
     @PrimaryKey(autoGenerate = true)
     var id: Int? = null

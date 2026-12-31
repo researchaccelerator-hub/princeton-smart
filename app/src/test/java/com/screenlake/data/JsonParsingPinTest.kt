@@ -13,9 +13,10 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * Pins how the app reads the JSON it receives (AC-1557 step 4.5), written against Gson before the
- * move to kotlinx.serialization so the switch can be checked against it unchanged. Nothing the app
- * sends goes through a JSON library: the two PATCH bodies are fixed strings and uploads are files.
+ * Pins how the app reads the JSON it receives (AC-1557 step 4.5). Written against Gson and passed
+ * there, then kept unchanged for the move to kotlinx.serialization, so any difference in what the
+ * app reads fails here. Nothing the app sends goes through a JSON library: the two PATCH bodies are
+ * fixed strings and uploads are files.
  */
 class JsonParsingPinTest {
 

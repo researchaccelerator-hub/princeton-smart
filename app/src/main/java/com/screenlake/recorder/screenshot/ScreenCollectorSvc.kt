@@ -154,7 +154,7 @@ class ScreenCollectorSvc @Inject constructor(
             val statusEnum = MobIleStatusEnum.TERMINATED.toString()
             if (status?.mobileStatus == statusEnum) {
                 captureState.postRunning(false)
-                amplifyRepository.confirmMobileStatusChange(status.id)
+                status.id?.let { amplifyRepository.confirmMobileStatusChange(it) }
             }
 
             Binder.flushPendingCommands()

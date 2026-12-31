@@ -1,7 +1,7 @@
 package com.screenlake.data.model
 
 import androidx.annotation.Keep
-import com.google.gson.annotations.Expose
+import kotlinx.serialization.Serializable
 
 /**
  * Data class representing the mobile status.
@@ -15,16 +15,20 @@ import com.google.gson.annotations.Expose
  * @property notUploaded The number of items not uploaded.
  * @property tenant The tenant associated with the mobile status.
  * @property uploadsThisWeek The number of uploads made by the mobile this week.
+ *
+ * Every field has a default because the API may leave any of them out; Gson, which read this
+ * before AC-1557 step 4.5, did not require them either.
  */
 @Keep
+@Serializable
 data class MobileStatus(
-    @Expose val id: String,
-    @Expose val createdAt: String,
-    @Expose val updatedAt: String,
-    @Expose val allTimeUploads: Int,
-    @Expose val mobileStatus: String,
-    @Expose val mobileStatusConfirmed: Boolean,
-    @Expose val notUploaded: Int,
-    @Expose val tenant: String,
-    @Expose val uploadsThisWeek: Int
+    val id: String? = null,
+    val createdAt: String? = null,
+    val updatedAt: String? = null,
+    val allTimeUploads: Int = 0,
+    val mobileStatus: String? = null,
+    val mobileStatusConfirmed: Boolean = false,
+    val notUploaded: Int = 0,
+    val tenant: String? = null,
+    val uploadsThisWeek: Int = 0
 )

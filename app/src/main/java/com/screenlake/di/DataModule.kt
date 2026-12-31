@@ -1,8 +1,6 @@
 package com.screenlake.di
 
 import android.content.Context
-import com.google.gson.Gson
-import com.google.gson.GsonBuilder
 import com.screenlake.BuildConfig
 import com.screenlake.data.repository.AwsService
 import dagger.Module
@@ -15,7 +13,6 @@ import javax.inject.Singleton
 import okhttp3.OkHttpClient
 import okhttp3.logging.HttpLoggingInterceptor
 import retrofit2.Retrofit
-import retrofit2.converter.gson.GsonConverterFactory
 
 @Module
 @InstallIn(SingletonComponent::class)
@@ -28,10 +25,6 @@ internal object DataModule {
     @Provides
     @Singleton
     fun provideAwsService(retrofit: Retrofit): AwsService = retrofit.create(AwsService::class.java)
-
-    @Singleton
-    @Provides
-    fun provideGson(): Gson = GsonBuilder().create()
 
     @Singleton
     @Provides
@@ -52,11 +45,12 @@ internal object DataModule {
         .connectTimeout(60, TimeUnit.SECONDS)
         .build()
 
+    // AwsService only sends a RequestBody and reads a ResponseBody, which Retrofit handles without
+    // a converter.
     @Singleton
     @Provides
-    fun provideRetrofit(httpClient: OkHttpClient, gson: Gson): Retrofit = Retrofit.Builder()
+    fun provideRetrofit(httpClient: OkHttpClient): Retrofit = Retrofit.Builder()
         .baseUrl(BuildConfig.AMAZON_BUCKET_URL)
         .client(httpClient)
-        .addConverterFactory(GsonConverterFactory.create(gson))
         .build()
 }

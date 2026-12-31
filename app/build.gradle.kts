@@ -9,6 +9,7 @@ plugins {
     alias(libs.plugins.google.services)
     alias(libs.plugins.hilt.android)
     alias(libs.plugins.kotlin.android)
+    alias(libs.plugins.kotlin.serialization)
     alias(libs.plugins.ktlint)
 }
 
@@ -266,7 +267,7 @@ dependencies {
     implementation(libs.amplify.core.kotlin)
     implementation(libs.firebase.analytics)
     implementation(libs.firebase.crashlytics)
-    implementation(libs.google.gson)
+    implementation(libs.kotlinx.serialization.json)
     implementation(libs.google.hilt)
     implementation(libs.google.material)
     implementation(libs.jakewharton.timber)
@@ -274,7 +275,6 @@ dependencies {
     implementation(libs.squareup.okhttp3)
     implementation(libs.squareup.okhttp3.logging.interceptor)
     implementation(libs.squareup.retrofit2)
-    implementation(libs.squareup.retrofit2.converter.gson)
 
     ksp(libs.google.hilt.compiler)
     ksp(libs.androidx.hilt.compiler)

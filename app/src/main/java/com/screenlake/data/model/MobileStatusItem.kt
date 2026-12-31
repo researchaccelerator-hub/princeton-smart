@@ -1,7 +1,7 @@
 package com.screenlake.data.model
 
 import androidx.annotation.Keep
-import com.google.gson.annotations.Expose
+import kotlinx.serialization.Serializable
 
 /**
  * Data class representing a list of mobile status items.
@@ -9,4 +9,5 @@ import com.google.gson.annotations.Expose
  * @property items The list of mobile status items.
  */
 @Keep
-data class MobileStatusItem(@Expose val items: List<MobileStatus>)
+@Serializable
+data class MobileStatusItem(val items: List<MobileStatus> = emptyList())

@@ -13,7 +13,6 @@ import com.amplifyframework.core.AmplifyConfiguration
 import com.amplifyframework.kotlin.core.Amplify
 import com.amplifyframework.storage.s3.AWSS3StoragePlugin
 import com.google.firebase.crashlytics.FirebaseCrashlytics
-import com.google.gson.GsonBuilder
 import com.screenlake.MainActivity
 import com.screenlake.R
 import com.screenlake.data.database.dao.LogEventDao
@@ -22,9 +21,8 @@ import com.screenlake.data.database.entity.PanelInviteEntity
 import com.screenlake.data.database.entity.UserEntity
 import com.screenlake.data.model.MobileStatus
 import com.screenlake.data.model.MobileStatusItem
-import com.screenlake.data.model.PanelInvitesItem
 import com.screenlake.data.model.SimpleResponse
-import com.screenlake.data.model.UserItem
+import com.screenlake.data.model.receivedJson
 import com.screenlake.data.repository.NativeLib.getAmplifyConfigurationJson
 import com.screenlake.recorder.services.util.ScreenshotData
 import com.screenlake.recorder.upload.S3UploadGateway.Companion.buildAmplifyConfiguration
@@ -97,30 +95,6 @@ class AmplifyRepository @Inject constructor(context: Context, private val logEve
         }
     }
 
-    suspend fun getUser(context: Context): UserEntity? {
-        val userString = RestOptions.builder()
-            .addHeader("Authorization", getAuth())
-            .addPath("/user")
-            .build()
-            .get(context, INTERNAL_API)
-
-        val jsonString = userString?.data?.let { String(it.rawBytes) }
-        Timber.tag("DoWork").d("GET succeeded, response length=${jsonString?.length ?: 0}")
-
-        return if (!jsonString.isNullOrBlank()) {
-            val gson = GsonBuilder().excludeFieldsWithoutExposeAnnotation().create()
-            val userItem = gson.fromJson(jsonString, UserItem::class.java)
-
-            if (!userItem?.items.isNullOrEmpty()) {
-                userItem.items.first()
-            } else {
-                null
-            }
-        } else {
-            null
-        }
-    }
-
     private suspend fun getAuth(): String? {
         val session = Amplify.Auth.fetchAuthSession()
         val authSession = (session as AWSCognitoAuthSession)
@@ -180,17 +154,17 @@ class AmplifyRepository @Inject constructor(context: Context, private val logEve
     companion object {
         private const val INTERNAL_API = "serverlessrepo-screenlake-internal-data-gateway"
 
-        private val exposedOnly = GsonBuilder().excludeFieldsWithoutExposeAnnotation().create()
-
         /** The first item of a `/mobile-status` answer, or null when there is none. Throws on malformed JSON. */
         internal fun parseMobileStatus(json: String?): MobileStatus? {
-            val mobileStatus = exposedOnly.fromJson(json, MobileStatusItem::class.java)
-            return if (!mobileStatus?.items.isNullOrEmpty()) mobileStatus?.items?.first() else null
+            if (json.isNullOrBlank()) return null
+            return receivedJson.decodeFromString<MobileStatusItem>(json).items.firstOrNull()
         }
 
         /** Whether a PATCH answer says `"message": "Success"`. Throws on malformed JSON. */
-        internal fun isSuccessResponse(json: String): Boolean =
-            exposedOnly.fromJson(json, SimpleResponse::class.java)?.message == "Success"
+        internal fun isSuccessResponse(json: String): Boolean {
+            if (json.isBlank()) return false
+            return receivedJson.decodeFromString<SimpleResponse>(json).message == "Success"
+        }
     }
 
     private fun readTextFile(inputStream: InputStream): String {

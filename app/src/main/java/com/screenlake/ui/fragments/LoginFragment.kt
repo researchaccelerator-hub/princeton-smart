@@ -18,6 +18,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.navigation.fragment.findNavController
+import androidx.navigation.navOptions
 import com.screenlake.R
 import com.screenlake.databinding.FragmentLoginBinding
 import com.screenlake.recorder.services.util.CognitoErrorHelper
@@ -147,7 +148,12 @@ class LoginFragment : Fragment() {
 
             LoginEffect.MarkSignedIn -> markSignedIn()
 
-            LoginEffect.OpenHome -> findNavController().navigate(R.id.screenRecordFragment)
+            // Login leaves the back stack: Back from Home must not return to a finished login.
+            LoginEffect.OpenHome -> findNavController().navigate(
+                R.id.screenRecordFragment,
+                null,
+                navOptions { popUpTo(R.id.loginFragment) { inclusive = true } }
+            )
 
             LoginEffect.OpenConfirmEmail -> findNavController().navigate(R.id.registerConfirmEmailFragment)
         }

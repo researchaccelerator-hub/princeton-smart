@@ -259,7 +259,7 @@ class LoginViewModel @Inject constructor(
                 logRepository.saveLog("AUTH_RECOVERY_LOGIN_SUCCEEDED", "resumed")
                 enqueueUpload()
                 MainActivity.isLoggedOut.postValue(false)
-                _effects.send(LoginEffect.OpenHome)
+                openHome()
                 return
             }
             // A different account: record whose data it is and remove that user without signing
@@ -301,6 +301,12 @@ class LoginViewModel @Inject constructor(
         }
         enqueueUpload()
         MainActivity.isLoggedOut.postValue(false)
+        openHome()
+    }
+
+    /** The login is finished: the screen goes back to idle, so it is never left disabled. */
+    private suspend fun openHome() {
+        showIdle()
         _effects.send(LoginEffect.OpenHome)
     }
 

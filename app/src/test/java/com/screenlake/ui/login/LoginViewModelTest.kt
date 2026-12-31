@@ -144,6 +144,9 @@ class LoginViewModelTest {
         verify { credentialStore.storeCredentials("a@b.com", "pw") }
         assertEquals(1, uploadsStarted)
         assertEquals(true, MainActivity.isLoggedIn.value)
+        // Finished: the screen is idle, not left disabled.
+        assertEquals(LoginButton.LOGIN, vm.state.value.button)
+        assertTrue(vm.state.value.navigationEnabled)
         assertEquals("a@b.com", heldEmail)
     }
 
@@ -343,6 +346,7 @@ class LoginViewModelTest {
             assertEquals(LoginEffect.OpenHome, awaitItem())
         }
         assertFalse(recoveryPrefs().getBoolean("auth_recovery_pending", false))
+        assertFalse(vm.state.value.inProgress)
         verify { credentialStore.storeCredentials("a@b.com", "pw") }
         assertEquals(1, uploadsStarted)
         coVerify(exactly = 0) { accountRepository.signOutKeepingData(any()) }

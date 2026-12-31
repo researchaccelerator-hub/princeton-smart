@@ -265,6 +265,55 @@ class LoginViewModelTest {
     }
 
     @Test
+    fun `the credentials saved are the ones that signed in, even if another screen changed the shared ones`() =
+        runTest {
+            signInReturns(SignInResult.Done("done"))
+            every { accountRepository.pendingReauthUserDiffersFrom("new@b.com") } returns true
+            val vm = viewModel()
+            vm.onLoginClicked("new@b.com", "login-pw")
+
+            // Registration, opened meanwhile, writes its own email and password to the shared fields.
+            heldEmail = "registering@b.com"
+            heldPassword = "registration-pw"
+            vm.onDifferentAccountConfirmed()
+
+            verify { credentialStore.storeCredentials("new@b.com", "login-pw") }
+            verify(exactly = 0) { credentialStore.storeCredentials("registering@b.com", any()) }
+            coVerify { userRepository.insertUser(match { it.email == "new@b.com" }) }
+        }
+
+    @Test
+    fun `a database failure after the different-account question is shown instead of crashing`() = runTest {
+        signInReturns(SignInResult.Done("done"))
+        every { accountRepository.pendingReauthUserDiffersFrom("new@b.com") } returns true
+        val error = IllegalStateException("database closed")
+        coEvery { userRepository.insertUser(any()) } throws error
+        val vm = viewModel()
+
+        vm.effects.test {
+            vm.onLoginClicked("new@b.com", "pw")
+            assertEquals(LoginEffect.MarkSignedIn, awaitItem())
+            vm.onDifferentAccountConfirmed()
+            assertEquals(LoginEffect.ShowError(error), awaitItem())
+        }
+        assertEquals(LoginButton.LOGIN, vm.state.value.button)
+        assertTrue(vm.state.value.navigationEnabled)
+        assertEquals(listOf<Throwable>(error), reported)
+    }
+
+    @Test
+    fun `back and reset password are off while a login runs`() = runTest {
+        val answer = CompletableDeferred<SignInResult>()
+        coEvery { authRepository.signIn(any(), any()) } coAnswers { answer.await() }
+        val vm = viewModel()
+
+        vm.onLoginClicked("a@b.com", "pw")
+        assertFalse(vm.state.value.navigationEnabled)
+        answer.complete(SignInResult.NextStep("x"))
+        assertTrue(vm.state.value.navigationEnabled)
+    }
+
+    @Test
     fun `cancelling the different-account question signs that account out again`() = runTest {
         signInReturns(SignInResult.Done("done"))
         every { accountRepository.pendingReauthUserDiffersFrom(any()) } returns true

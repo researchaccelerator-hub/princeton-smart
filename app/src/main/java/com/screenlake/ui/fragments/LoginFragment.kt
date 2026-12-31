@@ -7,6 +7,7 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.Toast
+import androidx.activity.OnBackPressedCallback
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.widget.doOnTextChanged
@@ -35,6 +36,11 @@ class LoginFragment : Fragment() {
     private val mainViewModel: MainViewModel by activityViewModels()
     private val viewModel: LoginViewModel by viewModels()
     private lateinit var binding: FragmentLoginBinding
+
+    /** Swallows the system back gesture while a login runs; enabled from the state. */
+    private val blockBackWhileLoggingIn = object : OnBackPressedCallback(false) {
+        override fun handleOnBackPressed() = Unit
+    }
 
     /** The different-account question while it is on screen; recreated from the state. */
     private var differentAccountDialog: AlertDialog? = null
@@ -65,6 +71,7 @@ class LoginFragment : Fragment() {
         }
 
         setupListeners()
+        requireActivity().onBackPressedDispatcher.addCallback(viewLifecycleOwner, blockBackWhileLoggingIn)
 
         viewLifecycleOwner.lifecycleScope.launch {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
@@ -75,10 +82,12 @@ class LoginFragment : Fragment() {
     }
 
     fun onBackClicked() {
+        if (!viewModel.state.value.navigationEnabled) return
         findNavController().navigate(R.id.registerOrLoginFragment)
     }
 
     fun onResetPasswordClicked() {
+        if (!viewModel.state.value.navigationEnabled) return
         findNavController().navigate(R.id.resetPasswordForEmailFragment)
     }
 
@@ -100,6 +109,9 @@ class LoginFragment : Fragment() {
 
     private fun render(state: LoginUiState) {
         binding.loginUser.text = getString(state.button.label)
+        binding.loginBack.isEnabled = state.navigationEnabled
+        binding.loginResetPassword.isEnabled = state.navigationEnabled
+        blockBackWhileLoggingIn.isEnabled = !state.navigationEnabled
         binding.loginEmail.error = state.emailError?.let(::getString)
         binding.loginPassword.error = state.passwordError?.let(::getString)
         val email = state.confirmDifferentAccount

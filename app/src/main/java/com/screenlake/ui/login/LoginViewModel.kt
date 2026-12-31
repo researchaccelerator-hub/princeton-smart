@@ -49,6 +49,9 @@ data class LoginUiState(
 ) {
     /** A login is running; another tap on the button is ignored. */
     val inProgress: Boolean get() = button == LoginButton.LOGGING_IN
+
+    /** Back and Reset Password are off while a login runs, so it never finishes on another screen. */
+    val navigationEnabled: Boolean get() = !inProgress
 }
 
 enum class LoginButton(@StringRes val label: Int) {
@@ -111,8 +114,14 @@ class LoginViewModel @Inject constructor(
     /** Starts an upload run; replaceable in tests. */
     internal var enqueueUpload: () -> Unit = { UploadWorker.enqueue(context) }
 
-    /** The participant waiting on the different-account question. */
-    private var pendingUser: UserEntity? = null
+    /** The participant waiting on the different-account question, with the password that signed in. */
+    private var pendingLogin: PendingLogin? = null
+
+    /**
+     * The email and password of one login attempt. Taken when Login is tapped and used for the
+     * whole attempt: the shared [AmplifyRepository] fields can be changed meanwhile by other screens.
+     */
+    private data class PendingLogin(val user: UserEntity, val password: String)
 
     init {
         if (AuthRecoveryCoordinator.consumeInAppMessage(context)) _effects.trySend(LoginEffect.ShowRecoveryMessage)
@@ -138,32 +147,46 @@ class LoginViewModel @Inject constructor(
     }
 
     fun onDifferentAccountConfirmed() {
-        val user = pendingUser ?: return
-        pendingUser = null
+        val login = pendingLogin ?: return
+        pendingLogin = null
         _state.update { it.copy(confirmDifferentAccount = null) }
         viewModelScope.launch {
-            logRepository.saveLog("REAUTH_DIFFERENT_ACCOUNT_CONFIRMED", "")
-            completeLogin(user)
+            guarded {
+                logRepository.saveLog("REAUTH_DIFFERENT_ACCOUNT_CONFIRMED", "")
+                completeLogin(login.user, login.password)
+            }
         }
     }
 
     fun onDifferentAccountCancelled() {
-        if (pendingUser == null) return
-        pendingUser = null
+        if (pendingLogin == null) return
+        pendingLogin = null
         _state.update { it.copy(confirmDifferentAccount = null) }
         viewModelScope.launch {
-            logRepository.saveLog("REAUTH_DIFFERENT_ACCOUNT_CANCELLED", "")
-            cancelLogin()
+            guarded {
+                logRepository.saveLog("REAUTH_DIFFERENT_ACCOUNT_CANCELLED", "")
+                cancelLogin()
+            }
         }
     }
 
     private suspend fun login(email: String, password: String) {
-        if (!isConnected()) {
-            _state.update { it.copy(button = LoginButton.CONNECT_TO_WIFI) }
-            return
-        }
-        try {
+        guarded {
+            if (!isConnected()) {
+                _state.update { it.copy(button = LoginButton.CONNECT_TO_WIFI) }
+                return@guarded
+            }
             signIn(email, password)
+        }
+    }
+
+    /**
+     * Runs one step of a login. An unexpected error (a database failure, for example) is
+     * reported and shown, and the screen is left ready to try again instead of crashing.
+     */
+    private suspend fun guarded(block: suspend () -> Unit) {
+        try {
+            block()
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -185,7 +208,7 @@ class LoginViewModel @Inject constructor(
                 MainActivity.isLoggedIn.value = true
                 MainActivity.isLoggedOut.value = false
                 _effects.send(LoginEffect.MarkSignedIn)
-                afterSignIn(email)
+                afterSignIn(email, password)
             }
 
             // The app has no screens for MFA, a new password or a custom challenge.
@@ -225,14 +248,14 @@ class LoginViewModel @Inject constructor(
      * After a sign-in: resume the participant whose recovery is pending, or save the new one,
      * asking first if another participant's data is waiting to upload.
      */
-    private suspend fun afterSignIn(email: String) {
+    private suspend fun afterSignIn(email: String, password: String) {
         if (userRepository.userExists() && AuthRecoveryCoordinator.isPending(context)) {
             // Recovery was interrupted before the sign-out deleted the user (process killed).
             // Finish it now: the stored user is the same participant only if the email matches.
             val stored = runCatching { userRepository.getUser() }.getOrNull()
             if (stored?.email.equals(email, ignoreCase = true)) {
                 AuthRecoveryCoordinator.onLoginSucceeded(context)
-                rememberCredentials()
+                rememberCredentials(email, password)
                 logRepository.saveLog("AUTH_RECOVERY_LOGIN_SUCCEEDED", "resumed")
                 enqueueUpload()
                 MainActivity.isLoggedOut.postValue(false)
@@ -255,10 +278,10 @@ class LoginViewModel @Inject constructor(
             logRepository.saveLog("Exception", "User null -> ${user.username}")
             cancelLogin()
         } else if (accountRepository.pendingReauthUserDiffersFrom(userEmail)) {
-            pendingUser = user
+            pendingLogin = PendingLogin(user, password)
             _state.update { it.copy(confirmDifferentAccount = userEmail) }
         } else {
-            completeLogin(user)
+            completeLogin(user, password)
         }
     }
 
@@ -267,12 +290,12 @@ class LoginViewModel @Inject constructor(
      * participant signing in after a sign-out that kept data gets their invite code and panel
      * back (AccountRepository.reconcilePendingReauthUser).
      */
-    private suspend fun completeLogin(user: UserEntity) {
+    private suspend fun completeLogin(user: UserEntity, password: String) {
         accountRepository.reconcilePendingReauthUser(user)
         userRepository.insertUser(user)
         // Only now is this account the app's participant (a cancelled different-account login
         // never gets here), so its credentials replace any saved at registration.
-        rememberCredentials()
+        rememberCredentials(user.email.orEmpty(), password)
         if (AuthRecoveryCoordinator.onLoginSucceeded(context)) {
             logRepository.saveLog("AUTH_RECOVERY_LOGIN_SUCCEEDED", "")
         }
@@ -292,9 +315,7 @@ class LoginViewModel @Inject constructor(
      * Saves the credentials that just worked, so silent sign-in uses them rather than ones saved
      * at registration, which may have been reset since or be missing.
      */
-    private fun rememberCredentials() {
-        val email = amplifyRepository.email
-        val password = amplifyRepository.password
+    private fun rememberCredentials(email: String, password: String) {
         if (email.isBlank() || password.isBlank()) return
         credentialStore.storeCredentials(email, password)
     }

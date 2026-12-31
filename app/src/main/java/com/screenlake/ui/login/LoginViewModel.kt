@@ -39,7 +39,13 @@ import timber.log.Timber
 data class LoginUiState(
     val button: LoginButton = LoginButton.LOGIN,
     @StringRes val emailError: Int? = null,
-    @StringRes val passwordError: Int? = null
+    @StringRes val passwordError: Int? = null,
+    /**
+     * Another participant's data is waiting to upload: the screen asks before signing in as this
+     * email. Kept in the state, not sent as an effect, so the question is shown again after the
+     * activity is recreated, until it is answered.
+     */
+    val confirmDifferentAccount: String? = null
 ) {
     /** A login is running; another tap on the button is ignored. */
     val inProgress: Boolean get() = button == LoginButton.LOGGING_IN
@@ -61,9 +67,6 @@ sealed interface LoginEffect {
 
     /** An unexpected error, shown as a readable message. */
     data class ShowError(val error: Exception) : LoginEffect
-
-    /** Another participant's data is waiting to upload; ask before signing in as [email]. */
-    data class ConfirmDifferentAccount(val email: String) : LoginEffect
 
     /** Signed in: record it in the activity's preferences. */
     data object MarkSignedIn : LoginEffect
@@ -137,6 +140,7 @@ class LoginViewModel @Inject constructor(
     fun onDifferentAccountConfirmed() {
         val user = pendingUser ?: return
         pendingUser = null
+        _state.update { it.copy(confirmDifferentAccount = null) }
         viewModelScope.launch {
             logRepository.saveLog("REAUTH_DIFFERENT_ACCOUNT_CONFIRMED", "")
             completeLogin(user)
@@ -144,7 +148,9 @@ class LoginViewModel @Inject constructor(
     }
 
     fun onDifferentAccountCancelled() {
+        if (pendingUser == null) return
         pendingUser = null
+        _state.update { it.copy(confirmDifferentAccount = null) }
         viewModelScope.launch {
             logRepository.saveLog("REAUTH_DIFFERENT_ACCOUNT_CANCELLED", "")
             cancelLogin()
@@ -250,7 +256,7 @@ class LoginViewModel @Inject constructor(
             cancelLogin()
         } else if (accountRepository.pendingReauthUserDiffersFrom(userEmail)) {
             pendingUser = user
-            _effects.send(LoginEffect.ConfirmDifferentAccount(userEmail))
+            _state.update { it.copy(confirmDifferentAccount = userEmail) }
         } else {
             completeLogin(user)
         }

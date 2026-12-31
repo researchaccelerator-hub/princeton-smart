@@ -36,6 +36,9 @@ class LoginFragment : Fragment() {
     private val viewModel: LoginViewModel by viewModels()
     private lateinit var binding: FragmentLoginBinding
 
+    /** The different-account question while it is on screen; recreated from the state. */
+    private var differentAccountDialog: AlertDialog? = null
+
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View {
         binding = FragmentLoginBinding.inflate(inflater, container, false)
         binding.lifecycleOwner = viewLifecycleOwner
@@ -99,6 +102,20 @@ class LoginFragment : Fragment() {
         binding.loginUser.text = getString(state.button.label)
         binding.loginEmail.error = state.emailError?.let(::getString)
         binding.loginPassword.error = state.passwordError?.let(::getString)
+        val email = state.confirmDifferentAccount
+        if (email == null) {
+            differentAccountDialog?.dismiss()
+            differentAccountDialog = null
+        } else if (differentAccountDialog?.isShowing != true) {
+            differentAccountDialog = confirmDifferentAccount(email)
+        }
+    }
+
+    override fun onDestroyView() {
+        // The dialog belongs to this view; the state shows it again on the next one.
+        differentAccountDialog?.dismiss()
+        differentAccountDialog = null
+        super.onDestroyView()
     }
 
     private fun handle(effect: LoginEffect) {
@@ -115,8 +132,6 @@ class LoginFragment : Fragment() {
                 CognitoErrorHelper.getReadableMessage(requireContext(), effect.error),
                 Toast.LENGTH_LONG
             ).show()
-
-            is LoginEffect.ConfirmDifferentAccount -> confirmDifferentAccount(effect.email)
 
             LoginEffect.MarkSignedIn -> markSignedIn()
 
@@ -144,14 +159,12 @@ class LoginFragment : Fragment() {
     }
 
     /** Another participant's data is waiting to upload; signing in with this account deletes it. */
-    private fun confirmDifferentAccount(email: String) {
-        AlertDialog.Builder(context)
-            .setIcon(R.drawable.ic_baseline_error_outline_24)
-            .setTitle(R.string.different_account_title)
-            .setMessage(getString(R.string.different_account_message, email))
-            .setCancelable(false)
-            .setPositiveButton(R.string.different_account_continue) { _, _ -> viewModel.onDifferentAccountConfirmed() }
-            .setNegativeButton(R.string.cancel) { _, _ -> viewModel.onDifferentAccountCancelled() }
-            .show()
-    }
+    private fun confirmDifferentAccount(email: String): AlertDialog = AlertDialog.Builder(context)
+        .setIcon(R.drawable.ic_baseline_error_outline_24)
+        .setTitle(R.string.different_account_title)
+        .setMessage(getString(R.string.different_account_message, email))
+        .setCancelable(false)
+        .setPositiveButton(R.string.different_account_continue) { _, _ -> viewModel.onDifferentAccountConfirmed() }
+        .setNegativeButton(R.string.cancel) { _, _ -> viewModel.onDifferentAccountCancelled() }
+        .show()
 }

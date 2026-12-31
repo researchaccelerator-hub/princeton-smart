@@ -234,14 +234,34 @@ class LoginViewModelTest {
         vm.effects.test {
             vm.onLoginClicked("new@b.com", "pw")
             assertEquals(LoginEffect.MarkSignedIn, awaitItem())
-            assertEquals(LoginEffect.ConfirmDifferentAccount("new@b.com"), awaitItem())
+            assertEquals("new@b.com", vm.state.value.confirmDifferentAccount)
             coVerify(exactly = 0) { userRepository.insertUser(any()) }
 
             vm.onDifferentAccountConfirmed()
             assertEquals(LoginEffect.OpenHome, awaitItem())
         }
+        assertNull(vm.state.value.confirmDifferentAccount)
         coVerify { logRepository.saveLog("REAUTH_DIFFERENT_ACCOUNT_CONFIRMED", "") }
         coVerify { userRepository.insertUser(match { it.email == "new@b.com" }) }
+    }
+
+    @Test
+    fun `the different-account question survives a recreated screen until it is answered`() = runTest {
+        signInReturns(SignInResult.Done("done"))
+        every { accountRepository.pendingReauthUserDiffersFrom("new@b.com") } returns true
+        val vm = viewModel()
+        vm.onLoginClicked("new@b.com", "pw")
+
+        // The first screen collects the state and is then destroyed (a configuration change).
+        vm.state.test { assertEquals("new@b.com", awaitItem().confirmDifferentAccount) }
+        // The recreated screen collects again and still gets the question.
+        vm.state.test { assertEquals("new@b.com", awaitItem().confirmDifferentAccount) }
+
+        vm.onDifferentAccountCancelled()
+        vm.state.test { assertNull(awaitItem().confirmDifferentAccount) }
+        // A second answer (a dialog shown twice) does nothing.
+        vm.onDifferentAccountCancelled()
+        verify(exactly = 1) { cloudAuthentication.signOut(MainActivity.isLoggedOut) }
     }
 
     @Test
@@ -294,8 +314,8 @@ class LoginViewModelTest {
         vm.effects.test {
             vm.onLoginClicked("new@b.com", "pw")
             assertEquals(LoginEffect.MarkSignedIn, awaitItem())
-            assertEquals(LoginEffect.ConfirmDifferentAccount("new@b.com"), awaitItem())
         }
+        assertEquals("new@b.com", vm.state.value.confirmDifferentAccount)
         coVerify { accountRepository.signOutKeepingData(stored) }
     }
 

@@ -62,6 +62,8 @@ class S3UploadGateway @Inject constructor(private val authRecoveryManager: AuthR
      *   stored credentials, then [CredentialExpiredException] if that does not help.
      */
     override suspend fun prepareUploadSession(context: Context) {
+        // A failed prepare must not leave an earlier batch's (or account's) credentials in use.
+        batchCredentials = null
         batchCredentials = try {
             acquireCredentials()
         } catch (error: Exception) {
@@ -138,6 +140,10 @@ class S3UploadGateway @Inject constructor(private val authRecoveryManager: AuthR
         } catch (e: Exception) {
             throw AwsTransientException("Presigned URL generation failed", e)
         }
+    }
+
+    override fun clearUploadSession() {
+        batchCredentials = null
     }
 
     private suspend fun acquireCredentials(): Credentials = withTimeout(AWS_OPERATION_TIMEOUT_MS) {

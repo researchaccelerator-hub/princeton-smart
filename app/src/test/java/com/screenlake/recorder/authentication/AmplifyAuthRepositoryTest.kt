@@ -7,6 +7,7 @@ import com.amplifyframework.auth.cognito.exceptions.service.UserNotConfirmedExce
 import com.amplifyframework.auth.cognito.options.AWSCognitoAuthSignInOptions
 import com.amplifyframework.auth.cognito.options.AuthFlowType
 import com.amplifyframework.auth.cognito.result.AWSCognitoAuthSignOutResult
+import com.amplifyframework.auth.exceptions.NotAuthorizedException
 import com.amplifyframework.auth.options.AuthSignInOptions
 import com.amplifyframework.auth.options.AuthSignUpOptions
 import com.amplifyframework.auth.result.AuthSignInResult
@@ -166,6 +167,31 @@ class AmplifyAuthRepositoryTest {
         assertTrue(repository.signIn("a@b.com", "pw") is SignInResult.Done)
         assertEquals(2, attempts)
         verify(exactly = 1) { auth.signOut(any<Consumer<AuthSignOutResult>>()) }
+    }
+
+    @Test
+    fun `an open session that cannot be signed out is not retried`() = runBlocking {
+        val error = SignedInException()
+        signInFails(error)
+        val failed = mockk<AWSCognitoAuthSignOutResult.FailedSignOut>()
+        every { failed.exception } returns AuthException("Sign out failed", "Try again")
+        signOutAnswers(failed)
+
+        assertEquals(SignInResult.Failure(error), repository.signIn("a@b.com", "pw"))
+        verify(exactly = 1) { auth.signIn(any(), any(), any<AuthSignInOptions>(), any(), any()) }
+    }
+
+    @Test
+    fun `a wrong password after the open session is closed is reported as the sign-in error`() = runBlocking {
+        val wrongPassword = NotAuthorizedException("Incorrect username or password.", "Check the password")
+        var attempts = 0
+        every { auth.signIn(any(), any(), any<AuthSignInOptions>(), any(), any()) } answers {
+            attempts++
+            arg<Consumer<AuthException>>(4).accept(if (attempts == 1) SignedInException() else wrongPassword)
+        }
+        signOutAnswers(AWSCognitoAuthSignOutResult.CompleteSignOut)
+
+        assertEquals(SignInResult.Failure(wrongPassword), repository.signIn("a@b.com", "wrong"))
     }
 
     @Test

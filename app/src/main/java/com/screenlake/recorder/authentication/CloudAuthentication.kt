@@ -8,6 +8,7 @@ import com.amplifyframework.auth.exceptions.SignedOutException
 import com.screenlake.data.repository.AmplifyRepository
 import com.screenlake.di.ApplicationScope
 import com.screenlake.recorder.services.util.CognitoErrorHelper
+import com.screenlake.recorder.upload.UploadGateway
 import com.screenlake.ui.fragments.onboarding.RegisterConfirmPassword
 import java.security.MessageDigest
 import javax.inject.Inject
@@ -23,6 +24,7 @@ class CloudAuthentication @Inject constructor(
     private val amplifyRepository: AmplifyRepository,
     private val credentialStore: CredentialStore,
     private val authRepository: AuthRepository,
+    private val uploadGateway: UploadGateway,
     @ApplicationScope private val appScope: CoroutineScope
 ) {
 
@@ -101,6 +103,7 @@ class CloudAuthentication @Inject constructor(
      */
     fun signOut(isLoggedOut: MutableLiveData<Boolean>) {
         credentialStore.clearCredentials()
+        uploadGateway.clearUploadSession()
         appScope.launch {
             when (val result = authRepository.signOut()) {
                 AuthResult.Success -> isLoggedOut.postValue(true)

@@ -120,6 +120,37 @@ class S3UploadGatewayCredentialRecoveryTest {
     }
 
     @Test
+    fun `a failed prepare does not keep the previous batch's credentials`() = runTest {
+        var calls = 0
+        coEvery { authRecoveryManager.attemptSilentReauth() } returns SignInOutcome.UNAVAILABLE
+        val util = gateway {
+            calls++
+            if (calls == 1) credentials else throw SessionExpiredException()
+        }
+        util.prepareUploadSession(context)
+
+        assertTrue(failureOf { util.prepareUploadSession(context) } is AwsTransientException)
+        // Presigning now has to prepare again instead of reusing the old credentials.
+        assertTrue(failureOf { util.presignedUploadUrl(context, "/tmp/f.zip", "k.zip") } is AwsTransientException)
+        assertEquals(3, calls)
+    }
+
+    @Test
+    fun `after sign-out the next upload loads credentials again`() = runTest {
+        var calls = 0
+        val util = gateway {
+            calls++
+            credentials
+        }
+        util.prepareUploadSession(context)
+
+        util.clearUploadSession()
+        util.presignedUploadUrl(context, "/tmp/f.zip", "k.zip")
+
+        assertEquals(2, calls)
+    }
+
+    @Test
     fun `refreshing after a rejected upload signs in again and loads new credentials`() = runTest {
         var calls = 0
         coEvery { authRecoveryManager.attemptSilentReauth() } returns SignInOutcome.SIGNED_IN

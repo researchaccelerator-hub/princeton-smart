@@ -5,7 +5,7 @@ import android.content.Context
 /**
  * Where uploads go: loads the AWS credentials for an upload run and signs each file's upload URL.
  * [com.screenlake.recorder.services.RealUploadHandler] uses this instead of the AWS SDK, so the
- * Amplify 2.x migration (AC-1557 step 4.7) changes only the implementation, [S3UploadGateway].
+ * a change of SDK changes only the implementation, [S3UploadGateway].
  *
  * Failures are thrown as [AwsTransientException] (keep the files and retry later),
  * [CredentialExpiredException] (the participant has to sign in again) or
@@ -23,4 +23,7 @@ interface UploadGateway {
      * the session first if [prepareUploadSession] was not called.
      */
     suspend fun presignedUploadUrl(context: Context, localPath: String?, uploadPath: String): String
+
+    /** Forgets the loaded credentials, so nothing is signed for a participant who signed out. */
+    fun clearUploadSession()
 }

@@ -93,7 +93,7 @@ class AmplifyAuthRepository @Inject constructor(private val auth: AuthCategoryBe
         // Amplify 2.x refuses a sign-in while a session is open (Amplify 1.x replaced it). That
         // session is stale, or the caller would not be signing in, so close it on the phone.
         log("A session is already open; signing it out locally first")
-        signOutResult()
+        if (signOutResult() is AWSCognitoAuthSignOutResult.FailedSignOut) return result
         return signInOnce(email, password)
     }
 

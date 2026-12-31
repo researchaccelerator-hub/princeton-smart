@@ -112,6 +112,13 @@ class UploadFailureClassifierCharacterizationTest {
     }
 
     @Test
+    fun `an expired session caused by a network error is also a network failure`() {
+        // Callers check network failures first, so this is retried, never counted toward sign-out.
+        val error = SessionExpiredException(cause = IOException("connection reset"))
+        assertTrue(UploadFailureClassifier.isNetworkFailure(error))
+    }
+
+    @Test
     fun `an AWS error wrapped by Amplify is still found`() {
         val wrapped = UnknownException("Fetch failed", service("ExpiredTokenException", 400, ErrorType.Client))
         assertTrue(UploadFailureClassifier.isAuthenticationFailure(wrapped))

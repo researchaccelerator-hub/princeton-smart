@@ -19,6 +19,7 @@ class CloudAuthenticationAutoSignInTest {
         amplifyRepository,
         credentialStore,
         authRepository,
+        mockk(relaxed = true),
         CoroutineScope(Dispatchers.Unconfined)
     )
 

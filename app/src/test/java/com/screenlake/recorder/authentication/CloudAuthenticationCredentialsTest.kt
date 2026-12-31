@@ -4,6 +4,7 @@ import androidx.arch.core.executor.ArchTaskExecutor
 import androidx.arch.core.executor.TaskExecutor
 import androidx.lifecycle.MutableLiveData
 import com.amplifyframework.auth.AuthException
+import com.screenlake.recorder.upload.UploadGateway
 import io.mockk.coEvery
 import io.mockk.mockk
 import io.mockk.verify
@@ -39,10 +40,12 @@ class CloudAuthenticationCredentialsTest {
 
     private val store = mockk<CredentialStore>(relaxed = true)
     private val authRepository = mockk<AuthRepository>()
+    private val uploadGateway = mockk<UploadGateway>(relaxed = true)
     private val cloudAuthentication = CloudAuthentication(
         mockk(relaxed = true),
         store,
         authRepository,
+        uploadGateway,
         CoroutineScope(Dispatchers.Unconfined)
     )
 
@@ -69,6 +72,7 @@ class CloudAuthenticationCredentialsTest {
         cloudAuthentication.signOut(isLoggedOut)
 
         verify { store.clearCredentials() }
+        verify { uploadGateway.clearUploadSession() }
         assertEquals(true, isLoggedOut.value)
     }
 

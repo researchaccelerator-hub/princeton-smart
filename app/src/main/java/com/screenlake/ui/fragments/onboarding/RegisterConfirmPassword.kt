@@ -3,41 +3,36 @@ package com.screenlake.ui.fragments.onboarding
 import android.app.Activity
 import android.app.AlertDialog
 import android.content.Context
-import android.content.DialogInterface
 import android.os.Bundle
-import android.text.Editable
-import android.text.TextWatcher
-import android.view.*
+import android.view.LayoutInflater
+import android.view.View
+import android.view.ViewGroup
 import android.view.inputmethod.InputMethodManager
+import android.widget.Toast
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.core.widget.doOnTextChanged
 import androidx.fragment.app.Fragment
+import androidx.fragment.app.viewModels
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.MutableLiveData
-import androidx.lifecycle.Observer
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.navigation.fragment.findNavController
-import com.screenlake.MainActivity
 import com.screenlake.R
-import com.screenlake.data.repository.AmplifyRepository
 import com.screenlake.databinding.FragmentRegisterConfirmPasswordBinding
-import com.screenlake.recorder.authentication.CloudAuthentication
-import com.screenlake.recorder.constants.ConstantSettings
-import com.screenlake.recorder.utilities.HardwareChecks
+import com.screenlake.ui.register.RegisterPasswordEffect
+import com.screenlake.ui.register.RegisterPasswordUiState
+import com.screenlake.ui.register.RegisterPasswordViewModel
 import dagger.hilt.android.AndroidEntryPoint
-import java.util.regex.Pattern
-import javax.inject.Inject
+import kotlinx.coroutines.launch
 
+/** Registration: choose a password. Renders [RegisterPasswordViewModel]'s state. */
 @AndroidEntryPoint
 class RegisterConfirmPassword : Fragment() {
 
-    @Inject
-    lateinit var cloudAuthentication: CloudAuthentication
-
-    @Inject
-    lateinit var amplifyRepository: AmplifyRepository
-
+    private val viewModel: RegisterPasswordViewModel by viewModels()
     private lateinit var binding: FragmentRegisterConfirmPasswordBinding
-    private lateinit var password1: String
-    private lateinit var password2: String
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
@@ -51,143 +46,56 @@ class RegisterConfirmPassword : Fragment() {
             insets
         }
 
-        isRegisteredIn.postValue(false)
-
         binding.registerConfirmEmailCancel.setOnClickListener {
             hideKeyboard()
-            loginErrorMsg.removeObservers(this)
-            loginErrorMsg.postValue("")
-            cloudAuthentication.clearUserAuth()
             findNavController().navigate(R.id.closeRegisterWindow)
         }
 
-        isRegisteredIn.observe(
-            viewLifecycleOwner,
-            Observer {
-                if (it) {
-                    isRegisteredIn.removeObservers(viewLifecycleOwner)
-                    findNavController().navigate(R.id.registerConfirmEmailFragment)
-                } else {
-                    binding.registerConfirmPasswordNext.text = getString(R.string.next)
-                    binding.registerConfirmPasswordNext.error = loginErrorMsg.value
-                }
-            }
-        )
+        binding.registerConfirmPasswordFirst.doOnTextChanged { text, _, _, _ ->
+            viewModel.onPasswordChanged(text.toString())
+        }
 
-        loginErrorMsg.observe(
-            viewLifecycleOwner,
-            Observer {
-                if (!it.isEmpty()) {
-                    alertView(it)
-                }
-            }
-        )
-
-        binding.registerConfirmPasswordFirst.addTextChangedListener(object : TextWatcher {
-            override fun beforeTextChanged(charSequence: CharSequence, i: Int, i1: Int, i2: Int) {}
-            override fun onTextChanged(charSequence: CharSequence, i: Int, i1: Int, i2: Int) {
-                // get the password when we start typing
-                val password: String = binding.registerConfirmPasswordFirst.text.toString()
-                if (!ConstantSettings.IS_PRODUCTION) return
-                validatepass(password)
-            }
-
-            override fun afterTextChanged(editable: Editable) {}
-        })
+        binding.registerConfirmPasswordSecond.doOnTextChanged { _, _, _, _ -> viewModel.onConfirmationChanged() }
 
         binding.registerConfirmPasswordNext.setOnClickListener {
-            password1 = binding.registerConfirmPasswordFirst.text.toString().trim()
-            password2 = binding.registerConfirmPasswordSecond.text.toString().trim()
+            viewModel.onNextClicked(
+                password = binding.registerConfirmPasswordFirst.text.toString(),
+                confirmation = binding.registerConfirmPasswordSecond.text.toString()
+            )
+        }
 
-            if (password1.isBlank()) {
-                binding.registerConfirmPasswordFirst.setError(getString(R.string.must_not_be_empty), null)
-            } else if (password2.isBlank()) {
-                binding.registerConfirmPasswordSecond.setError(getString(R.string.must_not_be_empty), null)
-            } else if (password1.isBlank() && password2.isBlank()) {
-                binding.registerConfirmPasswordFirst.setError(getString(R.string.must_not_be_empty), null)
-                binding.registerConfirmPasswordSecond.setError(getString(R.string.must_not_be_empty), null)
-            } else if (password1 == password2 && validatepass(password1)) {
-                signUpUser(password1, this.requireContext())
-            } else {
-                binding.registerConfirmPasswordSecond.setError(getString(R.string.passwords_must_match), null)
+        viewLifecycleOwner.lifecycleScope.launch {
+            viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                launch { viewModel.state.collect(::render) }
+                launch { viewModel.effects.collect(::handle) }
             }
         }
     }
 
-    private fun signUpUser(password: String, context: Context) {
-        amplifyRepository.password = password
-        if (!ConstantSettings.IS_PRODUCTION) {
-            isRegisteredIn.postValue(true)
-        } else {
-            if (HardwareChecks.isConnected(requireContext())) {
-                binding.registerConfirmPasswordNext.text = getString(R.string.loading)
-                cloudAuthentication.signUp(password, context)
-            } else {
-                binding.registerConfirmPasswordNext.text = getString(R.string.connect_to_wifi)
-            }
-        }
+    private fun render(state: RegisterPasswordUiState) {
+        binding.registerConfirmPasswordNext.text = getString(state.nextLabel)
+        binding.registerConfirmPasswordFirst.setError(state.passwordError?.let(::getString), null)
+        binding.registerConfirmPasswordSecond.setError(state.confirmationError?.let(::getString), null)
     }
 
-    private fun alertView(message: String) {
-        val dialog = AlertDialog.Builder(context).setIcon(R.drawable.ic_baseline_error_outline_24)
-            .setMessage(message) //     .setNegativeButton("Cancel", new DialogInterface.OnClickListener() {
-            //      public void onClick(DialogInterface dialoginterface, int i) {
-            //          dialoginterface.cancel();
-            //          }})
-            .setPositiveButton(
-                getString(R.string.ok),
-                DialogInterface.OnClickListener { dialoginterface, i ->
-                    binding.registerConfirmPasswordNext.text = getString(R.string.next)
-                }
-            ).show()
+    private fun handle(effect: RegisterPasswordEffect) {
+        when (effect) {
+            RegisterPasswordEffect.OpenConfirmEmail -> findNavController().navigate(R.id.registerConfirmEmailFragment)
+
+            is RegisterPasswordEffect.ShowSignUpError -> {
+                Toast.makeText(requireContext(), effect.message, Toast.LENGTH_LONG).show()
+                AlertDialog.Builder(context)
+                    .setIcon(R.drawable.ic_baseline_error_outline_24)
+                    .setMessage(effect.message)
+                    .setPositiveButton(R.string.ok) { _, _ -> viewModel.onErrorDismissed() }
+                    .show()
+            }
+        }
     }
 
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View {
         binding = FragmentRegisterConfirmPasswordBinding.inflate(inflater, container, false)
         return binding.root
-    }
-
-    fun validatepass(password: String): Boolean {
-        // check for pattern
-        val uppercase: Pattern = Pattern.compile("[A-Z]")
-        val lowercase: Pattern = Pattern.compile("[a-z]")
-        val digit: Pattern = Pattern.compile("[0-9]")
-        val special: Pattern = Pattern.compile("[@#\$%^&+!=]")
-
-        // if lowercase character is not present
-        if (!lowercase.matcher(password).find()) {
-            binding.registerConfirmPasswordFirst.setError(getString(R.string.password_must_include_a_lower_case), null)
-            return false
-        }
-
-        // if uppercase character is not present
-        if (!uppercase.matcher(password).find()) {
-            binding.registerConfirmPasswordFirst.setError(getString(R.string.password_must_include_a_upper_case), null)
-            return false
-        }
-
-        // if digit is not present
-        if (!digit.matcher(password).find()) {
-            binding.registerConfirmPasswordFirst.setError(getString(R.string.password_must_include_a_number), null)
-            return false
-        }
-
-        // if special character is not present
-        if (!special.matcher(password).find()) {
-            binding.registerConfirmPasswordFirst.setError(
-                getString(R.string.password_must_include_a_special_character),
-                null
-            )
-            return false
-        }
-
-        // if password length is less than 8
-        if (password.length < 8) {
-            binding.registerConfirmPasswordFirst.setError(getString(R.string.password_must_be_8_characters_long), null)
-            return false
-        }
-
-        return true
     }
 
     private fun Fragment.hideKeyboard() {
@@ -200,6 +108,8 @@ class RegisterConfirmPassword : Fragment() {
     }
 
     companion object {
+        // Still set by CloudAuthentication.signUp, which no screen calls any more; both go once
+        // the Amplify 2.x change (which edits signUp) has merged, to avoid a conflict with it.
         var isRegisteredIn = MutableLiveData<Boolean>()
         var loginErrorMsg = MutableLiveData<String>()
     }

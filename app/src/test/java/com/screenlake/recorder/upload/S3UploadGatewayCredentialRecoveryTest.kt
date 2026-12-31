@@ -9,7 +9,10 @@ import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.mockk
 import java.net.UnknownHostException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -148,6 +151,41 @@ class S3UploadGatewayCredentialRecoveryTest {
         util.presignedUploadUrl(context, "/tmp/f.zip", "k.zip")
 
         assertEquals(2, calls)
+    }
+
+    @Test
+    fun `a credential load still running at sign-out does not restore the old credentials`() = runTest {
+        val loaded = CompletableDeferred<Credentials>()
+        var calls = 0
+        val util = gateway {
+            calls++
+            if (calls == 1) loaded.await() else Credentials("AKIDNEW", "secret", "token-new")
+        }
+        val prepare = async { failureOf { util.prepareUploadSession(context) } }
+        runCurrent() // the load is now suspended
+
+        util.clearUploadSession()
+        loaded.complete(credentials)
+
+        assertTrue(prepare.await().toString(), prepare.await() is AwsTransientException)
+        // Nothing was published, so the next upload loads credentials again.
+        val url = util.presignedUploadUrl(context, "/tmp/f.zip", "k.zip")
+        assertTrue(url.contains("AKIDNEW"))
+        assertEquals(2, calls)
+    }
+
+    @Test
+    fun `a re-login still running at sign-out does not restore the old credentials`() = runTest {
+        val reauthDone = CompletableDeferred<SignInOutcome>()
+        coEvery { authRecoveryManager.attemptSilentReauth() } coAnswers { reauthDone.await() }
+        val util = gateway { credentials }
+        val refresh = async { failureOf { util.refreshUploadSession(context) } }
+        runCurrent()
+
+        util.clearUploadSession()
+        reauthDone.complete(SignInOutcome.SIGNED_IN)
+
+        assertTrue(refresh.await().toString(), refresh.await() is AwsTransientException)
     }
 
     @Test

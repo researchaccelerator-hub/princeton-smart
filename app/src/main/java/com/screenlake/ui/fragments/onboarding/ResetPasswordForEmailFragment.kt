@@ -35,8 +35,8 @@ class ResetPasswordForEmailFragment : Fragment() {
     private var _binding: FragmentEnterEmailPasswordResetBinding? = null
     private val binding get() = _binding!!
 
-    var email = ""
-    private var isResetRequestSent = MutableLiveData<Boolean>()
+    /** The email whose reset code was sent: the one the request was made for, not the field's text now. */
+    private var resetCodeSentTo = MutableLiveData<String>()
     private var resetErrorMsg = MutableLiveData<String>()
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
@@ -63,24 +63,23 @@ class ResetPasswordForEmailFragment : Fragment() {
 
         binding.resetPasswordNext.setOnClickListener {
             if (HardwareChecks.isConnected(requireContext())) {
-                email = binding.resetPasswordEmailText.text.toString().trim()
-                resetPasswordRequest(email)
+                // One request at a time, so an earlier answer cannot be taken for a later email.
+                binding.resetPasswordNext.isEnabled = false
+                resetPasswordRequest(binding.resetPasswordEmailText.text.toString().trim())
                 binding.resetPasswordNext.text = getString(R.string.sending)
             } else {
                 binding.resetPasswordNext.text = getString(R.string.connect_to_wifi)
             }
         }
 
-        isResetRequestSent.observe(
+        resetCodeSentTo.observe(
             viewLifecycleOwner,
-            Observer {
-                if (it) {
-                    hideKeyboard()
-                    findNavController().navigate(
-                        R.id.registerConfirmPasswordResetFragment,
-                        bundleOf(RegisterConfirmPasswordResetFragment.ARG_EMAIL to email)
-                    )
-                }
+            Observer { sentTo ->
+                hideKeyboard()
+                findNavController().navigate(
+                    R.id.registerConfirmPasswordResetFragment,
+                    bundleOf(RegisterConfirmPasswordResetFragment.ARG_EMAIL to sentTo)
+                )
             }
         )
 
@@ -107,10 +106,10 @@ class ResetPasswordForEmailFragment : Fragment() {
         // Tied to the view, so a late answer is dropped once the participant has left this screen.
         viewLifecycleOwner.lifecycleScope.launch {
             when (val result = authRepository.resetPassword(username)) {
-                AuthResult.Success -> isResetRequestSent.postValue(true)
+                AuthResult.Success -> resetCodeSentTo.postValue(username)
 
                 is AuthResult.Failure -> {
-                    isResetRequestSent.postValue(false)
+                    _binding?.resetPasswordNext?.isEnabled = true
                     resetErrorMsg.postValue(CognitoErrorHelper.getReadableMessage(appContext, result.error))
                     Timber.tag("ResetPassword").d("Password reset failed ${result.error}")
                 }

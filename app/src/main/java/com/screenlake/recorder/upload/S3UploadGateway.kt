@@ -35,6 +35,13 @@ class S3UploadGateway @Inject constructor(private val authRecoveryManager: AuthR
     @Volatile
     private var batchCredentials: Credentials? = null
 
+    /**
+     * Bumped by [clearUploadSession]. A credential load that started before a sign-out finishes
+     * after it, so it publishes its credentials only if this has not changed. Guarded by [sessionLock].
+     */
+    private var sessionGeneration = 0L
+    private val sessionLock = Any()
+
     /** Presigns with [batchCredentials]. Signing is local, so this client makes no network calls. */
     private val s3Client: S3Client by lazy {
         S3Client {
@@ -63,19 +70,35 @@ class S3UploadGateway @Inject constructor(private val authRecoveryManager: AuthR
      */
     override suspend fun prepareUploadSession(context: Context) {
         // A failed prepare must not leave an earlier batch's (or account's) credentials in use.
-        batchCredentials = null
-        batchCredentials = try {
+        val generation = synchronized(sessionLock) {
+            batchCredentials = null
+            sessionGeneration
+        }
+        val credentials = try {
             acquireCredentials()
         } catch (error: Exception) {
             throwIfTransient(context, error)
             Timber.tag(TAG).w("Credential refresh failed before upload: ${error.javaClass.simpleName}")
             recoverWithSilentReauth(context, error)
         }
+        publish(credentials, generation)
     }
 
     /** After AWS rejects a signed upload (401/403): sign in again silently and reload credentials. */
     override suspend fun refreshUploadSession(context: Context) {
-        batchCredentials = recoverWithSilentReauth(context, null)
+        val generation = synchronized(sessionLock) { sessionGeneration }
+        publish(recoverWithSilentReauth(context, null), generation)
+    }
+
+    /** Makes [credentials] the batch's, unless the session was cleared since the load started. */
+    private fun publish(credentials: Credentials, generation: Long) {
+        synchronized(sessionLock) {
+            if (generation == sessionGeneration) {
+                batchCredentials = credentials
+                return
+            }
+        }
+        throw AwsTransientException("The upload session was cleared (sign-out) while credentials were loading")
     }
 
     private suspend fun recoverWithSilentReauth(applicationContext: Context, cause: Throwable?): Credentials {
@@ -143,7 +166,10 @@ class S3UploadGateway @Inject constructor(private val authRecoveryManager: AuthR
     }
 
     override fun clearUploadSession() {
-        batchCredentials = null
+        synchronized(sessionLock) {
+            sessionGeneration++
+            batchCredentials = null
+        }
     }
 
     private suspend fun acquireCredentials(): Credentials = withTimeout(AWS_OPERATION_TIMEOUT_MS) {

@@ -3,6 +3,8 @@ package com.screenlake.data.database.dao
 import androidx.room.*
 import com.screenlake.data.database.entity.ScreenshotEntity
 import com.screenlake.data.model.AppStat
+import com.screenlake.data.model.ScreenshotCounts
+import kotlinx.coroutines.flow.Flow
 
 /**
  * Data Access Object (DAO) for interacting with the screenshot_table in the database.
@@ -171,25 +173,33 @@ interface ScreenshotDao {
     @Query("SELECT * FROM screenshot_table where sessionId is :sessionId")
     suspend fun getScreenshotsBySessionId(sessionId: String): List<ScreenshotEntity>
 
-    @Query("SELECT COUNT(*) FROM screenshot_table")
-    suspend fun getTotalCount(): Int
-
     @Query("SELECT COUNT(*) FROM screenshot_table WHERE isAppRestricted = 1")
     suspend fun getRestrictedCount(): Int
 
     @Query("SELECT COUNT(*) FROM screenshot_table WHERE isAppRestricted = 0")
     suspend fun getUnrestrictedCount(): Int
 
-    @Query("SELECT COUNT(*) FROM screenshot_table WHERE isOcrComplete = 1")
-    suspend fun getOcrCompleteCount(): Int
+    /**
+     * The Stats screen counters, emitted again whenever `screenshot_table` changes. Each count
+     * matches its own `COUNT(*) ... WHERE` query: a null `isAppRestricted` counts as neither.
+     */
+    @Query(
+        """
+        SELECT COUNT(*) AS total,
+            COALESCE(SUM(isAppRestricted = 1), 0) AS restricted,
+            COALESCE(SUM(isAppRestricted = 0), 0) AS unrestricted,
+            COALESCE(SUM(isOcrComplete = 1), 0) AS ocrComplete,
+            COALESCE(SUM(appSegmentId IS NULL), 0) AS noAppSegment
+        FROM screenshot_table
+        """
+    )
+    fun observeCounts(): Flow<ScreenshotCounts>
 
-    @Query("SELECT COUNT(*) FROM screenshot_table WHERE appSegmentId IS NULL")
-    suspend fun getNullAppSegmentCount(): Int
-
+    /** Screenshots per app, most first, emitted again whenever `screenshot_table` changes. */
     @Query(
         "SELECT currentAppInUse as appPackage, COUNT(*) as count FROM screenshot_table GROUP BY currentAppInUse ORDER BY count DESC"
     )
-    suspend fun getScreenshotCountsByApp(): List<AppStat>
+    fun observeCountsByApp(): Flow<List<AppStat>>
 
     /**
      * Gets the first batch of screenshots created after the given timestamp,

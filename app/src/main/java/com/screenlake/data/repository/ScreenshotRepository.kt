@@ -2,8 +2,12 @@ package com.screenlake.data.repository
 
 import com.screenlake.data.database.dao.ScreenshotDao
 import com.screenlake.data.database.entity.ScreenshotEntity
+import com.screenlake.data.model.ScreenshotStats
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 
 /**
  * Captured screenshot rows: OCR progress and the batches read for zipping. Split out of
@@ -33,6 +37,9 @@ interface ScreenshotRepository {
     fun getPaginateScreenshotsById(start: Long, lastId: Int?, limit: Int): List<ScreenshotEntity>
 
     suspend fun deleteAll()
+
+    /** The Stats screen numbers, emitted again whenever they change. */
+    fun observeStats(): Flow<ScreenshotStats>
 }
 
 @Singleton
@@ -73,4 +80,8 @@ class RoomScreenshotRepository @Inject constructor(private val screenshotDao: Sc
     override suspend fun deleteAll() {
         screenshotDao.nukeTable()
     }
+
+    override fun observeStats(): Flow<ScreenshotStats> =
+        combine(screenshotDao.observeCounts(), screenshotDao.observeCountsByApp(), ::ScreenshotStats)
+            .distinctUntilChanged()
 }

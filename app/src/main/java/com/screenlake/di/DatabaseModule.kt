@@ -17,7 +17,6 @@ import com.screenlake.data.database.dao.ScreenshotDao
 import com.screenlake.data.database.dao.ScreenshotZipDao
 import com.screenlake.data.database.dao.ScrollEventDao
 import com.screenlake.data.database.dao.SessionDao
-import com.screenlake.data.database.dao.SettingsDao
 import com.screenlake.data.database.dao.TopicSeenDao
 import com.screenlake.data.database.dao.UploadDailyDao
 import com.screenlake.data.database.dao.UploadHistoryDao
@@ -91,9 +90,6 @@ object DatabaseModule {
 
     @Provides
     fun provideRestrictedAppDao(database: ScreenshotDatabase): RestrictedAppDao = database.getRestrictedAppDao()
-
-    @Provides
-    fun provideSettingsDao(database: ScreenshotDatabase): SettingsDao = database.getSettingsDao()
 
     @Provides
     fun provideScreenshotDao(database: ScreenshotDatabase): ScreenshotDao = database.getScreenshotDao()

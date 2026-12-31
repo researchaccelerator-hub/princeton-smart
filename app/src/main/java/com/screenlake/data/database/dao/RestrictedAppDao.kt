@@ -1,6 +1,5 @@
 package com.screenlake.data.database.dao
 
-import androidx.lifecycle.LiveData
 import androidx.room.*
 import com.screenlake.data.database.entity.RestrictedAppPersistentEntity
 import kotlinx.coroutines.flow.Flow
@@ -105,14 +104,6 @@ interface RestrictedAppDao {
      */
     @Query("SELECT * FROM restricted_app_table Where packageName is :packageName")
     suspend fun getRestrictedAppByPackageName(packageName: String): List<RestrictedAppPersistentEntity>
-
-    /**
-     * Retrieves the count of RestrictedAppPersistents.
-     *
-     * @return The count of RestrictedAppPersistents.
-     */
-    @Query("SELECT COUNT(packageName) FROM restricted_app_table")
-    fun getRestrictedAppCount(): LiveData<Int>
 
     /**
      * Deletes all RestrictedAppPersistents.

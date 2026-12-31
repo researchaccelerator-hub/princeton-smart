@@ -24,9 +24,10 @@ import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import com.screenlake.R
 import com.screenlake.data.database.ScreenshotDatabase
-import com.screenlake.data.database.dao.ScreenshotDao
 import com.screenlake.data.model.AppStat
+import com.screenlake.data.model.ScreenshotStats
 import com.screenlake.data.repository.CaptureStateRepository
+import com.screenlake.data.repository.ScreenshotRepository
 import com.screenlake.data.repository.SettingsRepository
 import com.screenlake.di.DatabaseModule
 import com.screenlake.recorder.services.UploadWorker
@@ -35,9 +36,18 @@ import com.screenlake.recorder.utilities.BaseUtility
 import com.screenlake.recorder.utilities.TimeUtility
 import com.screenlake.recorder.viewmodels.WorkerProgressManager
 import dagger.hilt.android.AndroidEntryPoint
-import java.io.File
+import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -62,8 +72,14 @@ class ScreenshotStatsFragment : Fragment() {
     private var uploadRunning = false
     private var uploadButtonBusy = false
 
+    /** Bumped to redraw the stats when an upload finishes; see [observeScreenshotStats]. */
+    private val statsRefresh = MutableStateFlow(0)
+
+    /** App labels by package name, filled off the main thread by [withAppNames]. */
+    private val appNames = ConcurrentHashMap<String, String>()
+
     @Inject
-    lateinit var screenshotDao: ScreenshotDao
+    lateinit var screenshotRepository: ScreenshotRepository
 
     @Inject
     lateinit var captureState: CaptureStateRepository
@@ -167,8 +183,7 @@ class ScreenshotStatsFragment : Fragment() {
             batteryOptimizationSwitch.isEnabled = true
         }
 
-        // Load data
-        loadScreenshotStats()
+        observeScreenshotStats()
     }
 
     private fun showUploadProgressDialog(logs: String) {
@@ -195,101 +210,107 @@ class ScreenshotStatsFragment : Fragment() {
             .show()
     }
 
-    private fun loadScreenshotStats() {
-        lifecycleScope.launch {
-            // Load database statistics
-            val totalCount = screenshotDao.getTotalCount()
-            val restrictedCount = screenshotDao.getRestrictedCount()
-            val unrestrictedCount = screenshotDao.getUnrestrictedCount()
-            val ocrCompleteCount = screenshotDao.getOcrCompleteCount()
-            val nullAppSegmentCount = screenshotDao.getNullAppSegmentCount()
-            val appStats = screenshotDao.getScreenshotCountsByApp()
-            val status = captureState.status.value
-            val lastOcrTime = if (status.lastOcrTime == 0L) {
-                "0"
-            } else {
-                TimeUtility.getFormattedHhMmSsForDisplay(status.lastOcrTime)
-            }
-
-            val result = appStats.map {
-                AppStat(
-                    BaseUtility.getAppNameFromPackage(this@ScreenshotStatsFragment.requireContext(), it.appPackage),
-                    it.count
-                )
-            }
-
-            // Count files in internal storage
-            val fileCount = withContext(Dispatchers.IO) {
-                countFilesInDirectory(requireContext().applicationContext.filesDir)
-            }
-
-            // Update UI
-            tvTotalCount.text = getString(R.string.stats_total_screenshots, totalCount)
-            tvRestrictedCount.text = getString(R.string.stats_app_restricted, restrictedCount)
-            tvUnrestrictedCount.text = getString(R.string.stats_not_restricted, unrestrictedCount)
-            tvFileCount.text = getString(R.string.stats_files_internal, fileCount)
-            tvOcrCompleteCount.text = getString(R.string.stats_ocr_completed, ocrCompleteCount)
-            tvNullAppSegmentCount.text = getString(R.string.stats_no_app_segment, nullAppSegmentCount)
-            lastOcrTimeView.text =
-                getString(R.string.stats_last_ocr, lastOcrTime, captureState.isOcrRequested.toString())
-            lastUploadTime.text =
-                getString(
-                    R.string.stats_last_upload_time,
-                    TimeUtility.getFormattedHhMmSsForDisplay(status.lastUploadTime ?: 0)
-                )
-            lastUploadSuccess.text =
-                getString(R.string.stats_last_upload_success, status.lastUploadSuccessful.toString())
-            adapter.submitList(appStats)
-        }
-    }
-
     /**
-     * Recursively counts all files in a directory and its subdirectories
+     * Shows the screenshot counters while the view is started. Room emits again whenever
+     * `screenshot_table` changes, and the counters are drawn at once, with no other work. The
+     * per-app list is drawn separately, only when it changes, with app names from [appNames]. File
+     * counts come from a scan of internal storage, so they refresh on their own every
+     * [FILE_COUNT_REFRESH_MS] instead of on every Room emission. [statsRefresh] redraws the counters
+     * and file counts when an upload finishes, which restarts a scan still in progress.
      */
-    private fun countFilesInDirectory(directory: File): String {
-        // We'll keep counters as top-level vars so they can be updated in recursion
-        var imageCount = 0
-        var zipCount = 0
-
-        // A helper (recursive) function that increments counts
-        fun recurseFiles(dir: File) {
-            // Safety check
-            if (!dir.exists() || !dir.isDirectory) return
-
-            dir.listFiles()?.forEach { file ->
-                if (file.isDirectory) {
-                    // Recurse into subdirectories
-                    recurseFiles(file)
-                } else if (file.isFile) {
-                    // Check file extension in lowercase
-                    val lowerName = file.name.lowercase()
-                    when {
-                        // You can add more image extensions as needed
-                        lowerName.endsWith(".jpg") ||
-                            lowerName.endsWith(".jpeg") ||
-                            lowerName.endsWith(".png") ||
-                            lowerName.endsWith(".gif") -> {
-                            imageCount++
-                        }
-
-                        lowerName.endsWith(".zip") -> {
-                            zipCount++
+    private fun observeScreenshotStats() {
+        viewLifecycleOwner.lifecycleScope.launch {
+            viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                val stats = screenshotRepository.observeStats().shareIn(this, SharingStarted.Eagerly, replay = 1)
+                launch {
+                    combine(stats, statsRefresh) { latest, _ -> latest }
+                        .collect { showScreenshotStats(it) }
+                }
+                launch {
+                    stats.map { it.byApp }
+                        .distinctUntilChanged()
+                        .collectLatest { adapter.submitList(withAppNames(it)) }
+                }
+                launch {
+                    statsRefresh.collectLatest {
+                        while (true) {
+                            tvFileCount.text = getString(R.string.stats_files_internal, countFilesInDirectory())
+                            delay(FILE_COUNT_REFRESH_MS)
                         }
                     }
                 }
             }
         }
+    }
 
-        // Start recursion from the top-level directory
-        recurseFiles(directory)
+    /**
+     * Replaces each package name with its app label. Labels are cached by package for the life of
+     * the fragment, and the PackageManager lookups for new packages run off the main thread.
+     */
+    private suspend fun withAppNames(byApp: List<AppStat>): List<AppStat> {
+        val context = requireContext().applicationContext
+        return withContext(Dispatchers.Default) {
+            byApp.map { stat ->
+                val name = appNames.getOrPut(stat.appPackage) {
+                    BaseUtility.getAppNameFromPackage(context, stat.appPackage)
+                }
+                AppStat(name, stat.count)
+            }
+        }
+    }
 
-        // Return the desired string format
+    private fun showScreenshotStats(stats: ScreenshotStats) {
+        val counts = stats.counts
+        val status = captureState.status.value
+        val lastOcrTime = if (status.lastOcrTime == 0L) {
+            "0"
+        } else {
+            TimeUtility.getFormattedHhMmSsForDisplay(status.lastOcrTime)
+        }
+
+        // Update UI
+        tvTotalCount.text = getString(R.string.stats_total_screenshots, counts.total)
+        tvRestrictedCount.text = getString(R.string.stats_app_restricted, counts.restricted)
+        tvUnrestrictedCount.text = getString(R.string.stats_not_restricted, counts.unrestricted)
+        tvOcrCompleteCount.text = getString(R.string.stats_ocr_completed, counts.ocrComplete)
+        tvNullAppSegmentCount.text = getString(R.string.stats_no_app_segment, counts.noAppSegment)
+        lastOcrTimeView.text =
+            getString(R.string.stats_last_ocr, lastOcrTime, captureState.isOcrRequested.toString())
+        lastUploadTime.text =
+            getString(
+                R.string.stats_last_upload_time,
+                TimeUtility.getFormattedHhMmSsForDisplay(status.lastUploadTime ?: 0)
+            )
+        lastUploadSuccess.text =
+            getString(R.string.stats_last_upload_success, status.lastUploadSuccessful.toString())
+    }
+
+    /**
+     * Counts the image and zip files under internal storage, in all subdirectories. Checks for
+     * cancellation at every file, so a refresh or leaving the screen stops a scan still running.
+     */
+    private suspend fun countFilesInDirectory(): String {
+        val directory = requireContext().applicationContext.filesDir
+        val (imageCount, zipCount) = withContext(Dispatchers.IO) {
+            var images = 0
+            var zips = 0
+            for (file in directory.walkTopDown()) {
+                ensureActive()
+                if (!file.isFile) continue
+                val name = file.name.lowercase()
+                when {
+                    IMAGE_EXTENSIONS.any { name.endsWith(it) } -> images++
+                    name.endsWith(".zip") -> zips++
+                }
+            }
+            images to zips
+        }
         return getString(R.string.stats_file_counts, imageCount, zipCount)
     }
 
     private fun updateUploadButton() {
         val busy = captureState.isOcrRequested == true || zipQueued || zipRunning || uploadRunning
-        if (uploadButtonBusy && !busy) loadScreenshotStats()
+        if (uploadButtonBusy && !busy) statsRefresh.value++
         uploadButtonBusy = busy
         uploadButton.isEnabled = !busy
         uploadButton.setText(if (busy) R.string.record_uploading else R.string.stats_upload_button)
@@ -311,6 +332,11 @@ class ScreenshotStatsFragment : Fragment() {
             scrollView.fullScroll(ScrollView.FOCUS_DOWN)
         }
     }
-}
 
-// The rest of the code remains the same...
+    private companion object {
+        /** How often the file counts are rescanned while the screen is shown. */
+        const val FILE_COUNT_REFRESH_MS = 5_000L
+
+        val IMAGE_EXTENSIONS = listOf(".jpg", ".jpeg", ".png", ".gif")
+    }
+}

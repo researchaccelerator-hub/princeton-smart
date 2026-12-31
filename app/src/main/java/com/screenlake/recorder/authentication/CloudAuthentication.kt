@@ -3,9 +3,8 @@ package com.screenlake.recorder.authentication
 import android.content.Context
 import android.widget.Toast
 import androidx.lifecycle.MutableLiveData
-import com.amazonaws.mobile.auth.core.internal.util.ThreadUtils.runOnUiThread
-import com.amplifyframework.auth.AuthException
 import com.amplifyframework.auth.cognito.AWSCognitoAuthSession
+import com.amplifyframework.auth.exceptions.SignedOutException
 import com.screenlake.data.repository.AmplifyRepository
 import com.screenlake.di.ApplicationScope
 import com.screenlake.recorder.services.util.CognitoErrorHelper
@@ -40,16 +39,16 @@ class CloudAuthentication @Inject constructor(
                 val session = authSession as AWSCognitoAuthSession
                 if (session.isSignedIn) {
                     Timber.d("User is signed in")
-                } else if (session.awsCredentials.error is AuthException.SignedOutException ||
-                    session.userSub.error is AuthException.SignedOutException
+                } else if (session.awsCredentialsResult.error is SignedOutException ||
+                    session.userSubResult.error is SignedOutException
                 ) {
                     Timber.d("User is signed out")
                     onBadSession()
-                } else if (session.awsCredentials.error == null) {
+                } else if (session.awsCredentialsResult.error == null) {
                     Timber.d("Session is valid")
                 } else {
                     Timber.w(
-                        "Session is not signed in and not a recognized signed-out state: ${session.awsCredentials.error}"
+                        "Session is not signed in and not a recognized signed-out state: ${session.awsCredentialsResult.error}"
                     )
                     onBadSession()
                 }
@@ -126,7 +125,7 @@ class CloudAuthentication @Inject constructor(
                     RegisterConfirmPassword.isRegisteredIn.postValue(false)
                     val errorMessage = CognitoErrorHelper.getSignUpMessage(context, error)
                     RegisterConfirmPassword.loginErrorMsg.postValue(errorMessage)
-                    runOnUiThread {
+                    withContext(Dispatchers.Main) {
                         Toast.makeText(context, errorMessage, Toast.LENGTH_LONG).show()
                     }
                     Timber.e("Sign up error: $error")

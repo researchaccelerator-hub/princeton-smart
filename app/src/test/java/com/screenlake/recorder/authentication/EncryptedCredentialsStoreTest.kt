@@ -61,7 +61,7 @@ class EncryptedCredentialsStoreTest {
         mockkStatic(EncryptedSharedPreferences::class)
         every { MasterKeys.getOrCreate(any()) } returns "fake-alias"
         every {
-            EncryptedSharedPreferences.create(any(), any(), any(), any(), any())
+            EncryptedSharedPreferences.create(any<String>(), any<String>(), any<Context>(), any(), any())
         } returns fakePreferences
     }
 
@@ -120,7 +120,9 @@ class EncryptedCredentialsStoreTest {
         store.storeCredentials("a@b.com", "pw")
         store.getStoredCredentials()
 
-        verify(exactly = 1) { EncryptedSharedPreferences.create(any(), any(), any(), any(), any()) }
+        verify(exactly = 1) {
+            EncryptedSharedPreferences.create(any<String>(), any<String>(), any<Context>(), any(), any())
+        }
     }
 
     @Test
@@ -128,7 +130,7 @@ class EncryptedCredentialsStoreTest {
         val store = EncryptedCredentialsStore(fakeContext())
         val fileNameSlot = slot<String>()
         every {
-            EncryptedSharedPreferences.create(capture(fileNameSlot), any(), any(), any(), any())
+            EncryptedSharedPreferences.create(capture(fileNameSlot), any<String>(), any<Context>(), any(), any())
         } returns fakePreferences
 
         store.storeCredentials("a@b.com", "pw")
@@ -140,7 +142,7 @@ class EncryptedCredentialsStoreTest {
     fun `a keyset that cannot be parsed is deleted and the store is recreated`() {
         val context = fakeContext()
         every {
-            EncryptedSharedPreferences.create(any(), any(), any(), any(), any())
+            EncryptedSharedPreferences.create(any<String>(), any<String>(), any<Context>(), any(), any())
         } throws corruptKeysetError() andThen fakePreferences
 
         val store = EncryptedCredentialsStore(context)
@@ -158,7 +160,7 @@ class EncryptedCredentialsStoreTest {
         val unreadablePreferences = mockk<SharedPreferences>()
         every { unreadablePreferences.getString(any(), any()) } throws SecurityException("Could not decrypt value")
         every {
-            EncryptedSharedPreferences.create(any(), any(), any(), any(), any())
+            EncryptedSharedPreferences.create(any<String>(), any<String>(), any<Context>(), any(), any())
         } returns unreadablePreferences andThen fakePreferences
 
         val store = EncryptedCredentialsStore(context)
@@ -179,7 +181,7 @@ class EncryptedCredentialsStoreTest {
         val unwritablePreferences = mockk<SharedPreferences>()
         every { unwritablePreferences.edit() } throws SecurityException("Could not encrypt value")
         every {
-            EncryptedSharedPreferences.create(any(), any(), any(), any(), any())
+            EncryptedSharedPreferences.create(any<String>(), any<String>(), any<Context>(), any(), any())
         } returns unwritablePreferences andThen fakePreferences
 
         val store = EncryptedCredentialsStore(context)
@@ -193,7 +195,7 @@ class EncryptedCredentialsStoreTest {
     @Test
     fun `storage that cannot be recreated yields empty credentials instead of crashing`() {
         every {
-            EncryptedSharedPreferences.create(any(), any(), any(), any(), any())
+            EncryptedSharedPreferences.create(any<String>(), any<String>(), any<Context>(), any(), any())
         } throws corruptKeysetError()
 
         val store = EncryptedCredentialsStore(fakeContext())
@@ -210,7 +212,7 @@ class EncryptedCredentialsStoreTest {
         val context = fakeContext()
         every { context.deleteSharedPreferences(any()) } throws SecurityException("denied")
         every {
-            EncryptedSharedPreferences.create(any(), any(), any(), any(), any())
+            EncryptedSharedPreferences.create(any<String>(), any<String>(), any<Context>(), any(), any())
         } throws corruptKeysetError()
 
         val store = EncryptedCredentialsStore(context)
@@ -240,7 +242,7 @@ class EncryptedCredentialsStoreTest {
         }
         every { stalePreferences.edit() } throws SecurityException("Could not encrypt value")
         every {
-            EncryptedSharedPreferences.create(any(), any(), any(), any(), any())
+            EncryptedSharedPreferences.create(any<String>(), any<String>(), any<Context>(), any(), any())
         } returns stalePreferences andThen fakePreferences
 
         val store = EncryptedCredentialsStore(context)

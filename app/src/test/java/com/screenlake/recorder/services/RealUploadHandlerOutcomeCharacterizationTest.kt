@@ -4,7 +4,7 @@ import android.app.Application
 import android.content.Context
 import androidx.lifecycle.LiveData
 import androidx.test.core.app.ApplicationProvider
-import com.amazonaws.AmazonServiceException
+import aws.smithy.kotlin.runtime.ServiceException
 import com.screenlake.data.database.entity.UserEntity
 import com.screenlake.data.repository.AccountRepository
 import com.screenlake.data.repository.AwsService
@@ -16,6 +16,7 @@ import com.screenlake.recorder.upload.AwsConfigurationException
 import com.screenlake.recorder.upload.AwsTransientException
 import com.screenlake.recorder.upload.CredentialExpiredException
 import com.screenlake.recorder.upload.UploadGateway
+import com.screenlake.recorder.upload.awsServiceError
 import com.screenlake.testutil.LiveDataTestSupport
 import io.mockk.coEvery
 import io.mockk.coVerify
@@ -256,24 +257,16 @@ class RealUploadHandlerOutcomeCharacterizationTest {
 
     @Test
     fun `an AWS service error with an auth code is an authentication failure`() = runTest {
-        val error = AmazonServiceException("denied").apply {
-            errorCode = "ExpiredToken"
-            statusCode = 400
-            errorType = AmazonServiceException.ErrorType.Client
-        }
+        val error = awsServiceError("ExpiredToken", 400, ServiceException.ErrorType.Client)
         respondWith(error)
 
         assertEquals(UploadResult.AUTHENTICATION_FAILURE, handler().uploadFile(file("auth.zip"), 1, user()))
-        coVerify { logRepository.saveLog("UPLOAD_AUTH_FAILURE_CONFIRMED", "AmazonServiceException") }
+        coVerify { logRepository.saveLog("UPLOAD_AUTH_FAILURE_CONFIRMED", "ServiceException") }
     }
 
     @Test
     fun `an AWS service-side error is a transient failure`() = runTest {
-        val error = AmazonServiceException("down").apply {
-            errorCode = "InternalError"
-            statusCode = 500
-            errorType = AmazonServiceException.ErrorType.Service
-        }
+        val error = awsServiceError("InternalError", 500, ServiceException.ErrorType.Server)
         respondWith(error)
 
         assertEquals(UploadResult.TRANSIENT_FAILURE, handler().uploadFile(file("svc.zip"), 1, user()))

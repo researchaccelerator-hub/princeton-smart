@@ -3,7 +3,12 @@ package com.screenlake.recorder.services.util
 import android.app.Application
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
-import com.amplifyframework.auth.AuthException
+import com.amplifyframework.auth.cognito.exceptions.service.CodeExpiredException
+import com.amplifyframework.auth.cognito.exceptions.service.CodeMismatchException
+import com.amplifyframework.auth.cognito.exceptions.service.UserNotFoundException
+import com.amplifyframework.auth.cognito.exceptions.service.UsernameExistsException
+import com.amplifyframework.auth.exceptions.UnknownException
+import java.net.UnknownHostException
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -80,7 +85,7 @@ class CognitoErrorHelperTest {
             "This username is already taken. Please choose a different username or try logging in if this is your account.",
             CognitoErrorHelper.getReadableMessage(
                 context,
-                AuthException.UsernameExistsException(Exception("User already exists"))
+                UsernameExistsException(Exception("User already exists"))
             )
         )
     }
@@ -91,7 +96,7 @@ class CognitoErrorHelperTest {
             "We couldn't find your user account. Please check your username or email address.",
             CognitoErrorHelper.getReadableMessage(
                 context,
-                AuthException.UserNotFoundException(Exception("User does not exist."))
+                UserNotFoundException(Exception("User does not exist."))
             )
         )
     }
@@ -102,7 +107,7 @@ class CognitoErrorHelperTest {
             "The verification code you entered doesn't match the one we sent. Please check your code or request a new one.",
             CognitoErrorHelper.getReadableMessage(
                 context,
-                AuthException.CodeMismatchException(Exception("Invalid verification code provided, please try again."))
+                CodeMismatchException(Exception("Invalid verification code provided, please try again."))
             )
         )
     }
@@ -117,13 +122,30 @@ class CognitoErrorHelperTest {
     }
 
     @Test
+    fun anIoErrorInTheCauseMeansNoInternet() {
+        val error = UnknownException("Sign in failed", UnknownHostException("cognito-idp.us-east-1.amazonaws.com"))
+        assertEquals(
+            "Please connect to the internet and try again",
+            CognitoErrorHelper.getReadableMessage(context, error)
+        )
+    }
+
+    @Test
+    fun amplifyExpiredCodeIsMatchedByItsNewClassName() {
+        assertEquals(
+            "The verification code has expired. Please request a new code and try again.",
+            CognitoErrorHelper.getReadableMessage(context, CodeExpiredException(Exception("Invalid code provided")))
+        )
+    }
+
+    @Test
     fun signUpMessageForAnExistingAccountExplainsHowToGetTheCodeAgain() {
         assertEquals(
             "This username is already taken. Please choose a different username or try logging in if this is your account. " +
                 "If your account is not confirmed, log in normally with your email and password and your confirmation code will be re-sent.",
             CognitoErrorHelper.getSignUpMessage(
                 context,
-                AuthException.UsernameExistsException(Exception("User already exists"))
+                UsernameExistsException(Exception("User already exists"))
             )
         )
     }

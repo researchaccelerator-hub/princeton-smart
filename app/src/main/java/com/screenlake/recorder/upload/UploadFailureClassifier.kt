@@ -1,11 +1,21 @@
 package com.screenlake.recorder.upload
 
-import com.amazonaws.AmazonServiceException
+import aws.smithy.kotlin.runtime.ServiceException
+import aws.smithy.kotlin.runtime.http.response.HttpResponse
+import com.amplifyframework.auth.cognito.exceptions.service.LimitExceededException
+import com.amplifyframework.auth.cognito.exceptions.service.TooManyRequestsException
+import com.amplifyframework.auth.exceptions.NotAuthorizedException
+import com.amplifyframework.auth.exceptions.SessionExpiredException
+import com.amplifyframework.auth.exceptions.SignedOutException
 import java.io.IOException
 
 /**
  * Sorts AWS and network errors by type and error code instead of by message text, so an
  * offline phone or a server error is never mistaken for expired credentials.
+ *
+ * AWS errors arrive in two forms: the AWS SDK for Kotlin's [ServiceException], with an error
+ * code and the HTTP response, and Amplify Auth's own exception types, which may wrap one.
+ * The whole cause chain is checked.
  */
 object UploadFailureClassifier {
 
@@ -23,11 +33,15 @@ object UploadFailureClassifier {
     /** A network problem anywhere in the cause chain: retry later, credentials are not at fault. */
     fun isNetworkFailure(error: Throwable): Boolean = causes(error).any { it is IOException }
 
-    /** AWS rejected the identity: refresh or sign in again. */
+    /** AWS rejected the identity, or Amplify has no usable session: refresh or sign in again. */
     fun isAuthenticationFailure(error: Throwable): Boolean = causes(error).any {
-        it is AmazonServiceException &&
-            (it.errorCode in AUTH_ERROR_CODES || it.statusCode == 401 || it.statusCode == 403)
+        it is NotAuthorizedException ||
+            it is SessionExpiredException ||
+            it is SignedOutException ||
+            (it is ServiceException && (it.errorCode() in AUTH_ERROR_CODES || it.statusCode() in AUTH_STATUS_CODES))
     }
+
+    private val AUTH_STATUS_CODES = setOf(401, 403)
 
     private val THROTTLING_ERROR_CODES = setOf(
         "TooManyRequestsException",
@@ -40,15 +54,24 @@ object UploadFailureClassifier {
 
     /**
      * An AWS server-side error (5xx) or throttling: retry later. Cognito reports throttling as
-     * HTTP 400 client errors, so it is recognized by error code.
+     * HTTP 400 client errors, so it is recognized by error code or by Amplify's exception type.
      */
     fun isServerFailure(error: Throwable): Boolean = causes(error).any {
-        it is AmazonServiceException &&
-            (
-                it.errorType == AmazonServiceException.ErrorType.Service || it.statusCode == 429 ||
-                    it.errorCode in THROTTLING_ERROR_CODES
-                )
+        it is TooManyRequestsException || it is LimitExceededException || (it is ServiceException && it.isRetryLater())
     }
+
+    private fun ServiceException.isRetryLater(): Boolean {
+        val status = statusCode()
+        return sdkErrorMetadata.errorType == ServiceException.ErrorType.Server ||
+            status == 429 ||
+            (status != null && status in 500..599) ||
+            errorCode() in THROTTLING_ERROR_CODES
+    }
+
+    private fun ServiceException.errorCode(): String? = sdkErrorMetadata.errorCode
+
+    private fun ServiceException.statusCode(): Int? =
+        (sdkErrorMetadata.protocolResponse as? HttpResponse)?.status?.value
 
     private fun causes(error: Throwable): Sequence<Throwable> =
         generateSequence(error) { it.cause?.takeIf { cause -> cause !== it } }.take(10)

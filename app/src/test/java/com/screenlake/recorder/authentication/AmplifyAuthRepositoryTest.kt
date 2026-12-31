@@ -2,11 +2,15 @@ package com.screenlake.recorder.authentication
 
 import com.amplifyframework.auth.AuthCategoryBehavior
 import com.amplifyframework.auth.AuthException
+import com.amplifyframework.auth.cognito.exceptions.invalidstate.SignedInException
+import com.amplifyframework.auth.cognito.exceptions.service.UserNotConfirmedException
 import com.amplifyframework.auth.cognito.options.AWSCognitoAuthSignInOptions
 import com.amplifyframework.auth.cognito.options.AuthFlowType
+import com.amplifyframework.auth.cognito.result.AWSCognitoAuthSignOutResult
 import com.amplifyframework.auth.options.AuthSignInOptions
 import com.amplifyframework.auth.options.AuthSignUpOptions
 import com.amplifyframework.auth.result.AuthSignInResult
+import com.amplifyframework.auth.result.AuthSignOutResult
 import com.amplifyframework.auth.result.step.AuthNextSignInStep
 import com.amplifyframework.auth.result.step.AuthSignInStep
 import com.amplifyframework.core.Action
@@ -14,6 +18,7 @@ import com.amplifyframework.core.Consumer
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.slot
+import io.mockk.verify
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertSame
@@ -71,7 +76,7 @@ class AmplifyAuthRepositoryTest {
 
     @Test
     fun `an unconfirmed account is told apart from other sign-in errors`() = runBlocking {
-        val notConfirmed = AuthException.UserNotConfirmedException(RuntimeException("UserNotConfirmed"))
+        val notConfirmed = UserNotConfirmedException(RuntimeException("UserNotConfirmed"))
         signInFails(notConfirmed)
         assertEquals(SignInResult.UserNotConfirmed(notConfirmed), repository.signIn("a@b.com", "pw"))
 
@@ -94,17 +99,82 @@ class AmplifyAuthRepositoryTest {
     @Test
     fun `a failed call returns the error for the screen to show`() = runBlocking {
         val error = AuthException("Code mismatch", "Check the code")
-        every { auth.confirmResetPassword(any(), any(), any(), any<Consumer<AuthException>>()) } answers {
-            arg<Consumer<AuthException>>(3).accept(error)
+        every { auth.confirmResetPassword(any(), any(), any(), any<Action>(), any()) } answers {
+            arg<Consumer<AuthException>>(4).accept(error)
         }
 
-        assertEquals(AuthResult.Failure(error), repository.confirmResetPassword("NewPass1!", "123456"))
+        assertEquals(AuthResult.Failure(error), repository.confirmResetPassword("a@b.com", "NewPass1!", "123456"))
     }
 
     @Test
-    fun `sign-out succeeds when Amplify does`() = runBlocking {
-        every { auth.signOut(any<Action>(), any()) } answers { arg<Action>(0).call() }
+    fun `the password reset is confirmed for the email the code was sent to`() = runBlocking {
+        every { auth.confirmResetPassword(any(), any(), any(), any<Action>(), any()) } answers {
+            arg<Action>(3).call()
+        }
+
+        assertSame(AuthResult.Success, repository.confirmResetPassword("a@b.com", "NewPass1!", "123456"))
+        verify { auth.confirmResetPassword("a@b.com", "NewPass1!", "123456", any<Action>(), any()) }
+    }
+
+    private fun signOutAnswers(result: AuthSignOutResult) {
+        every { auth.signOut(any<Consumer<AuthSignOutResult>>()) } answers {
+            arg<Consumer<AuthSignOutResult>>(0).accept(result)
+        }
+    }
+
+    @Test
+    fun `sign-out succeeds when Amplify signs out completely`() = runBlocking {
+        signOutAnswers(AWSCognitoAuthSignOutResult.CompleteSignOut)
 
         assertSame(AuthResult.Success, repository.signOut())
+    }
+
+    @Test
+    fun `sign-out succeeds when only the server-side token revoke fails`() = runBlocking {
+        signOutAnswers(mockk<AWSCognitoAuthSignOutResult.PartialSignOut>())
+
+        assertSame(AuthResult.Success, repository.signOut())
+    }
+
+    @Test
+    fun `sign-out fails when the phone's session could not be cleared`() = runBlocking {
+        val error = AuthException("Sign out failed", "Try again")
+        val failed = mockk<AWSCognitoAuthSignOutResult.FailedSignOut>()
+        every { failed.exception } returns error
+        signOutAnswers(failed)
+
+        assertEquals(AuthResult.Failure(error), repository.signOut())
+    }
+
+    @Test
+    fun `an open session is signed out on the phone and the sign-in is tried once more`() = runBlocking {
+        val nextStep = mockk<AuthNextSignInStep>(relaxed = true)
+        every { nextStep.signInStep } returns AuthSignInStep.DONE
+        val done = mockk<AuthSignInResult>()
+        every { done.nextStep } returns nextStep
+        var attempts = 0
+        every { auth.signIn(any(), any(), any<AuthSignInOptions>(), any(), any()) } answers {
+            attempts++
+            if (attempts == 1) {
+                arg<Consumer<AuthException>>(4).accept(SignedInException())
+            } else {
+                arg<Consumer<AuthSignInResult>>(3).accept(done)
+            }
+        }
+        signOutAnswers(AWSCognitoAuthSignOutResult.CompleteSignOut)
+
+        assertTrue(repository.signIn("a@b.com", "pw") is SignInResult.Done)
+        assertEquals(2, attempts)
+        verify(exactly = 1) { auth.signOut(any<Consumer<AuthSignOutResult>>()) }
+    }
+
+    @Test
+    fun `a second already-signed-in error is returned, not retried again`() = runBlocking {
+        val error = SignedInException()
+        signInFails(error)
+        signOutAnswers(AWSCognitoAuthSignOutResult.CompleteSignOut)
+
+        assertEquals(SignInResult.Failure(error), repository.signIn("a@b.com", "pw"))
+        verify(exactly = 2) { auth.signIn(any(), any(), any<AuthSignInOptions>(), any(), any()) }
     }
 }

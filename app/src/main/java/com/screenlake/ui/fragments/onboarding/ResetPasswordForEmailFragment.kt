@@ -7,6 +7,7 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.view.inputmethod.InputMethodManager
+import androidx.core.os.bundleOf
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.fragment.app.Fragment
@@ -75,7 +76,10 @@ class ResetPasswordForEmailFragment : Fragment() {
             Observer {
                 if (it) {
                     hideKeyboard()
-                    findNavController().navigate(R.id.registerConfirmPasswordResetFragment)
+                    findNavController().navigate(
+                        R.id.registerConfirmPasswordResetFragment,
+                        bundleOf(RegisterConfirmPasswordResetFragment.ARG_EMAIL to email)
+                    )
                 }
             }
         )

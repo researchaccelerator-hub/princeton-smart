@@ -2,6 +2,7 @@ package com.screenlake.recorder.services.util
 
 import android.content.Context
 import com.screenlake.R
+import java.io.IOException
 
 /**
  * Provides human-readable, translatable error messages for AWS Cognito Auth exceptions, so the
@@ -24,7 +25,7 @@ object CognitoErrorHelper {
         val id = when {
             has("UsernameExistsException") -> R.string.cognito_error_username_exists
 
-            causeMentions(exception, "HTTP request") -> R.string.cognito_error_no_internet
+            isOffline(exception) -> R.string.cognito_error_no_internet
 
             has("InvalidPasswordException") -> R.string.cognito_error_invalid_password
 
@@ -32,7 +33,7 @@ object CognitoErrorHelper {
 
             has("CodeMismatchException") -> R.string.cognito_error_code_mismatch
 
-            has("ExpiredCodeException") -> R.string.cognito_error_code_expired
+            has("ExpiredCodeException") || has("CodeExpiredException") -> R.string.cognito_error_code_expired
 
             has("TooManyRequestsException") -> R.string.cognito_error_too_many_requests
 
@@ -77,10 +78,14 @@ object CognitoErrorHelper {
         }
     }
 
-    private fun causeMentions(exception: Exception, text: String): Boolean {
+    /**
+     * The request never reached Cognito: an I/O error in the cause chain, or the AWS SDK's
+     * "Unable to execute HTTP request" wording.
+     */
+    private fun isOffline(exception: Exception): Boolean {
         var cause: Throwable? = exception.cause
         while (cause != null) {
-            if (cause.message?.contains(text) == true) return true
+            if (cause is IOException || cause.message?.contains("HTTP request") == true) return true
             cause = cause.cause
         }
         return false

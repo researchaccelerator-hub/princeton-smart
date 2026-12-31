@@ -1,162 +1,138 @@
 package com.screenlake.recorder.upload
 
 import android.content.Context
-import androidx.test.core.app.ApplicationProvider
-import com.amazonaws.mobile.client.AWSMobileClient
-import com.amazonaws.mobile.client.Callback
-import com.amazonaws.mobile.client.UserStateDetails
+import aws.smithy.kotlin.runtime.auth.awscredentials.Credentials
+import com.amplifyframework.auth.exceptions.SessionExpiredException
 import com.screenlake.recorder.authentication.AuthRecoveryManager
 import com.screenlake.recorder.authentication.SignInOutcome
 import io.mockk.coEvery
 import io.mockk.coVerify
-import io.mockk.every
 import io.mockk.mockk
-import io.mockk.mockkStatic
-import io.mockk.slot
-import io.mockk.unmockkStatic
-import kotlinx.coroutines.runBlocking
+import java.net.UnknownHostException
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.test.runTest
-import org.junit.After
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
-import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
-/**
- * Runs under Robolectric (not a bare JVM test) because preparing an upload session calls
- * getCredProvider(), which builds a real JSONObject via
- * S3UploadGateway.buildAWSConfiguration() and calls the real (mocked-instance) AWSMobileClient.initialize().
- * A bare JVM test hits Android's stub org.json.JSONObject ("Method put ... not mocked");
- * Robolectric provides a working shadow so that path can actually run.
- */
+/** How the gateway loads credentials for an upload batch and recovers when it cannot. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [28])
 class S3UploadGatewayCredentialRecoveryTest {
 
     private val authRecoveryManager = mockk<AuthRecoveryManager>()
-    private lateinit var context: Context
-    private lateinit var mobileClient: AWSMobileClient
+    private val context = mockk<Context>(relaxed = true)
+    private val credentials = Credentials("AKIDEXAMPLE", "secret", "session-token")
 
-    @Before
-    fun setUp() {
-        context = ApplicationProvider.getApplicationContext()
-        mobileClient = mockk(relaxed = true)
-        mockkStatic(AWSMobileClient::class)
-        every { AWSMobileClient.getInstance() } returns mobileClient
-
-        // Simulate AWSMobileClient.initialize() completing immediately and successfully, so
-        // getCredProvider()'s latch counts down right away instead of waiting on a real callback.
-        val callbackSlot = slot<Callback<UserStateDetails?>>()
-        every { mobileClient.initialize(any(), any(), capture(callbackSlot)) } answers {
-            callbackSlot.captured.onResult(null)
+    private fun gateway(online: Boolean = true, load: suspend () -> Credentials) =
+        S3UploadGateway(authRecoveryManager).apply {
+            isOnline = { online }
+            loadCredentials = load
         }
 
-        every { mobileClient.credentials } throws RuntimeException("token cache expired")
-    }
-
-    @After
-    fun tearDown() {
-        unmockkStatic(AWSMobileClient::class)
-    }
+    private suspend fun failureOf(block: suspend () -> Unit): Throwable? = runCatching { block() }.exceptionOrNull()
 
     @Test
     fun `throws CredentialExpiredException when silent reauth fails`() = runTest {
         coEvery { authRecoveryManager.attemptSilentReauth() } returns SignInOutcome.REJECTED
+        val util = gateway { throw SessionExpiredException() }
 
-        val util = S3UploadGateway(authRecoveryManager).apply { isOnline = { true } }
+        val error = failureOf { util.presignedUploadUrl(context, "/tmp/file.zip", "some/upload/path.zip") }
 
-        assertThrows(CredentialExpiredException::class.java) {
-            runBlocking {
-                util.presignedUploadUrl(context, "/tmp/file.zip", "some/upload/path.zip")
-            }
-        }
+        assertTrue(error.toString(), error is CredentialExpiredException)
     }
 
     /**
-     * Regression test for a real device-testing finding: AWSMobileClient.getCredentials() can
-     * block forever (an un-timed-out internal latch, confirmed by decompiling the SDK) when the
-     * session has been revoked server-side. This simulates that hang directly with a
-     * CountDownLatch that never counts down, and proves presignedUploadUrl() still terminates
-     * (via the 15s timeout in checkCredentials()) instead of hanging forever. If the timeout
-     * mechanism regresses, this test times out at 30s rather than hanging the whole build.
-     */
-    @Test(timeout = 30_000)
-    fun `checkCredentials times out instead of hanging forever when the SDK call blocks`() = runTest {
-        val neverCountsDown = java.util.concurrent.CountDownLatch(1)
-        every { mobileClient.credentials } answers {
-            neverCountsDown.await()
-            error("unreachable — latch never counts down")
-        }
-        coEvery { authRecoveryManager.attemptSilentReauth() } returns SignInOutcome.REJECTED
-
-        val util = S3UploadGateway(authRecoveryManager).apply { isOnline = { true } }
-
-        assertThrows(CredentialExpiredException::class.java) {
-            runBlocking {
-                util.presignedUploadUrl(context, "/tmp/file.zip", "some/upload/path.zip")
-            }
-        }
-    }
-
-    /**
-     * The second hang site found in review was presigning, which called back into the SDK's
-     * credential provider for every file. Presigning now uses the credentials loaded once for the
-     * batch, so the SDK is asked for credentials once however many files are signed.
+     * A session revoked server-side once made the credential call block forever. The call is
+     * bounded by a timeout, so a hang ends in the same recovery as a failure.
      */
     @Test
-    fun `credentials are loaded once per batch, not once per file`() = runBlocking {
+    fun `a credential call that never answers times out instead of hanging`() = runTest {
+        coEvery { authRecoveryManager.attemptSilentReauth() } returns SignInOutcome.REJECTED
+        val util = gateway { awaitCancellation() }
+
+        val error = failureOf { util.presignedUploadUrl(context, "/tmp/file.zip", "some/upload/path.zip") }
+
+        assertTrue(error.toString(), error is CredentialExpiredException)
+    }
+
+    @Test
+    fun `credentials are loaded once per batch, not once per file`() = runTest {
         var calls = 0
-        every { mobileClient.credentials } answers {
+        val util = gateway {
             calls++
-            com.amazonaws.auth.BasicAWSCredentials("AKIDEXAMPLE", "secret")
+            credentials
         }
-        val util = S3UploadGateway(authRecoveryManager)
 
         util.prepareUploadSession(context)
         repeat(3) { util.presignedUploadUrl(context, "/tmp/file$it.zip", "some/upload/path$it.zip") }
 
         assertEquals(1, calls)
-        Unit
     }
 
     @Test
     fun `offline is a temporary failure and does not try a silent re-login`() = runTest {
-        val util = S3UploadGateway(authRecoveryManager).apply { isOnline = { false } }
+        val util = gateway(online = false) { throw SessionExpiredException() }
 
-        assertThrows(AwsTransientException::class.java) {
-            runBlocking { util.prepareUploadSession(context) }
-        }
+        val error = failureOf { util.prepareUploadSession(context) }
+
+        assertTrue(error.toString(), error is AwsTransientException)
         coVerify(exactly = 0) { authRecoveryManager.attemptSilentReauth() }
     }
 
     @Test
-    fun `a successful silent re-login recovers the batch`() = runBlocking {
+    fun `a network error loading credentials is a temporary failure and does not try a silent re-login`() = runTest {
+        val util = gateway { throw RuntimeException("fetch failed", UnknownHostException("cognito-identity")) }
+
+        val error = failureOf { util.prepareUploadSession(context) }
+
+        assertTrue(error.toString(), error is AwsTransientException)
+        coVerify(exactly = 0) { authRecoveryManager.attemptSilentReauth() }
+    }
+
+    @Test
+    fun `a successful silent re-login recovers the batch`() = runTest {
         var calls = 0
-        every { mobileClient.credentials } answers {
-            calls++
-            if (calls == 1) throw RuntimeException("token cache expired")
-            com.amazonaws.auth.BasicAWSCredentials("AKIDEXAMPLE", "secret")
-        }
         coEvery { authRecoveryManager.attemptSilentReauth() } returns SignInOutcome.SIGNED_IN
-        val util = S3UploadGateway(authRecoveryManager).apply { isOnline = { true } }
+        val util = gateway {
+            calls++
+            if (calls == 1) throw SessionExpiredException()
+            credentials
+        }
 
         util.prepareUploadSession(context)
 
         assertTrue(util.presignedUploadUrl(context, "/tmp/file.zip", "some/upload/path.zip").isNotEmpty())
-        Unit
+        assertEquals(2, calls)
     }
 
     @Test
     fun `an unreachable Cognito during silent re-login is a temporary failure`() = runTest {
         coEvery { authRecoveryManager.attemptSilentReauth() } returns SignInOutcome.UNAVAILABLE
-        val util = S3UploadGateway(authRecoveryManager).apply { isOnline = { true } }
+        val util = gateway { throw SessionExpiredException() }
 
-        assertThrows(AwsTransientException::class.java) {
-            runBlocking { util.prepareUploadSession(context) }
+        val error = failureOf { util.prepareUploadSession(context) }
+
+        assertTrue(error.toString(), error is AwsTransientException)
+    }
+
+    @Test
+    fun `refreshing after a rejected upload signs in again and loads new credentials`() = runTest {
+        var calls = 0
+        coEvery { authRecoveryManager.attemptSilentReauth() } returns SignInOutcome.SIGNED_IN
+        val util = gateway {
+            calls++
+            Credentials("AKID$calls", "secret", "token-$calls")
         }
+        util.prepareUploadSession(context)
+
+        util.refreshUploadSession(context)
+        val url = util.presignedUploadUrl(context, "/tmp/file.zip", "some/upload/path.zip")
+
+        coVerify(exactly = 1) { authRecoveryManager.attemptSilentReauth() }
+        assertTrue(url.contains("AKID2"))
     }
 }

@@ -3,9 +3,13 @@ package com.screenlake.recorder.authentication
 import com.amplifyframework.auth.AuthCategoryBehavior
 import com.amplifyframework.auth.AuthException
 import com.amplifyframework.auth.AuthUserAttributeKey
+import com.amplifyframework.auth.cognito.exceptions.invalidstate.SignedInException
+import com.amplifyframework.auth.cognito.exceptions.service.UserNotConfirmedException
 import com.amplifyframework.auth.cognito.options.AWSCognitoAuthSignInOptions
 import com.amplifyframework.auth.cognito.options.AuthFlowType
+import com.amplifyframework.auth.cognito.result.AWSCognitoAuthSignOutResult
 import com.amplifyframework.auth.options.AuthSignUpOptions
+import com.amplifyframework.auth.result.AuthSignOutResult
 import com.amplifyframework.auth.result.step.AuthSignInStep
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -36,8 +40,8 @@ sealed interface SignInResult {
 
 /**
  * The participant's Cognito account: sign-up and its confirmation code, sign-in, password reset
- * and sign-out. Screens and [CloudAuthentication] use this instead of calling Amplify, so the
- * Amplify 2.x migration (AC-1557 step 4.7) changes only the implementation.
+ * and sign-out. Screens and [CloudAuthentication] use this instead of calling Amplify, so a
+ * change of SDK changes only the implementation.
  *
  * Checking the current session stays in [com.screenlake.data.repository.AmplifyRepository], and
  * the silent re-login in [CognitoSessionAuthenticator].
@@ -49,17 +53,21 @@ interface AuthRepository {
 
     suspend fun resendSignUpCode(email: String): AuthResult
 
-    /** Signs in with SRP, the flow the app's Amplify configuration also sets as the default. */
+    /**
+     * Signs in with SRP, the flow the app's Amplify configuration also sets as the default. If a
+     * session is already open on the phone, it is signed out locally first.
+     */
     suspend fun signIn(email: String, password: String): SignInResult
 
     suspend fun resetPassword(email: String): AuthResult
 
-    suspend fun confirmResetPassword(newPassword: String, code: String): AuthResult
+    /** Sets [newPassword] for [email] with the [code] that [resetPassword] sent. */
+    suspend fun confirmResetPassword(email: String, newPassword: String, code: String): AuthResult
 
     suspend fun signOut(): AuthResult
 }
 
-/** [AuthRepository] on Amplify 1.x's callback API. */
+/** [AuthRepository] on Amplify 2.x's callback API. */
 @Singleton
 class AmplifyAuthRepository @Inject constructor(private val auth: AuthCategoryBehavior) : AuthRepository {
 
@@ -79,44 +87,73 @@ class AmplifyAuthRepository @Inject constructor(private val auth: AuthCategoryBe
             auth.resendSignUpCode(email, { onSuccess(it) }, onError)
         }
 
-    override suspend fun signIn(email: String, password: String): SignInResult = suspendCancellableCoroutine { cont ->
-        val options = AWSCognitoAuthSignInOptions.builder().authFlowType(AuthFlowType.USER_SRP_AUTH).build()
-        auth.signIn(
-            email,
-            password,
-            options,
-            { result ->
-                val nextStep = result.nextStep
-                if (nextStep.signInStep == AuthSignInStep.DONE) {
-                    cont.resume(SignInResult.Done(nextStep.toString()))
-                } else {
-                    log("Sign-in needs ${nextStep.signInStep}, additional info: ${nextStep.additionalInfo}")
-                    cont.resume(SignInResult.NextStep(nextStep.toString()))
-                }
-            },
-            { error ->
-                cont.resume(
-                    if (error is AuthException.UserNotConfirmedException) {
-                        SignInResult.UserNotConfirmed(error)
-                    } else {
-                        SignInResult.Failure(error)
-                    }
-                )
-            }
-        )
+    override suspend fun signIn(email: String, password: String): SignInResult {
+        val result = signInOnce(email, password)
+        if (result !is SignInResult.Failure || result.error !is SignedInException) return result
+        // Amplify 2.x refuses a sign-in while a session is open (Amplify 1.x replaced it). That
+        // session is stale, or the caller would not be signing in, so close it on the phone.
+        log("A session is already open; signing it out locally first")
+        signOutResult()
+        return signInOnce(email, password)
     }
+
+    private suspend fun signInOnce(email: String, password: String): SignInResult =
+        suspendCancellableCoroutine { cont ->
+            val options = AWSCognitoAuthSignInOptions.builder().authFlowType(AuthFlowType.USER_SRP_AUTH).build()
+            auth.signIn(
+                email,
+                password,
+                options,
+                { result ->
+                    val nextStep = result.nextStep
+                    if (nextStep.signInStep == AuthSignInStep.DONE) {
+                        cont.resume(SignInResult.Done(nextStep.toString()))
+                    } else {
+                        log("Sign-in needs ${nextStep.signInStep}, additional info: ${nextStep.additionalInfo}")
+                        cont.resume(SignInResult.NextStep(nextStep.toString()))
+                    }
+                },
+                { error ->
+                    cont.resume(
+                        if (error is UserNotConfirmedException) {
+                            SignInResult.UserNotConfirmed(error)
+                        } else {
+                            SignInResult.Failure(error)
+                        }
+                    )
+                }
+            )
+        }
 
     override suspend fun resetPassword(email: String): AuthResult = call("Password reset OK") { onSuccess, onError ->
         auth.resetPassword(email, { onSuccess(it) }, onError)
     }
 
-    override suspend fun confirmResetPassword(newPassword: String, code: String): AuthResult =
+    override suspend fun confirmResetPassword(email: String, newPassword: String, code: String): AuthResult =
         call("New password confirmed") { onSuccess, onError ->
-            auth.confirmResetPassword(newPassword, code, { onSuccess(null) }, onError)
+            auth.confirmResetPassword(email, newPassword, code, { onSuccess(null) }, onError)
         }
 
-    override suspend fun signOut(): AuthResult = call("Signed out") { onSuccess, onError ->
-        auth.signOut({ onSuccess(null) }, onError)
+    /**
+     * Signs out on the phone and asks Cognito to revoke the tokens. Only a failure to clear the
+     * phone's session is a failure; if only the revoke fails, the phone is still signed out.
+     */
+    override suspend fun signOut(): AuthResult = when (val result = signOutResult()) {
+        is AWSCognitoAuthSignOutResult.FailedSignOut -> AuthResult.Failure(result.exception)
+
+        is AWSCognitoAuthSignOutResult.PartialSignOut -> {
+            log("Signed out on the phone; Cognito did not confirm the token revoke")
+            AuthResult.Success
+        }
+
+        else -> {
+            log("Signed out")
+            AuthResult.Success
+        }
+    }
+
+    private suspend fun signOutResult(): AuthSignOutResult = suspendCancellableCoroutine { cont ->
+        auth.signOut { cont.resume(it) }
     }
 
     /**

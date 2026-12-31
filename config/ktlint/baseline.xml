@@ -104,7 +104,7 @@
         <error line="249" column="121" source="standard:max-line-length" />
     </file>
     <file name="src/test/java/com/screenlake/recorder/services/util/CognitoErrorHelperTest.kt">
-        <error line="122" column="121" source="standard:max-line-length" />
+        <error line="144" column="121" source="standard:max-line-length" />
     </file>
     <file name="src/test/java/com/screenlake/testapp/ExampleUnitTest.kt">
         <error line="3" column="1" source="standard:no-wildcard-imports" />

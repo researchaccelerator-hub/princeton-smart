@@ -61,3 +61,8 @@ class UsageAccessViewModel @Inject constructor(checks: PermissionChecks) :
 @HiltViewModel
 class PowerAccessViewModel @Inject constructor(checks: PermissionChecks) :
     PermissionStepViewModel(checks::isIgnoringBatteryOptimizations)
+
+/** The accessibility service, the last onboarding step before the home screen. */
+@HiltViewModel
+class AccessibilityAccessViewModel @Inject constructor(checks: PermissionChecks) :
+    PermissionStepViewModel(checks::isAccessibilityServiceEnabled)

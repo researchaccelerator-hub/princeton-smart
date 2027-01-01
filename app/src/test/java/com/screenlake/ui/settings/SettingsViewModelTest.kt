@@ -139,7 +139,7 @@ class SettingsViewModelTest {
         coVerifyOrder {
             accountRepository.clearPhone()
             accountRepository.signOutOfCloud()
-            accountRepository.removeSignedOutUser()
+            accountRepository.removeSignedOutUserOrMarkPending()
         }
         coVerify(exactly = 0) { accountRepository.prepareSignOutKeepingData(any()) }
     }
@@ -156,9 +156,24 @@ class SettingsViewModelTest {
             advanceUntilIdle()
             expectNoEvents()
         }
-        coVerify(exactly = 0) { accountRepository.removeSignedOutUser() }
+        coVerify(exactly = 0) { accountRepository.removeSignedOutUserOrMarkPending() }
         assertEquals(true, vm.state.value.failedSignOutDeletingData)
         assertTrue("the account change has ended", participantData.beginChange())
+    }
+
+    @Test
+    fun `a user row that cannot be removed after the cloud sign-out still signs out`() = runTest {
+        coEvery { accountRepository.removeSignedOutUserOrMarkPending() } returns false
+        val vm = viewModel()
+
+        vm.effects.test {
+            vm.onLogoutClicked()
+            vm.onDeleteDataChosen()
+            vm.onDeleteConfirmed()
+            advanceUntilIdle()
+            assertEquals(SettingsEffect.SignedOut(deletedData = true), awaitItem())
+        }
+        assertNull(vm.state.value.failedSignOutDeletingData)
     }
 
     @Test

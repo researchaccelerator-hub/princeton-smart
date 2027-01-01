@@ -62,7 +62,10 @@ class AuthRecoveryCoordinator(
         if (!repository.forceSignOutForCredentialExpiry(user)) {
             // Still signed in, with nothing removed: no longer pending, so a later upload run
             // that fails authentication tries again.
-            preferences(context).edit().remove(PREF_PENDING).commit()
+            // Nor is there anything to sign in again for: take back the notification and the
+            // in-app fallback shown above.
+            preferences(context).edit().remove(PREF_PENDING).remove(PREF_SHOW_IN_APP).commit()
+            notifications.cancelNotification(ConstantSettings.CREDENTIAL_EXPIRED_NOTIFICATION_ID)
             logRepository.saveLog("AUTH_RECOVERY_SIGN_OUT_FAILED", reason)
         }
     }

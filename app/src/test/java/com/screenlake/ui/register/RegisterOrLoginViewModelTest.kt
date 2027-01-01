@@ -2,8 +2,10 @@ package com.screenlake.ui.register
 
 import android.app.Application
 import androidx.test.core.app.ApplicationProvider
+import com.screenlake.data.repository.AccountRepository
 import com.screenlake.data.repository.UserRepository
 import io.mockk.coEvery
+import io.mockk.coVerify
 import io.mockk.mockk
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -28,6 +30,9 @@ class RegisterOrLoginViewModelTest {
     private val dispatcher = StandardTestDispatcher()
     private val userRepository = mockk<UserRepository>()
     private val setup = RegistrationSetup()
+    private val accountRepository = mockk<AccountRepository> {
+        coEvery { finishPendingLocalCleanup() } returns true
+    }
 
     @Before
     fun setUp() {
@@ -40,10 +45,14 @@ class RegisterOrLoginViewModelTest {
         Dispatchers.resetMain()
     }
 
-    private fun TestScope.viewModel(recovery: Boolean = false) =
-        RegisterOrLoginViewModel(ApplicationProvider.getApplicationContext(), userRepository, setup).also {
-            it.recoveryPending = { recovery }
-        }
+    private fun TestScope.viewModel(recovery: Boolean = false) = RegisterOrLoginViewModel(
+        ApplicationProvider.getApplicationContext(),
+        userRepository,
+        setup,
+        accountRepository
+    ).also {
+        it.recoveryPending = { recovery }
+    }
 
     @Test
     fun `nothing shows while a registration's setup runs, then the choices do`() = runTest(dispatcher) {
@@ -82,6 +91,19 @@ class RegisterOrLoginViewModelTest {
         runCurrent()
         assertEquals(ChooserState.TO_LOGIN, vm.state.value)
     }
+
+    @Test
+    fun `a sign-out's pending cleanup is finished before routing, and blocks recording while it fails`() =
+        runTest(dispatcher) {
+            coEvery { userRepository.userExists() } returns true
+            coEvery { accountRepository.finishPendingLocalCleanup() } returns false
+            val vm = viewModel()
+            vm.onShown()
+            runCurrent()
+            // The signed-out participant's user row is still there, but does not route to recording.
+            assertEquals(ChooserState.SHOW_CHOICES, vm.state.value)
+            coVerify(exactly = 1) { accountRepository.finishPendingLocalCleanup() }
+        }
 
     @Test
     fun `a new view decides once, and again after routing away and back`() = runTest(dispatcher) {

@@ -3,6 +3,7 @@ package com.screenlake.ui.register
 import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.screenlake.data.repository.AccountRepository
 import com.screenlake.data.repository.UserRepository
 import com.screenlake.recorder.services.AuthRecoveryCoordinator
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -41,7 +42,8 @@ enum class ChooserState {
 class RegisterOrLoginViewModel @Inject constructor(
     @ApplicationContext private val context: Context,
     private val userRepository: UserRepository,
-    private val registrationSetup: RegistrationSetup
+    private val registrationSetup: RegistrationSetup,
+    private val accountRepository: AccountRepository
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(ChooserState.WAITING_FOR_SETUP)
@@ -58,8 +60,12 @@ class RegisterOrLoginViewModel @Inject constructor(
         _state.value = ChooserState.WAITING_FOR_SETUP
         check = viewModelScope.launch {
             registrationSetup.finishOrStop()
+            // A sign-out that could not remove its user row finishes first: until it has, that
+            // row must not route to recording.
+            val cleanedUp = accountRepository.finishPendingLocalCleanup()
             _state.value = when {
                 recoveryPending() -> ChooserState.TO_LOGIN
+                !cleanedUp -> ChooserState.SHOW_CHOICES
                 userRepository.userExists() -> ChooserState.TO_RECORDING
                 else -> ChooserState.SHOW_CHOICES
             }

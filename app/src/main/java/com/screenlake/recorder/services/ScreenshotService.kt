@@ -35,6 +35,7 @@ import com.screenlake.data.database.entity.ScreenshotEntity
 import com.screenlake.data.database.entity.SessionTempEntity
 import com.screenlake.data.database.entity.UserEntity
 import com.screenlake.data.model.AppInfo
+import com.screenlake.data.repository.AccountRepository
 import com.screenlake.data.repository.CaptureStateRepository
 import com.screenlake.data.repository.LogRepository
 import com.screenlake.data.repository.ParticipantDataGate
@@ -435,6 +436,12 @@ class ScreenshotService :
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         try {
+            // A signed-out participant whose user row is still to be removed cannot record.
+            if (intent?.action != ACTION_STOP_SERVICE && AccountRepository.hasPendingLocalCleanup(this)) {
+                Timber.tag(TAG).w("Not starting: a sign-out's cleanup is pending.")
+                stopSelf(startId)
+                return START_NOT_STICKY
+            }
             if (intent != null) {
                 when (intent.action) {
                     ACTION_STOP_SERVICE -> handleStop(startId, intent.getBooleanExtra(EXTRA_SIGN_OUT, false))

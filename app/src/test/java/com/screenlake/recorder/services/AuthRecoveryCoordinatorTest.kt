@@ -75,10 +75,22 @@ class AuthRecoveryCoordinatorTest {
         fail(coordinator)
         assertFalse(AuthRecoveryCoordinator.isPending(context))
         coVerify { logRepository.saveLog("AUTH_RECOVERY_SIGN_OUT_FAILED", any()) }
+        assertNull("the notification is taken back", notification())
 
         fail(coordinator)
         assertTrue(AuthRecoveryCoordinator.isPending(context))
         coVerify(exactly = 2) { repository.forceSignOutForCredentialExpiry(user) }
+    }
+
+    @Test
+    fun `a failed forced sign-out leaves no in-app sign-in message`() = runTest {
+        grantNotifications(false)
+        every { repository.incrementCredentialFailureCount() } returns threshold
+        coEvery { repository.forceSignOutForCredentialExpiry(any()) } returns false
+
+        fail(AuthRecoveryCoordinator(context, repository, logRepository))
+
+        assertFalse(AuthRecoveryCoordinator.consumeInAppMessage(context))
     }
 
     @Test

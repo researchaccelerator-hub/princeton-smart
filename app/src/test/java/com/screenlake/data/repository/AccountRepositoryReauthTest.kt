@@ -338,4 +338,33 @@ class AccountRepositoryReauthTest {
         verify(exactly = 0) { credentialStore.clearCredentials() }
         assertFalse(repo.hasPendingReauthUser())
     }
+
+    @Test
+    fun `a removal that fails after the cloud sign-out is left marked, and the next start finishes it`() = runBlocking {
+        val repo = buildRepository()
+        val context: Context = ApplicationProvider.getApplicationContext()
+        coEvery { userDao.deleteUser() } throws IllegalStateException("db") andThen Unit
+
+        assertFalse(repo.removeSignedOutUserOrMarkPending())
+        assertTrue(AccountRepository.hasPendingLocalCleanup(context))
+
+        assertTrue(repo.finishPendingLocalCleanup())
+        assertFalse(AccountRepository.hasPendingLocalCleanup(context))
+        coVerify(exactly = 2) { userDao.deleteUser() }
+
+        // Nothing pending: nothing to do.
+        assertTrue(repo.finishPendingLocalCleanup())
+        coVerify(exactly = 2) { userDao.deleteUser() }
+    }
+
+    @Test
+    fun `a failed keep-data sign-out's owner marker is cleared by a later delete-data sign-out`() = runBlocking {
+        val repo = buildRepository()
+        repo.prepareSignOutKeepingData(outgoingUser("participant@example.com"))
+        assertTrue(repo.hasPendingReauthUser())
+
+        repo.clearPhone()
+
+        assertFalse(repo.hasPendingReauthUser())
+    }
 }

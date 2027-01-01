@@ -18,6 +18,7 @@ import com.screenlake.recorder.services.ScreenshotService
 import java.io.File
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.coroutines.CancellationException
 import timber.log.Timber
 
 /**
@@ -87,10 +88,42 @@ class AccountRepository @Inject constructor(
         captureState.postInitialRunState()
         captureState.resetCapturedThisRun()
 
+        // All data is gone, so no reconnect or ownership marker (left by an earlier failed
+        // keep-data sign-out, say) may outlive it.
+        clearPendingReauthMarkers(context.getSharedPreferences(CREDENTIAL_RECOVERY_PREFS, Context.MODE_PRIVATE))
         // The account is left: the sign-out removes it (removeSignedOutUser) only once the cloud
         // sign-out has succeeded, so a failure anywhere leaves the participant fully signed in,
         // with the user row the home screen needs, and sign-out can be retried.
     }
+
+    /**
+     * After a successful cloud sign-out the participant is signed out, whatever happens here:
+     * removes the signed-out user, or, if that fails, leaves it marked (committed first) so the
+     * next start finishes it ([finishPendingLocalCleanup]) before anything else.
+     *
+     * @return true when the user was removed.
+     */
+    suspend fun removeSignedOutUserOrMarkPending(): Boolean {
+        setPendingLocalCleanup(context, true)
+        return try {
+            removeSignedOutUser()
+            setPendingLocalCleanup(context, false)
+            true
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            logRepository.saveLog("LOCAL_CLEANUP_PENDING", e.javaClass.simpleName)
+            false
+        }
+    }
+
+    /**
+     * Retries the removal a signed-out participant's sign-out left pending.
+     *
+     * @return true when nothing is left pending.
+     */
+    suspend fun finishPendingLocalCleanup(): Boolean =
+        !hasPendingLocalCleanup(context) || removeSignedOutUserOrMarkPending()
 
     /**
      * The last step of a manual sign-out, after the cloud sign-out succeeded: forgets the
@@ -366,6 +399,20 @@ class AccountRepository @Inject constructor(
 
     companion object {
         private const val CREDENTIAL_RECOVERY_PREFS = "credential_recovery_prefs"
+        private const val PENDING_LOCAL_CLEANUP_KEY = "pending_local_cleanup"
+
+        /**
+         * Whether a signed-out participant's user row is still to be removed. Nothing may
+         * record or route to the signed-in screens until it is.
+         */
+        fun hasPendingLocalCleanup(context: Context): Boolean =
+            context.getSharedPreferences(CREDENTIAL_RECOVERY_PREFS, Context.MODE_PRIVATE)
+                .getBoolean(PENDING_LOCAL_CLEANUP_KEY, false)
+
+        private fun setPendingLocalCleanup(context: Context, pending: Boolean) {
+            context.getSharedPreferences(CREDENTIAL_RECOVERY_PREFS, Context.MODE_PRIVATE)
+                .edit().putBoolean(PENDING_LOCAL_CLEANUP_KEY, pending).commit()
+        }
         private const val CREDENTIAL_FAILURE_COUNT_KEY = "consecutive_credential_failures"
         private const val PENDING_REAUTH_USER_KEY = "pending_reauth_user_email"
         private const val PENDING_REAUTH_EMAIL_HASH_KEY = "pending_reauth_email_hash"

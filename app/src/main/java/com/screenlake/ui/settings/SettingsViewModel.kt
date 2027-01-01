@@ -245,7 +245,8 @@ class SettingsViewModel @Inject constructor(
     }
 
     /**
-     * Signs out of the cloud account and, only if that worked, removes the user row.
+     * Signs out of the cloud account and, only if that worked, removes the user row (or leaves
+     * it marked for the next start).
      *
      * @return null when signed out, otherwise why the sign-out failed.
      */
@@ -253,13 +254,8 @@ class SettingsViewModel @Inject constructor(
         if (!accountRepository.signOutOfCloud()) return "SignOutFailed"
         // Logged while the user row is still there, so the entry names the participant.
         logRepository.saveLog(if (deleteLocalData) ConstantSettings.LOGGED_OUT else "MANUAL_LOGOUT_DATA_RETAINED", "")
-        try {
-            accountRepository.removeSignedOutUser()
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            return e.javaClass.simpleName
-        }
+        // Signed out from here on: a failed removal is left marked and finished on the next start.
+        accountRepository.removeSignedOutUserOrMarkPending()
         markLoggedIn(false)
         return null
     }

@@ -19,6 +19,7 @@ import com.screenlake.data.repository.AccessibilityEventRepository
 import com.screenlake.data.repository.CaptureStateRepository
 import com.screenlake.data.repository.LogRepository
 import com.screenlake.data.repository.PackageEventRepository
+import com.screenlake.data.repository.ParticipantDataGate
 import com.screenlake.data.repository.ScreenshotRepository
 import com.screenlake.data.repository.ScreenshotZipRepository
 import com.screenlake.data.repository.SessionRepository
@@ -360,7 +361,8 @@ class ZipFileWorkerOutputCharacterizationTest {
                 accessibilityRepository,
                 mockk<PackageEventRepository>(relaxed = true),
                 sessionRepository,
-                CaptureStateRepository()
+                CaptureStateRepository(),
+                ParticipantDataGate()
             )
         })
         .build()

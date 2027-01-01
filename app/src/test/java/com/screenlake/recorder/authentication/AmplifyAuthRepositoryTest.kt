@@ -32,6 +32,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
@@ -330,6 +331,41 @@ class AmplifyAuthRepositoryTest {
         delay(200)
 
         verify(exactly = 0) { auth.signIn("second@b.com", any(), any(), any(), any()) }
+    }
+
+    @Test
+    fun `a sign-in whose caller was cancelled never runs, even before the caller's wait resumes`() = runBlocking {
+        val firstCallback = CompletableDeferred<Consumer<AuthSignInResult>>()
+        every { auth.signIn("first@b.com", any(), any(), any(), any()) } answers { firstCallback.complete(arg(3)) }
+        every { auth.signIn("second@b.com", any(), any(), any(), any()) } answers {
+            error("the cancelled sign-in must not reach Amplify")
+        }
+        val first = async(Dispatchers.Default) { repository.signIn("first@b.com", "pw") }
+        val answerFirst = firstCallback.await()
+
+        // The second caller runs on its own thread, which is then kept busy: its cancelled wait
+        // cannot resume (and record that it gave up) until the first sign-in has finished.
+        val callerThread = Executors.newSingleThreadExecutor()
+        val callerDispatcher = callerThread.asCoroutineDispatcher()
+        val second = async(callerDispatcher) { repository.signIn("second@b.com", "old-pw") }
+        delay(100)
+        val holdCaller = java.util.concurrent.CountDownLatch(1)
+        callerThread.execute { holdCaller.await() }
+        try {
+            second.cancel()
+
+            val done = mockk<AuthNextSignInStep>(relaxed = true)
+            every { done.signInStep } returns AuthSignInStep.DONE
+            answerFirst.accept(mockk<AuthSignInResult> { every { nextStep } returns done })
+            assertTrue(first.await() is SignInResult.Done)
+            delay(200)
+
+            verify(exactly = 0) { auth.signIn("second@b.com", any(), any(), any(), any()) }
+        } finally {
+            // Released however the test ends, so the cancelled caller can finish.
+            holdCaller.countDown()
+            callerThread.shutdown()
+        }
     }
 
     /**

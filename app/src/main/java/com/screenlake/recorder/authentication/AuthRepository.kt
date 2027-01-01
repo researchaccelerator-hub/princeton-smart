@@ -23,6 +23,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.sync.withLock
 import timber.log.Timber
@@ -248,7 +249,9 @@ class AmplifyAuthRepository @Inject constructor(
      *
      * With [skipIfAbandoned], a job whose caller stopped waiting before its turn does nothing when
      * its turn comes, so an abandoned sign-in never runs later with stale credentials. Once it has
-     * started, it runs to the end.
+     * started, it runs to the end. The caller's job is checked too: a cancelled caller is known at
+     * once, while the flag is only set once its cancelled wait resumes, which can be after the
+     * job's turn has come.
      */
     private suspend fun <R, T> underSessionLock(
         skipIfAbandoned: Boolean,
@@ -256,6 +259,7 @@ class AmplifyAuthRepository @Inject constructor(
         block: suspend (R) -> T
     ): T {
         val abandoned = AtomicBoolean(false)
+        val callerJob = currentCoroutineContext()[Job]
         val job = synchronized(queueLock) {
             // [reserve] runs with the place in the queue taken, as one step (no suspension here).
             val reserved = reserve()
@@ -264,7 +268,7 @@ class AmplifyAuthRepository @Inject constructor(
             appScope.async(start = CoroutineStart.LAZY) {
                 // Ends however the previous operation ended, failed or cancelled included.
                 previous?.join()
-                if (skipIfAbandoned && abandoned.get()) {
+                if (skipIfAbandoned && (abandoned.get() || callerJob?.isCancelled == true)) {
                     log("The caller stopped waiting before its turn in the session queue; skipping")
                     throw CancellationException("Abandoned before it started")
                 }

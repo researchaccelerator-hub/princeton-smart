@@ -2,6 +2,8 @@ package com.screenlake.data.repository
 
 import android.app.Application
 import android.content.Context
+import android.content.ContextWrapper
+import android.content.SharedPreferences
 import androidx.test.core.app.ApplicationProvider
 import com.screenlake.data.database.dao.PanelDao
 import com.screenlake.data.database.dao.UserDao
@@ -17,13 +19,17 @@ import io.mockk.coVerify
 import io.mockk.coVerifyOrder
 import io.mockk.mockk
 import io.mockk.verify
+import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -54,8 +60,12 @@ class AccountRepositoryReauthTest {
 
     private val captureState = CaptureStateRepository()
 
-    private fun buildRepository(): AccountRepository {
-        val context: Context = ApplicationProvider.getApplicationContext()
+    private val logRepository = mockk<LogRepository>(relaxed = true)
+
+    @After
+    fun forgetPhaseInMemory() = AccountRepository.forgetPhaseInMemory()
+
+    private fun buildRepository(context: Context = ApplicationProvider.getApplicationContext()): AccountRepository {
         userDao = mockk(relaxed = true)
         screenshotRepository = mockk(relaxed = true)
         screenshotZipRepository = mockk(relaxed = true)
@@ -72,7 +82,7 @@ class AccountRepositoryReauthTest {
             userDao = userDao,
             cloudAuthentication = cloudAuthentication,
             captureState = captureState,
-            logRepository = mockk(relaxed = true),
+            logRepository = logRepository,
             accessibilityEventRepository = accessibilityEventRepository,
             packageEventRepository = packageEventRepository,
             sessionRepository = sessionRepository,
@@ -508,4 +518,137 @@ class AccountRepositoryReauthTest {
 
         assertFalse(repo.hasPendingReauthUser())
     }
+
+    @Test
+    fun `the forced sign-out removes the user only once the recording has stopped writing`() = runTest {
+        val repo = buildRepository()
+        val context: Context = ApplicationProvider.getApplicationContext()
+        captureState.onCaptureServiceCreated()
+
+        val result = async { repo.forceSignOutForCredentialExpiry(outgoingUser("participant@example.com")) }
+        runCurrent()
+        coVerify(exactly = 0) { userDao.deleteUser() }
+        assertEquals(SignOutPhase.CLEANUP_PENDING, AccountRepository.signOutPhase(context))
+
+        captureState.onCaptureServiceDestroyed()
+        assertTrue(result.await())
+        coVerify(exactly = 1) { userDao.deleteUser() }
+        assertEquals(SignOutPhase.NONE, AccountRepository.signOutPhase(context))
+    }
+
+    @Test
+    fun `a recording that does not stop in time leaves the forced sign-out pending until it does`() = runTest {
+        val repo = buildRepository()
+        val context: Context = ApplicationProvider.getApplicationContext()
+        captureState.onCaptureServiceCreated()
+
+        // Signed out, with the cleanup left for later.
+        assertTrue(repo.forceSignOutForCredentialExpiry(outgoingUser("participant@example.com")))
+        assertEquals(SignOutPhase.CLEANUP_PENDING, AccountRepository.signOutPhase(context))
+        coVerify(exactly = 0) { userDao.deleteUser() }
+
+        // Still busy: settling the phase waits too, and leaves it pending.
+        assertFalse(repo.resolveSignOutPhase())
+        coVerify(exactly = 0) { userDao.deleteUser() }
+
+        captureState.onCaptureServiceDestroyed()
+        assertTrue(repo.resolveSignOutPhase())
+        coVerify(exactly = 1) { userDao.deleteUser() }
+    }
+
+    @Test
+    fun `a sign-out phase that cannot be saved stops the sign-out before the cloud is asked`() = runBlocking {
+        val context = CommitFailingContext { key, value ->
+            key == "sign_out_phase" &&
+                value == SignOutPhase.SIGNING_OUT.name
+        }
+        val repo = buildRepository(context)
+
+        assertFalse(repo.forceSignOutForCredentialExpiry(outgoingUser("participant@example.com")))
+
+        coVerify(exactly = 0) { authRepository.signOut() }
+        assertEquals(SignOutPhase.NONE, AccountRepository.signOutPhase(context))
+        assertFalse(repo.hasPendingReauthUser())
+        coVerify { logRepository.saveLog("SIGN_OUT_FAILED", "PhaseWriteFailed") }
+    }
+
+    @Test
+    fun `an owner marker that cannot be saved stops the forced sign-out before the cloud is asked`() = runBlocking {
+        val context = CommitFailingContext { key, _ -> key == "pending_reauth_user_email" }
+        val repo = buildRepository(context)
+
+        assertFalse(repo.forceSignOutForCredentialExpiry(outgoingUser("participant@example.com")))
+
+        coVerify(exactly = 0) { authRepository.signOut() }
+        assertEquals(SignOutPhase.NONE, AccountRepository.signOutPhase(context))
+        coVerify { logRepository.saveLog("SIGN_OUT_FAILED", "OwnerWriteFailed") }
+    }
+
+    @Test
+    fun `an owner marker that cannot be saved fails the sign-out that keeps data`() = runBlocking {
+        val context = CommitFailingContext { key, _ -> key == "pending_reauth_user_email" }
+        val repo = buildRepository(context)
+
+        try {
+            repo.prepareSignOutKeepingData(outgoingUser("participant@example.com"))
+            fail("expected the sign-out to fail")
+        } catch (expected: IllegalStateException) {
+            assertEquals("OwnerWriteFailed", expected.message)
+        }
+        assertFalse(repo.hasPendingReauthUser())
+    }
+
+    @Test
+    fun `after the cloud sign-out, a cleanup phase that cannot be saved is held in memory`() = runBlocking {
+        val context = CommitFailingContext { key, value ->
+            key == "sign_out_phase" && value == SignOutPhase.CLEANUP_PENDING.name
+        }
+        val repo = buildRepository(context)
+        coEvery { userDao.deleteUser() } throws IllegalStateException("db")
+
+        assertTrue(repo.forceSignOutForCredentialExpiry(outgoingUser("participant@example.com")))
+
+        // Signed out with the cleanup pending for this process; the saved phase is still
+        // SIGNING_OUT, so after a kill the next start asks the real session.
+        assertEquals(SignOutPhase.CLEANUP_PENDING, AccountRepository.signOutPhase(context))
+        assertTrue(AccountRepository.isSignOutUnfinished(context))
+        AccountRepository.forgetPhaseInMemory()
+        assertEquals(SignOutPhase.SIGNING_OUT, AccountRepository.signOutPhase(context))
+    }
+}
+
+/** A context whose SharedPreferences commits fail (and save nothing) when [fails] matches a value put. */
+private class CommitFailingContext(private val fails: (key: String, value: String?) -> Boolean) :
+    ContextWrapper(ApplicationProvider.getApplicationContext<Context>()) {
+    override fun getSharedPreferences(name: String?, mode: Int): SharedPreferences =
+        FailingPreferences(super.getSharedPreferences(name, mode), fails)
+}
+
+private class FailingPreferences(
+    private val delegate: SharedPreferences,
+    private val fails: (String, String?) -> Boolean
+) : SharedPreferences by delegate {
+    override fun edit(): SharedPreferences.Editor = FailingEditor(delegate.edit(), fails)
+}
+
+private class FailingEditor(
+    private val delegate: SharedPreferences.Editor,
+    private val fails: (String, String?) -> Boolean
+) : SharedPreferences.Editor by delegate {
+    private var failing = false
+
+    override fun putString(key: String, value: String?): SharedPreferences.Editor = apply {
+        if (fails(key, value)) failing = true
+        delegate.putString(key, value)
+    }
+
+    override fun putBoolean(key: String, value: Boolean): SharedPreferences.Editor = apply {
+        delegate.putBoolean(key, value)
+    }
+
+    override fun putInt(key: String, value: Int): SharedPreferences.Editor = apply { delegate.putInt(key, value) }
+
+    override fun remove(key: String): SharedPreferences.Editor = apply { delegate.remove(key) }
+
+    override fun commit(): Boolean = if (failing) false else delegate.commit()
 }

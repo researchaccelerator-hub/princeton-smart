@@ -3,6 +3,7 @@ package com.screenlake.data.repository
 import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
+import androidx.annotation.VisibleForTesting
 import com.screenlake.MainActivity
 import com.screenlake.R
 import com.screenlake.data.database.dao.PanelDao
@@ -20,6 +21,8 @@ import java.io.File
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
 import timber.log.Timber
 
 /**
@@ -109,6 +112,13 @@ class AccountRepository @Inject constructor(
      */
     suspend fun removeSignedOutUserOrMarkPending(): Boolean {
         setSignOutPhase(context, SignOutPhase.CLEANUP_PENDING)
+        // The recording's own writes (the Stop, OCR, the final session save) are not counted by
+        // the gate: they must be finished first, or their rows could land after the removal.
+        // Still busy: left pending, and the next start (or login) finishes it.
+        if (!awaitCaptureIdle()) {
+            logRepository.saveLog("LOCAL_CLEANUP_PENDING", "CaptureBusy")
+            return false
+        }
         return try {
             removeSignedOutUser()
             setSignOutPhase(context, SignOutPhase.NONE)
@@ -154,6 +164,10 @@ class AccountRepository @Inject constructor(
         }
         return (outcome as? ParticipantDataGate.ChangeOutcome.Done)?.value ?: AccountEntry.SIGN_OUT_IN_PROGRESS
     }
+
+    /** Waits, at most [CAPTURE_IDLE_WAIT_MS], until nothing of the recording can still write. */
+    private suspend fun awaitCaptureIdle(): Boolean =
+        withTimeoutOrNull(CAPTURE_IDLE_WAIT_MS) { captureState.captureIdle.first { it } } != null
 
     /** Settles the phase; runs only inside an account change. */
     private suspend fun settleSignOutPhase(): Boolean = when (signOutPhase(context)) {
@@ -270,7 +284,13 @@ class AccountRepository @Inject constructor(
     suspend fun forceSignOutForCredentialExpiry(currentUser: UserEntity?): Boolean {
         // Whose data it is, committed before the cloud is asked: a kill at any point after the
         // cloud sign-out still finds the owner when the next start finishes the sign-out.
-        recordPendingReauthUser(currentUser)
+        // Not saved: no sign-out. The participant stays signed in, and recovery tries again on a
+        // later upload run.
+        if (!recordPendingReauthUser(currentUser)) {
+            clearPendingReauthMarkers(context.getSharedPreferences(CREDENTIAL_RECOVERY_PREFS, Context.MODE_PRIVATE))
+            logRepository.saveLog("SIGN_OUT_FAILED", "OwnerWriteFailed")
+            return false
+        }
         // The cloud sign-out comes next: if it fails, nothing is left changed and recovery
         // tries again on a later upload run.
         if (!signOutOfCloud()) return false
@@ -279,7 +299,9 @@ class AccountRepository @Inject constructor(
         MainActivity.isLoggedOut.postValue(true)
         MainActivity.isLoggedIn.postValue(false)
         stopActiveRecording()
-        // Signed out from here on: a failed removal is finished on the next start.
+        // Signed out from here on. The removal waits for the recording to stop writing; if it
+        // cannot finish now (still busy, or it fails), the sign-out stays CLEANUP_PENDING and the
+        // next start finishes it.
         removeSignedOutUserOrMarkPending()
         return true
     }
@@ -292,12 +314,22 @@ class AccountRepository @Inject constructor(
     suspend fun signOutOfCloud(): Boolean {
         // Committed before asking, so a kill before the answer is settled on the next start
         // (resolveSignOutPhase) instead of trusting the user row.
-        setSignOutPhase(context, SignOutPhase.SIGNING_OUT)
+        // Not saved: the cloud is not asked, and the participant stays signed in.
+        if (!setSignOutPhase(context, SignOutPhase.SIGNING_OUT)) {
+            setSignOutPhase(context, SignOutPhase.NONE)
+            clearPendingReauthMarkers(context.getSharedPreferences(CREDENTIAL_RECOVERY_PREFS, Context.MODE_PRIVATE))
+            logRepository.saveLog("SIGN_OUT_FAILED", "PhaseWriteFailed")
+            return false
+        }
         return when (val result = authRepository.signOut()) {
             AuthResult.Success -> {
                 // Committed at once: from here the participant is signed out, and only the local
-                // cleanup is left.
-                setSignOutPhase(context, SignOutPhase.CLEANUP_PENDING)
+                // cleanup is left. Not saved: still signed out with cleanup pending, held in
+                // memory for this process; after a kill the next start asks the real session
+                // (the saved phase is still SIGNING_OUT).
+                if (!setSignOutPhase(context, SignOutPhase.CLEANUP_PENDING)) {
+                    logRepository.saveLog("SIGN_OUT_PHASE_IN_MEMORY", SignOutPhase.CLEANUP_PENDING.name)
+                }
                 onCloudSignedOut()
                 true
             }
@@ -339,7 +371,12 @@ class AccountRepository @Inject constructor(
      * ([removeSignedOutUser]).
      */
     suspend fun prepareSignOutKeepingData(currentUser: UserEntity?) {
-        recordPendingReauthUser(currentUser)
+        // Not saved: the sign-out fails (the caller keeps the participant signed in), since
+        // nothing would record whose data is left on the phone.
+        if (!recordPendingReauthUser(currentUser)) {
+            clearPendingReauthMarkers(context.getSharedPreferences(CREDENTIAL_RECOVERY_PREFS, Context.MODE_PRIVATE))
+            throw IllegalStateException("OwnerWriteFailed")
+        }
         stopActiveRecording()
     }
 
@@ -414,11 +451,12 @@ class AccountRepository @Inject constructor(
         return email.isNotBlank() && pendingUser != normalizeEmail(email)
     }
 
-    private fun recordPendingReauthUser(user: UserEntity?) {
+    /** @return false if the marker could not be saved; true when saved or there is no one to record. */
+    private fun recordPendingReauthUser(user: UserEntity?): Boolean {
         val email = user?.email
-        if (email.isNullOrBlank()) return
+        if (email.isNullOrBlank()) return true
         val prefs = context.getSharedPreferences(CREDENTIAL_RECOVERY_PREFS, Context.MODE_PRIVATE)
-        prefs.edit()
+        return prefs.edit()
             .putString(PENDING_REAUTH_USER_KEY, normalizeEmail(email))
             .putString(PENDING_REAUTH_EMAIL_HASH_KEY, user.emailHash)
             .putString(PENDING_REAUTH_TENANT_ID_KEY, user.tenantId)
@@ -471,9 +509,22 @@ class AccountRepository @Inject constructor(
         private const val CREDENTIAL_RECOVERY_PREFS = "credential_recovery_prefs"
         private const val SIGN_OUT_PHASE_KEY = "sign_out_phase"
 
+        /**
+         * A phase whose write was not saved, held for this process. After a kill the saved phase
+         * is settled on the next start as usual: a SIGNING_OUT left on disk is settled from the
+         * real session, a CLEANUP_PENDING by retrying the removal.
+         */
+        @Volatile
+        private var phaseInMemory: SignOutPhase? = null
+
+        @VisibleForTesting
+        internal fun forgetPhaseInMemory() {
+            phaseInMemory = null
+        }
+
         /** Where a sign-out is, committed at each step so a killed process resumes it. */
         fun signOutPhase(context: Context): SignOutPhase =
-            context.getSharedPreferences(CREDENTIAL_RECOVERY_PREFS, Context.MODE_PRIVATE)
+            phaseInMemory ?: context.getSharedPreferences(CREDENTIAL_RECOVERY_PREFS, Context.MODE_PRIVATE)
                 .getString(SIGN_OUT_PHASE_KEY, null)
                 ?.let { stored -> SignOutPhase.entries.firstOrNull { it.name == stored } }
                 ?: SignOutPhase.NONE
@@ -484,10 +535,17 @@ class AccountRepository @Inject constructor(
          */
         fun isSignOutUnfinished(context: Context): Boolean = signOutPhase(context) != SignOutPhase.NONE
 
-        private fun setSignOutPhase(context: Context, phase: SignOutPhase) {
-            context.getSharedPreferences(CREDENTIAL_RECOVERY_PREFS, Context.MODE_PRIVATE)
+        /** @return false if not saved: [phase] is then held in memory for this process. */
+        private fun setSignOutPhase(context: Context, phase: SignOutPhase): Boolean {
+            val saved = context.getSharedPreferences(CREDENTIAL_RECOVERY_PREFS, Context.MODE_PRIVATE)
                 .edit().putString(SIGN_OUT_PHASE_KEY, phase.name).commit()
+            phaseInMemory = if (saved) null else phase
+            return saved
         }
+
+        /** How long a sign-out's cleanup waits for the recording to stop writing. */
+        private const val CAPTURE_IDLE_WAIT_MS = 10_000L
+
         private const val CREDENTIAL_FAILURE_COUNT_KEY = "consecutive_credential_failures"
         private const val PENDING_REAUTH_USER_KEY = "pending_reauth_user_email"
         private const val PENDING_REAUTH_EMAIL_HASH_KEY = "pending_reauth_email_hash"

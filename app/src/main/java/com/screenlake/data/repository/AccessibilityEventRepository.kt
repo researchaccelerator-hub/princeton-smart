@@ -18,8 +18,12 @@ import kotlinx.coroutines.launch
  */
 interface AccessibilityEventRepository {
 
-    /** Writes on the application scope and returns at once, so it can be called from any thread. */
-    fun save(event: AccessibilityEventEntity)
+    /**
+     * Writes on the application scope and returns at once, so it can be called from any thread.
+     * [expectedGeneration]: the gate's generation when the caller queued this event (see
+     * [ParticipantDataGate.generation]); the event is dropped if an account change has begun since.
+     */
+    fun save(event: AccessibilityEventEntity, expectedGeneration: Long? = null)
 
     /** Writes synchronously: call it off the main thread. */
     fun saveAll(events: List<AccessibilityEventEntity>)
@@ -54,8 +58,8 @@ class RoomAccessibilityEventRepository @Inject constructor(
 
     // Both count as writers of participant data from the call, so a sign-out waits for an insert
     // already asked for, and an event during a sign-out is dropped rather than left behind.
-    override fun save(event: AccessibilityEventEntity) {
-        if (!participantData.tryEnter()) return
+    override fun save(event: AccessibilityEventEntity, expectedGeneration: Long?) {
+        if (!participantData.tryEnter(expectedGeneration)) return
         // On completion, so the count is released even if the job is cancelled before it starts.
         appScope.launch(ioDispatcher) { accessibilityEventDao.save(event) }
             .invokeOnCompletion { participantData.exit() }

@@ -21,6 +21,7 @@ import com.screenlake.data.database.entity.UserEntity
 import com.screenlake.data.enums.BehavioralEvents
 import com.screenlake.data.repository.AccessibilityEventRepository
 import com.screenlake.data.repository.CaptureStateRepository
+import com.screenlake.data.repository.ParticipantDataGate
 import com.screenlake.data.repository.UserRepository
 import com.screenlake.di.ApplicationScope
 import com.screenlake.recorder.behavior.TrackingManager
@@ -71,6 +72,9 @@ class TouchAccessibilityService : AccessibilityService() {
 
     @Inject
     lateinit var captureState: CaptureStateRepository
+
+    @Inject
+    lateinit var participantData: ParticipantDataGate
 
     @Inject
     @ApplicationScope
@@ -239,9 +243,12 @@ class TouchAccessibilityService : AccessibilityService() {
 
     @RequiresApi(Build.VERSION_CODES.R)
     private fun startService() {
+        // Captured now, when the run is queued: its first writes come after a suspending user
+        // lookup, and must not land if an account change began in between.
+        val generation = participantData.generation()
         job = appScope.launch(ioDispatcher?.plus(handler) ?: Dispatchers.IO) {
             try {
-                startAccessibilityService()
+                startAccessibilityService(generation)
             } catch (e: CancellationException) {
                 Timber.d("Accessibility Service Job Cancelled")
             }
@@ -253,7 +260,8 @@ class TouchAccessibilityService : AccessibilityService() {
     }
 
     @RequiresApi(Build.VERSION_CODES.R)
-    private suspend fun startAccessibilityService() {
+    private suspend fun startAccessibilityService(queuedGeneration: Long) {
+        var generation = queuedGeneration
         user = getUser()
         saveEvent(
             AccessibilityEventEntity(
@@ -262,7 +270,8 @@ class TouchAccessibilityService : AccessibilityService() {
                 eventType = "SESSION_START",
                 appIntervalId = appIntervalId,
                 accessibilitySessionId = appAccessibilitySessionId
-            )
+            ),
+            generation
         )
 
         sessionStartTime = Instant.now().epochSecond
@@ -277,6 +286,15 @@ class TouchAccessibilityService : AccessibilityService() {
                 appIntervalId = UUID.randomUUID().toString()
             } else {
                 firstRun = false
+            }
+
+            // An account change since the last pass: what this run read about the account is
+            // stale. Read it again (generation first, so a change during the read is seen on the
+            // next pass) and write nothing in this pass.
+            if (participantData.generation() != generation) {
+                generation = participantData.generation()
+                user = getUser()
+                continue
             }
 
             if (captureState.isRunning != true) {
@@ -315,7 +333,8 @@ class TouchAccessibilityService : AccessibilityService() {
                         appIntervalId = appIntervalId,
                         accessibilitySessionId = appAccessibilitySessionId,
                         packageName = packageName.toString()
-                    )
+                    ),
+                    generation
                 )
                 continue
             }
@@ -328,9 +347,10 @@ class TouchAccessibilityService : AccessibilityService() {
         }
     }
 
-    // Through the repository, which drops it during a sign-out (see ParticipantDataGate).
-    private fun saveEvent(event: AccessibilityEventEntity) {
-        accessibilityEventRepository.save(event)
+    // Through the repository, which drops it during a sign-out, or once [generation] is no
+    // longer current (see ParticipantDataGate).
+    private fun saveEvent(event: AccessibilityEventEntity, generation: Long) {
+        accessibilityEventRepository.save(event, generation)
     }
 
     private suspend fun getUser(): UserEntity? = userRepository.getUser()

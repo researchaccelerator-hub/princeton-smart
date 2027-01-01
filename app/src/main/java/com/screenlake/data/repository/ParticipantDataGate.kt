@@ -26,6 +26,11 @@ import kotlinx.coroutines.withTimeoutOrNull
  * While a sign-out is unfinished ([AccountRepository.isSignOutUnfinished]: its cloud answer is not
  * known yet, or the signed-out user is still to be removed), writers are refused too.
  *
+ * Work queued before it is admitted (a coroutine that suspends first, say) captures [generation]
+ * when it is queued and passes it to [shared] or [tryEnter]: every account change moves the
+ * generation on, so work queued under the old account is refused once a change has begun, even if
+ * the change has already ended when the work gets there.
+ *
  * Long writers check [changing] between batches, so they stop early rather than hold up a sign-out.
  * The recording's own writes are not counted here: a sign-out stops the recording and waits for
  * them first ([CaptureStateRepository.captureIdle]).
@@ -39,6 +44,7 @@ class ParticipantDataGate(private val cleanupPending: () -> Boolean = { false })
     private val lock = Any()
     private var changeInProgress = false
     private var activeWriters = 0
+    private var generation = 0L
     private val writers = MutableStateFlow(0)
 
     /** How many writers are running. */
@@ -48,12 +54,17 @@ class ParticipantDataGate(private val cleanupPending: () -> Boolean = { false })
     /** An account change is in progress: writers refuse to start and stop at their next check. */
     val changing: StateFlow<Boolean> = _changing.asStateFlow()
 
+    /** The account generation now: moves on when an account change begins and when it ends. */
+    fun generation(): Long = synchronized(lock) { generation }
+
     /**
      * Enters as a writer; false while an account change is in progress or a sign-out's cleanup
-     * is pending. Pair with [exit].
+     * is pending, or if [expectedGeneration] (captured when the work was queued) is no longer
+     * current. Pair with [exit].
      */
-    fun tryEnter(): Boolean = synchronized(lock) {
+    fun tryEnter(expectedGeneration: Long? = null): Boolean = synchronized(lock) {
         if (changeInProgress || cleanupPending()) return false
+        if (expectedGeneration != null && expectedGeneration != generation) return false
         activeWriters++
         writers.value = activeWriters
         true
@@ -66,10 +77,11 @@ class ParticipantDataGate(private val cleanupPending: () -> Boolean = { false })
 
     /**
      * Runs [block] as a writer of participant data, or returns null (without running it) during
-     * an account change or while a sign-out's cleanup is pending.
+     * an account change, while a sign-out's cleanup is pending, or once [expectedGeneration] is
+     * no longer current.
      */
-    suspend fun <T> shared(block: suspend () -> T): T? {
-        if (!tryEnter()) return null
+    suspend fun <T> shared(expectedGeneration: Long? = null, block: suspend () -> T): T? {
+        if (!tryEnter(expectedGeneration)) return null
         try {
             return block()
         } finally {
@@ -81,6 +93,7 @@ class ParticipantDataGate(private val cleanupPending: () -> Boolean = { false })
     fun beginChange(): Boolean = synchronized(lock) {
         if (changeInProgress) return false
         changeInProgress = true
+        generation++
         _changing.value = true
         true
     }
@@ -91,6 +104,7 @@ class ParticipantDataGate(private val cleanupPending: () -> Boolean = { false })
 
     fun endChange() = synchronized(lock) {
         changeInProgress = false
+        generation++
         _changing.value = false
     }
 

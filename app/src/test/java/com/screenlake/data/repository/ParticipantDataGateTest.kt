@@ -129,4 +129,30 @@ class ParticipantDataGateTest {
         pending = false
         assertEquals("written", gate.shared { "written" })
     }
+
+    @Test
+    fun `work queued before an account change is refused later, even after the change has ended`() = runTest {
+        val gate = ParticipantDataGate()
+        val queued = gate.generation()
+
+        assertTrue(gate.beginChange())
+        gate.endChange()
+
+        assertNull(gate.shared(expectedGeneration = queued) { "written" })
+        assertFalse(gate.tryEnter(queued))
+        // Work queued now, under the current generation, is admitted.
+        assertEquals("written", gate.shared(expectedGeneration = gate.generation()) { "written" })
+        // And work that captured nothing is unaffected.
+        assertEquals("written", gate.shared { "written" })
+    }
+
+    @Test
+    fun `work queued during an account change is refused once the change has ended`() = runTest {
+        val gate = ParticipantDataGate()
+        assertTrue(gate.beginChange())
+        val queued = gate.generation()
+        gate.endChange()
+
+        assertNull(gate.shared(expectedGeneration = queued) { "written" })
+    }
 }

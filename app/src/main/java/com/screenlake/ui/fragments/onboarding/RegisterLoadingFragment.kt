@@ -49,11 +49,13 @@ class RegisterLoadingFragment : Fragment() {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
                 viewModel.effects.collect { effect ->
                     when (effect) {
-                        // Loading leaves the back stack: Back from info must not return to it.
+                        // The participant is registered now: the whole account flow (chooser, login,
+                        // registration, this screen) leaves the back stack, so Back can never lead
+                        // to a second login or registration while this one's setup still runs.
                         RegisterLoadingEffect.OpenInfo -> findNavController().navigate(
                             R.id.screenlakeInfoFragment,
                             null,
-                            navOptions { popUpTo(R.id.registerLoadingFragment) { inclusive = true } }
+                            navOptions { popUpTo(R.id.nav_graph) { inclusive = true } }
                         )
                     }
                 }

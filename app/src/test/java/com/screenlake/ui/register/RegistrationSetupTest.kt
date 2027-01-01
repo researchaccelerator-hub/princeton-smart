@@ -80,6 +80,26 @@ class RegistrationSetupTest {
     }
 
     @Test
+    fun `cancelling a queued setup does not hide the earlier one still running`() = runTest {
+        val firstDone = CompletableDeferred<Unit>()
+        setup.launch(backgroundScope) { firstDone.await() }
+        val second = setup.launch(backgroundScope) { }
+        runCurrent()
+        // The queued second setup is stopped while the first still runs.
+        second.cancel()
+        runCurrent()
+
+        val login = launch { setup.finishOrStop() }
+        advanceTimeBy(5_000)
+        assertFalse("the login still waits for the first setup", login.isCompleted)
+
+        firstDone.complete(Unit)
+        runCurrent()
+        advanceUntilIdle()
+        assertTrue(login.isCompleted)
+    }
+
+    @Test
     fun `with no setup running a login goes straight on`() = runTest {
         setup.finishOrStop()
         assertEquals(0L, testScheduler.currentTime)

@@ -96,7 +96,10 @@ class ZipFileWorker @AssistedInject constructor(
 
         return try {
             runId = UUID.randomUUID().toString()
-            if (isRunning) {
+            if (captureState.accountChanging.value) {
+                Timber.tag(TAG).d("Signing out: not zipping.")
+                Result.success()
+            } else if (isRunning) {
                 Timber.tag(TAG).w("zipUpScreenshots already running.")
                 logRepository.saveLog("runId $runId", "zipUpScreenshots already running.")
                 Result.success()
@@ -119,8 +122,10 @@ class ZipFileWorker @AssistedInject constructor(
             isRunning = false
             mutex.unlock()
             // Upload what was zipped, and earlier zips even if this run failed. Uploads wait for
-            // a network and do nothing while no participant is signed in.
-            UploadWorker.enqueue(applicationContext)
+            // a network and do nothing while no participant is signed in. Not while signing out.
+            if (!captureState.accountChanging.value) {
+                UploadWorker.enqueue(applicationContext)
+            }
         }
     }
 
@@ -146,8 +151,10 @@ class ZipFileWorker @AssistedInject constructor(
         Timber.tag(TAG).d("Found $screenshotCount to zip. Batch is set to ${ConstantSettings.getBatch()}")
 
         val path = (if (testing) file?.path else applicationContext.filesDir?.path) ?: ""
+        if (captureState.accountChanging.value) return
         writeLogsToCsv(path)
 
+        if (captureState.accountChanging.value) return
         processPendingPackageEvents(path)
 
         // Initial offset and count tracking
@@ -157,8 +164,8 @@ class ZipFileWorker @AssistedInject constructor(
             userObj = userObj ?: withContext(Dispatchers.IO) { userRepository.getUser() }
             var hasMoreScreenshots = true
 
-            // Loop until all screenshots are processed
-            while (hasMoreScreenshots) {
+            // Loop until all screenshots are processed, or a sign-out starts (checked per batch).
+            while (hasMoreScreenshots && !captureState.accountChanging.value) {
                 val zipFileId = UUID.randomUUID() // New UUID for each batch
                 val csvFiles = mutableListOf<File>()
                 val imageFiles = mutableListOf<File>()

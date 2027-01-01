@@ -13,6 +13,7 @@ import com.screenlake.data.repository.UserRepository
 import com.screenlake.recorder.authentication.CloudAuthentication
 import com.screenlake.recorder.constants.ConstantSettings
 import com.screenlake.recorder.constants.ConstantSettings.SCREENSHOT_MAPPING
+import com.screenlake.recorder.services.ExportWork
 import com.screenlake.recorder.services.RecordingState
 import com.screenlake.recorder.services.ScreenshotService
 import com.screenlake.ui.register.RegistrationSetup
@@ -93,6 +94,7 @@ class SettingsViewModel @Inject constructor(
     internal var isLoggedOut: () -> MutableLiveData<Boolean> = { MainActivity.isLoggedOut }
     internal var markLoggedIn: (Boolean) -> Unit = { MainActivity.isLoggedIn.postValue(it) }
     internal var clearRecordingState: () -> Unit = { RecordingState.clearForSignOut(context) }
+    internal var stopExportWork: suspend () -> Unit = { ExportWork.cancelAndAwaitIdle(context) }
 
     internal var stopRecordingIfRunning: () -> Unit = {
         // Only reach a service that is running. A Stop ends the service, and startService() on a
@@ -158,56 +160,73 @@ class SettingsViewModel @Inject constructor(
     private fun signOut(deleteLocalData: Boolean) {
         if (_state.value.signingOut) return
         _state.value = SettingsUiState(signingOut = true, signOutFailures = _state.value.signOutFailures)
+        // From here until the sign-out ends (signed out, failed or abandoned), nothing queues
+        // zip or upload work and the workers stop at their next check.
+        captureState.setAccountChanging(true)
         viewModelScope.launch {
-            // Recording stops first, so nothing new is captured while the data is dealt with.
-            // A registration's setup still running (it signs in and saves the new participant's
-            // credentials) must finish or be stopped first, or it could write after this
-            // sign-out and sign the participant back in.
-            registrationSetup.finishOrStop()
-            clearRecordingState()
-            stopRecordingIfRunning()
-            // The Stop, OCR and the final session save write asynchronously: wait until nothing
-            // of the recording can write, or their rows could land after the data step and stay
-            // behind. Covers a Stop joined to an earlier one and OCR already running.
-            val idle = withTimeoutOrNull(STOP_WAIT_MS) { captureState.captureIdle.first { it } }
-            if (idle == null) {
-                failSignOut(deleteLocalData, "StopTimeout")
-                return@launch
-            }
-            // Fail closed: the data steps come before the sign-out, and if one fails the
-            // participant stays signed in. Signing out with the old participant's rows or user row
-            // left behind could let them be packaged under the next account.
             try {
-                if (deleteLocalData) {
-                    accountRepository.clearPhone()
-                } else {
-                    // Keeps data and records who it belongs to; the same account signing in
-                    // again uploads it, a different account wipes it after a warning.
-                    // A failed lookup fails the sign-out. No user row is accepted only when the
-                    // data's owner is already recorded (a retry after a step that deleted it).
-                    val user = if (userRepository.userExists()) {
-                        userRepository.getUser()
-                    } else {
-                        check(accountRepository.hasPendingReauthUser()) {
-                            "No user row and no recorded owner for the data"
-                        }
-                        null
-                    }
-                    accountRepository.signOutKeepingData(user)
-                    logRepository.saveLog("MANUAL_LOGOUT_DATA_RETAINED", "")
-                }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                // The exception type only: its message could name files or the participant.
-                failSignOut(deleteLocalData, e.javaClass.simpleName)
-                return@launch
+                signOutSteps(deleteLocalData)
+            } finally {
+                captureState.setAccountChanging(false)
             }
-            cloudAuthentication.signOut(isLoggedOut())
-            markLoggedIn(false)
-            delay(SIGN_OUT_PAUSE_MS)
-            _effects.send(SettingsEffect.SignedOut(deleteLocalData))
         }
+    }
+
+    private suspend fun signOutSteps(deleteLocalData: Boolean) {
+        // Recording stops first, so nothing new is captured while the data is dealt with.
+        // A registration's setup still running (it signs in and saves the new participant's
+        // credentials) must finish or be stopped first, or it could write after this
+        // sign-out and sign the participant back in.
+        registrationSetup.finishOrStop()
+        clearRecordingState()
+        stopRecordingIfRunning()
+        // The Stop, OCR and the final session save write asynchronously: wait until nothing
+        // of the recording can write, or their rows could land after the data step and stay
+        // behind. Covers a Stop joined to an earlier one and OCR already running.
+        val idle = withTimeoutOrNull(STOP_WAIT_MS) { captureState.captureIdle.first { it } }
+        if (idle == null) {
+            failSignOut(deleteLocalData, "StopTimeout")
+            return
+        }
+        // OCR could queue a zip while the recording stopped, and a zip or upload worker can
+        // write rows and zips: cancel what is queued and wait for a running one to stop.
+        if (withTimeoutOrNull(EXPORT_WAIT_MS) { stopExportWork() } == null) {
+            failSignOut(deleteLocalData, "ExportWorkTimeout")
+            return
+        }
+        // Fail closed: the data steps come before the sign-out, and if one fails the
+        // participant stays signed in. Signing out with the old participant's rows or user row
+        // left behind could let them be packaged under the next account.
+        try {
+            if (deleteLocalData) {
+                accountRepository.clearPhone()
+            } else {
+                // Keeps data and records who it belongs to; the same account signing in
+                // again uploads it, a different account wipes it after a warning.
+                // A failed lookup fails the sign-out. No user row is accepted only when the
+                // data's owner is already recorded (a retry after a step that deleted it).
+                val user = if (userRepository.userExists()) {
+                    userRepository.getUser()
+                } else {
+                    check(accountRepository.hasPendingReauthUser()) {
+                        "No user row and no recorded owner for the data"
+                    }
+                    null
+                }
+                accountRepository.signOutKeepingData(user)
+                logRepository.saveLog("MANUAL_LOGOUT_DATA_RETAINED", "")
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            // The exception type only: its message could name files or the participant.
+            failSignOut(deleteLocalData, e.javaClass.simpleName)
+            return
+        }
+        cloudAuthentication.signOut(isLoggedOut())
+        markLoggedIn(false)
+        delay(SIGN_OUT_PAUSE_MS)
+        _effects.send(SettingsEffect.SignedOut(deleteLocalData))
     }
 
     internal companion object {
@@ -216,5 +235,8 @@ class SettingsViewModel @Inject constructor(
 
         /** How long sign-out waits for the recording to stop and its writers to finish. */
         const val STOP_WAIT_MS = 10_000L
+
+        /** How long sign-out waits for a running zip or upload worker to stop (one file or batch). */
+        const val EXPORT_WAIT_MS = 60_000L
     }
 }

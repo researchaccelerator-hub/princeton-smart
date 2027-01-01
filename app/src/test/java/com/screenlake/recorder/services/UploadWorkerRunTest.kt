@@ -141,29 +141,81 @@ class UploadWorkerRunTest {
     @Test
     fun `a zip error ends the run without failing a queued zip`() = runBlocking {
         coEvery { screenshotRepository.getScreenshotCount() } throws IllegalStateException("broken row")
-        val zipWorker = TestListenableWorkerBuilder<ZipFileWorker>(context)
-            .setWorkerFactory(object : WorkerFactory() {
-                override fun createWorker(
-                    appContext: Context,
-                    workerClassName: String,
-                    workerParameters: WorkerParameters
-                ): ListenableWorker = ZipFileWorker(
-                    appContext,
-                    workerParameters,
-                    userRepository,
-                    zipRepository,
-                    screenshotRepository,
-                    logRepository,
-                    mockk<AccessibilityEventRepository>(relaxed = true),
-                    mockk<PackageEventRepository>(relaxed = true),
-                    mockk<SessionRepository>(relaxed = true),
-                    CaptureStateRepository()
-                )
-            })
-            .build()
 
-        assertEquals(ListenableWorker.Result.success(), zipWorker.doWork())
+        assertEquals(ListenableWorker.Result.success(), zipWorker().doWork())
     }
+
+    @Test
+    fun `no zip is made while a sign-out is in progress`() = runBlocking {
+        captureState.setAccountChanging(true)
+
+        assertEquals(ListenableWorker.Result.success(), zipWorker().doWork())
+
+        // Nothing is read, so no CSV, zip or row is written.
+        coVerify(exactly = 0) { screenshotRepository.getScreenshotCount() }
+        coVerify(exactly = 0) { screenshotRepository.getPaginateScreenshotsById(any(), any(), any()) }
+    }
+
+    @Test
+    fun `no upload runs while a sign-out is in progress`() = runBlocking {
+        captureState.setAccountChanging(true)
+
+        assertEquals(ListenableWorker.Result.success(), worker().doWork())
+
+        coVerify(exactly = 0) { handler.prepareUploadSession() }
+        coVerify(exactly = 0) { handler.uploadFile(any(), any(), any(), any(), any()) }
+    }
+
+    @Test
+    fun `an upload run stops between files when a sign-out starts`() = runBlocking {
+        coEvery { zipRepository.getZipsToUpload() } returns listOf(zip(1), zip(2))
+        coEvery { handler.uploadFile(any(), any(), any(), any(), any()) } answers {
+            captureState.setAccountChanging(true) // the sign-out starts during the first file
+            UploadResult.SUCCESS
+        }
+
+        assertEquals(ListenableWorker.Result.success(), worker().doWork())
+
+        // The first file finished; the second was not started.
+        coVerify(exactly = 1) { handler.uploadFile(any(), any(), any(), any(), any()) }
+    }
+
+    @Test
+    fun `a sign-out cancels waiting on-demand runs`() = runBlocking {
+        WorkManagerTestInitHelper.initializeTestWorkManager(
+            context,
+            Configuration.Builder().setExecutor(SynchronousExecutor()).build()
+        )
+        // Waits for a network, so it stays queued.
+        OnDemandWork.requestNow(context, UploadWorker.UPLOAD_ON_DEMAND_WORK, UploadWorker::request)
+
+        ExportWork.cancelAndAwaitIdle(context)
+
+        val infos = WorkManager.getInstance(context)
+            .getWorkInfosForUniqueWork(UploadWorker.UPLOAD_ON_DEMAND_WORK).get()
+        assertEquals(listOf(WorkInfo.State.CANCELLED), infos.map { it.state })
+    }
+
+    private fun zipWorker(): ZipFileWorker = TestListenableWorkerBuilder<ZipFileWorker>(context)
+        .setWorkerFactory(object : WorkerFactory() {
+            override fun createWorker(
+                appContext: Context,
+                workerClassName: String,
+                workerParameters: WorkerParameters
+            ): ListenableWorker = ZipFileWorker(
+                appContext,
+                workerParameters,
+                userRepository,
+                zipRepository,
+                screenshotRepository,
+                logRepository,
+                mockk<AccessibilityEventRepository>(relaxed = true),
+                mockk<PackageEventRepository>(relaxed = true),
+                mockk<SessionRepository>(relaxed = true),
+                captureState
+            )
+        })
+        .build()
 
     private fun zip(id: Int): ScreenshotZipEntity {
         val file = File(context.cacheDir, "zip_$id.zip").apply { writeText("data") }

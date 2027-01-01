@@ -1969,6 +1969,10 @@ class ScreenshotService :
     }
 
     private suspend fun enqueueZipAndUpload() {
+        if (captureState.accountChanging.value) {
+            Timber.d("ScreenshotService: signing out, not enqueueing zip and upload")
+            return
+        }
         // After a sign-out the user record is gone, and the zip step needs it. The rows stay for
         // the same account to export after signing back in.
         if (!userRepository.userExists()) {

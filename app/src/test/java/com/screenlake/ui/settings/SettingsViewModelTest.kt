@@ -80,7 +80,11 @@ class SettingsViewModelTest {
         markLoggedIn = { steps += "loggedIn=$it" }
         clearRecordingState = { steps += "clearRecording" }
         stopRecordingIfRunning = { steps += "stopRecording" }
+        stopExportWork = { exportWorkStopped.await() }
     }
+
+    /** Completes when no zip or upload worker is running; already so unless a test says otherwise. */
+    private var exportWorkStopped = CompletableDeferred(Unit)
 
     @Test
     fun `logout offers the choice, and delete asks to confirm`() {
@@ -302,6 +306,40 @@ class SettingsViewModelTest {
 
         assertNull(vm.state.value.failedSignOutDeletingData)
         coVerify(exactly = 1) { accountRepository.signOutKeepingData(any()) }
+    }
+
+    @Test
+    fun `a running zip or upload worker delays the data step until it stops`() = runTest {
+        exportWorkStopped = CompletableDeferred()
+        val vm = viewModel()
+
+        vm.onDeleteConfirmed()
+        advanceTimeBy(5_000)
+        coVerify(exactly = 0) { accountRepository.clearPhone() }
+        // Meanwhile nothing queues export work and running workers stop at their next check.
+        assertTrue(captureState.accountChanging.value)
+
+        exportWorkStopped.complete(Unit)
+        advanceUntilIdle()
+        coVerify(exactly = 1) { accountRepository.clearPhone() }
+        assertFalse(captureState.accountChanging.value)
+    }
+
+    @Test
+    fun `a zip or upload worker that does not stop in time fails the sign-out closed`() = runTest {
+        exportWorkStopped = CompletableDeferred()
+        val vm = viewModel()
+
+        vm.onDeleteConfirmed()
+        advanceTimeBy(SettingsViewModel.EXPORT_WAIT_MS + 1)
+        runCurrent()
+
+        assertEquals(true, vm.state.value.failedSignOutDeletingData)
+        coVerify(exactly = 0) { accountRepository.clearPhone() }
+        verify(exactly = 0) { cloudAuthentication.signOut(any()) }
+        verify { logRepository.saveLogInBackground("SIGN_OUT_DATA_STEP_FAILED", "ExportWorkTimeout") }
+        // Export work can run again; Retry sets the flag again.
+        assertFalse(captureState.accountChanging.value)
     }
 
     @Test

@@ -131,6 +131,11 @@ class UploadWorker @AssistedInject constructor(
             }
             isRunning = true
 
+            if (captureState.accountChanging.value) {
+                Timber.tag(TAG).d("Signing out: not uploading.")
+                return Result.success()
+            }
+
             if (AuthRecoveryCoordinator.isPending(applicationContext)) {
                 WorkerProgressManager.updateProgress("Upload paused: sign in again to resume. Collected data is safe.")
                 return Result.success()
@@ -272,7 +277,7 @@ class UploadWorker @AssistedInject constructor(
     private suspend fun uploadZipFilesAsync(): UploadSummary = withContext(Dispatchers.IO) {
         val summary = UploadSummary()
         val attempted = mutableSetOf<String>()
-        while (true) {
+        while (!captureState.accountChanging.value) {
             val pending = (screenshotZipRepository.getZipsToUpload() + getLocalLogFiles())
                 .distinctBy { it.file }
                 .filter { attemptKey(it) !in attempted }
@@ -300,6 +305,8 @@ class UploadWorker @AssistedInject constructor(
         // The per-run limit counts successful uploads only, so files that keep failing (for
         // example a missing invite code) never stop the files after them from being tried.
         for ((index, zip) in pending.withIndex()) {
+            // A sign-out started: stop between files (a file's upload is not cut off).
+            if (captureState.accountChanging.value) break
             if (summary.succeeded >= MAX_UPLOADS_PER_RUN) {
                 summary.remainingAfterRun = pending.size - index
                 break

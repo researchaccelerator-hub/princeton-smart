@@ -26,6 +26,8 @@ import com.screenlake.recorder.utilities.AndroidPermissionChecks
 import com.screenlake.recorder.utilities.AppIcons
 import com.screenlake.recorder.utilities.PackageManagerAppIcons
 import com.screenlake.recorder.utilities.PermissionChecks
+import com.screenlake.ui.record.RecordingCommands
+import com.screenlake.ui.record.ServiceRecordingCommands
 import dagger.Binds
 import dagger.Module
 import dagger.hilt.InstallIn
@@ -44,6 +46,9 @@ internal abstract class RepositoryModule {
 
     @Binds
     abstract fun bindAppIcons(impl: PackageManagerAppIcons): AppIcons
+
+    @Binds
+    abstract fun bindRecordingCommands(impl: ServiceRecordingCommands): RecordingCommands
 
     @Binds
     abstract fun bindAccessibilityEventRepository(impl: RoomAccessibilityEventRepository): AccessibilityEventRepository

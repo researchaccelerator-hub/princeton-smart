@@ -35,7 +35,8 @@ class AccountRepositoryCredentialFailureTest {
             screenshotRepository = mockk(relaxed = true),
             screenshotZipRepository = mockk(relaxed = true),
             authRepository = mockk(relaxed = true),
-            credentialStore = mockk(relaxed = true)
+            credentialStore = mockk(relaxed = true),
+            cloudSession = mockk(relaxed = true)
         )
     }
 

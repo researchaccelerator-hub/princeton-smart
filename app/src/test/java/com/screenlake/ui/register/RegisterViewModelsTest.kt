@@ -5,6 +5,7 @@ import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import app.cash.turbine.test
 import com.screenlake.R
+import com.screenlake.data.repository.AccountRepository
 import com.screenlake.data.repository.AmplifyRepository
 import com.screenlake.recorder.authentication.AuthRepository
 import com.screenlake.recorder.authentication.AuthResult
@@ -39,6 +40,9 @@ class RegisterViewModelsTest {
     private val context: Context = ApplicationProvider.getApplicationContext()
     private val authRepository = mockk<AuthRepository>()
     private val amplifyRepository = mockk<AmplifyRepository>()
+    private val accountRepository = mockk<AccountRepository> {
+        coEvery { resolveSignOutPhase() } returns true
+    }
     private var heldEmail = ""
     private var heldPassword = ""
     private var heldCode = ""
@@ -67,9 +71,10 @@ class RegisterViewModelsTest {
             emailTaken = taken
         }
 
-    private fun passwordViewModel() = RegisterPasswordViewModel(context, authRepository, amplifyRepository).apply {
-        isConnected = { connected }
-    }
+    private fun passwordViewModel() =
+        RegisterPasswordViewModel(context, authRepository, amplifyRepository, accountRepository).apply {
+            isConnected = { connected }
+        }
 
     // Email and invite code
 
@@ -199,6 +204,19 @@ class RegisterViewModelsTest {
         assertEquals(R.string.password_must_include_a_special_character, PasswordRules.firstProblem("Abc1"))
         assertEquals(R.string.password_must_be_8_characters_long, PasswordRules.firstProblem("Ab1!"))
         assertNull(PasswordRules.firstProblem("Abcdef1!"))
+    }
+
+    @Test
+    fun `no account is created while the last sign-out is unfinished`() = runTest {
+        heldEmail = "a@b.com"
+        coEvery { accountRepository.resolveSignOutPhase() } returns false
+        val vm = passwordViewModel()
+
+        vm.effects.test {
+            vm.onNextClicked("Abcdef1!", "Abcdef1!")
+            assertTrue(awaitItem() is RegisterPasswordEffect.ShowSignUpError)
+        }
+        coVerify(exactly = 0) { authRepository.signUp(any(), any()) }
     }
 
     @Test

@@ -528,6 +528,7 @@
     <!-- Added after the sign-up error when the account already exists -->
     <string name="signup_account_exists_hint">If your account is not confirmed, log in normally with your email and password and your confirmation code will be re-sent.</string>
     <string name="retry">Retry</string>
+    <string name="sign_out_cleanup_failed">Your last sign-out could not finish on this phone. Check your internet connection and that the phone has free storage, then try again.</string>
     <string name="sign_out_failed">Signing out could not finish, so you are still signed in. Recording has stopped: start it again from the home screen, or try signing out again.</string>
     <string name="restricted_app_save_failed">That change could not be saved. Please try again.</string>
     <string name="upload_queue_failed">The upload could not be started. Please try again.</string>

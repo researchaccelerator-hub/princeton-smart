@@ -23,8 +23,8 @@ import kotlinx.coroutines.withTimeoutOrNull
  *   writers already running have finished, does its data step, and calls [endChange]. Only one
  *   change runs at a time: a second [beginChange] is refused, so the two sign-outs never overlap.
  *
- * While a signed-out participant's user row is still to be removed ([AccountRepository.hasPendingLocalCleanup]),
- * nobody is signed in and writers are refused too, until that cleanup has finished.
+ * While a sign-out is unfinished ([AccountRepository.isSignOutUnfinished]: its cloud answer is not
+ * known yet, or the signed-out user is still to be removed), writers are refused too.
  *
  * Long writers check [changing] between batches, so they stop early rather than hold up a sign-out.
  * The recording's own writes are not counted here: a sign-out stops the recording and waits for
@@ -34,7 +34,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 class ParticipantDataGate(private val cleanupPending: () -> Boolean = { false }) {
 
     @Inject
-    constructor(@ApplicationContext context: Context) : this({ AccountRepository.hasPendingLocalCleanup(context) })
+    constructor(@ApplicationContext context: Context) : this({ AccountRepository.isSignOutUnfinished(context) })
 
     private val lock = Any()
     private var changeInProgress = false

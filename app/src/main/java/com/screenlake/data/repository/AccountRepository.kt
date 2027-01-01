@@ -11,6 +11,7 @@ import com.screenlake.data.database.entity.UserEntity
 import com.screenlake.recorder.authentication.AuthRepository
 import com.screenlake.recorder.authentication.AuthResult
 import com.screenlake.recorder.authentication.CloudAuthentication
+import com.screenlake.recorder.authentication.CloudSessionCheck
 import com.screenlake.recorder.authentication.CredentialStore
 import com.screenlake.recorder.constants.ConstantSettings
 import com.screenlake.recorder.services.RecordingState
@@ -41,7 +42,8 @@ class AccountRepository @Inject constructor(
     private val screenshotRepository: ScreenshotRepository,
     private val screenshotZipRepository: ScreenshotZipRepository,
     private val authRepository: AuthRepository,
-    private val credentialStore: CredentialStore
+    private val credentialStore: CredentialStore,
+    private val cloudSession: CloudSessionCheck
 ) {
 
     private val framesPerSecondConst: Double = ScreenshotService.framesPerSecondConst
@@ -97,17 +99,18 @@ class AccountRepository @Inject constructor(
     }
 
     /**
-     * After a successful cloud sign-out the participant is signed out, whatever happens here:
-     * removes the signed-out user, or, if that fails, leaves it marked (committed first) so the
-     * next start finishes it ([finishPendingLocalCleanup]) before anything else.
+     * After a confirmed cloud sign-out the participant is signed out, whatever happens here. The
+     * phase is already [SignOutPhase.CLEANUP_PENDING] (committed by [signOutOfCloud]): removes
+     * the signed-out user and ends the sign-out, or leaves it pending for the next start
+     * ([resolveSignOutPhase]).
      *
      * @return true when the user was removed.
      */
     suspend fun removeSignedOutUserOrMarkPending(): Boolean {
-        setPendingLocalCleanup(context, true)
+        setSignOutPhase(context, SignOutPhase.CLEANUP_PENDING)
         return try {
             removeSignedOutUser()
-            setPendingLocalCleanup(context, false)
+            setSignOutPhase(context, SignOutPhase.NONE)
             true
         } catch (e: CancellationException) {
             throw e
@@ -118,12 +121,35 @@ class AccountRepository @Inject constructor(
     }
 
     /**
-     * Retries the removal a signed-out participant's sign-out left pending.
+     * Settles a sign-out left unfinished (the app was killed, or its cleanup failed). Run before
+     * anything trusts the user row: at start, and before a login or registration.
+     * - [SignOutPhase.SIGNING_OUT]: the cloud answer was never seen. Asks Amplify: signed out
+     *   goes on to the cleanup, still signed in ends the sign-out as if it failed.
+     * - [SignOutPhase.CLEANUP_PENDING]: retries removing the signed-out user.
      *
-     * @return true when nothing is left pending.
+     * @return true when no sign-out is left unfinished.
      */
-    suspend fun finishPendingLocalCleanup(): Boolean =
-        !hasPendingLocalCleanup(context) || removeSignedOutUserOrMarkPending()
+    suspend fun resolveSignOutPhase(): Boolean = when (signOutPhase(context)) {
+        SignOutPhase.NONE -> true
+
+        SignOutPhase.SIGNING_OUT -> when (cloudSession.isSignedIn()) {
+            true -> {
+                logRepository.saveLog("SIGN_OUT_RESOLVED", "still signed in")
+                setSignOutPhase(context, SignOutPhase.NONE)
+                true
+            }
+
+            false -> {
+                logRepository.saveLog("SIGN_OUT_RESOLVED", "signed out")
+                onCloudSignedOut()
+                removeSignedOutUserOrMarkPending()
+            }
+
+            null -> false
+        }
+
+        SignOutPhase.CLEANUP_PENDING -> removeSignedOutUserOrMarkPending()
+    }
 
     /**
      * The last step of a manual sign-out, after the cloud sign-out succeeded: forgets the
@@ -224,8 +250,8 @@ class AccountRepository @Inject constructor(
         MainActivity.isLoggedOut.postValue(true)
         MainActivity.isLoggedIn.postValue(false)
         stopActiveRecording()
-        deleteUser()
-        resetCredentialFailureCount()
+        // Signed out from here on: a failed removal is finished on the next start.
+        removeSignedOutUserOrMarkPending()
         return true
     }
 
@@ -234,20 +260,33 @@ class AccountRepository @Inject constructor(
      * returns at once; a sign-out runs this inside its account change (see ParticipantDataGate),
      * so nothing can start under the old account until it is done.
      */
-    suspend fun signOutOfCloud(): Boolean = when (val result = authRepository.signOut()) {
-        AuthResult.Success -> {
-            // Only once signed out: after a failure the participant is still signed in and
-            // keeps the credentials uploads need.
-            credentialStore.clearCredentials()
-            MainActivity.isLoggedOut.postValue(true)
-            true
-        }
+    suspend fun signOutOfCloud(): Boolean {
+        // Committed before asking, so a kill before the answer is settled on the next start
+        // (resolveSignOutPhase) instead of trusting the user row.
+        setSignOutPhase(context, SignOutPhase.SIGNING_OUT)
+        return when (val result = authRepository.signOut()) {
+            AuthResult.Success -> {
+                // Committed at once: from here the participant is signed out, and only the local
+                // cleanup is left.
+                setSignOutPhase(context, SignOutPhase.CLEANUP_PENDING)
+                onCloudSignedOut()
+                true
+            }
 
-        is AuthResult.Failure -> {
-            Timber.e("Sign out error: %s", result.error.javaClass.simpleName)
-            logRepository.saveLog("SIGN_OUT_FAILED", result.error.javaClass.simpleName)
-            false
+            is AuthResult.Failure -> {
+                // Still signed in, with the user row and credentials: no sign-out in progress.
+                setSignOutPhase(context, SignOutPhase.NONE)
+                Timber.e("Sign out error: %s", result.error.javaClass.simpleName)
+                logRepository.saveLog("SIGN_OUT_FAILED", result.error.javaClass.simpleName)
+                false
+            }
         }
+    }
+
+    /** Only once signed out: until then the participant keeps the credentials uploads need. */
+    private fun onCloudSignedOut() {
+        credentialStore.clearCredentials()
+        MainActivity.isLoggedOut.postValue(true)
     }
 
     /**
@@ -399,19 +438,24 @@ class AccountRepository @Inject constructor(
 
     companion object {
         private const val CREDENTIAL_RECOVERY_PREFS = "credential_recovery_prefs"
-        private const val PENDING_LOCAL_CLEANUP_KEY = "pending_local_cleanup"
+        private const val SIGN_OUT_PHASE_KEY = "sign_out_phase"
+
+        /** Where a sign-out is, committed at each step so a killed process resumes it. */
+        fun signOutPhase(context: Context): SignOutPhase =
+            context.getSharedPreferences(CREDENTIAL_RECOVERY_PREFS, Context.MODE_PRIVATE)
+                .getString(SIGN_OUT_PHASE_KEY, null)
+                ?.let { stored -> SignOutPhase.entries.firstOrNull { it.name == stored } }
+                ?: SignOutPhase.NONE
 
         /**
-         * Whether a signed-out participant's user row is still to be removed. Nothing may
-         * record or route to the signed-in screens until it is.
+         * A sign-out is unfinished: nobody may write participant data, record, sign in or
+         * register, or route to the signed-in screens, until [resolveSignOutPhase] settles it.
          */
-        fun hasPendingLocalCleanup(context: Context): Boolean =
-            context.getSharedPreferences(CREDENTIAL_RECOVERY_PREFS, Context.MODE_PRIVATE)
-                .getBoolean(PENDING_LOCAL_CLEANUP_KEY, false)
+        fun isSignOutUnfinished(context: Context): Boolean = signOutPhase(context) != SignOutPhase.NONE
 
-        private fun setPendingLocalCleanup(context: Context, pending: Boolean) {
+        private fun setSignOutPhase(context: Context, phase: SignOutPhase) {
             context.getSharedPreferences(CREDENTIAL_RECOVERY_PREFS, Context.MODE_PRIVATE)
-                .edit().putBoolean(PENDING_LOCAL_CLEANUP_KEY, pending).commit()
+                .edit().putString(SIGN_OUT_PHASE_KEY, phase.name).commit()
         }
         private const val CREDENTIAL_FAILURE_COUNT_KEY = "consecutive_credential_failures"
         private const val PENDING_REAUTH_USER_KEY = "pending_reauth_user_email"
@@ -421,4 +465,16 @@ class AccountRepository @Inject constructor(
         private const val PENDING_REAUTH_PANEL_ID_KEY = "pending_reauth_panel_id"
         private const val PENDING_REAUTH_PANEL_NAME_KEY = "pending_reauth_panel_name"
     }
+}
+
+/** A sign-out's progress: [NONE] to [SIGNING_OUT] to [CLEANUP_PENDING] to [NONE]. */
+enum class SignOutPhase {
+    /** No sign-out is under way. */
+    NONE,
+
+    /** Asked the cloud to sign out; its answer is not known yet. */
+    SIGNING_OUT,
+
+    /** Signed out of the cloud; the signed-out user is still to be removed from the phone. */
+    CLEANUP_PENDING
 }

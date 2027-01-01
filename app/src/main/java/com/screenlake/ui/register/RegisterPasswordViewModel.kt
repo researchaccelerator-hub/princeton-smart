@@ -5,6 +5,7 @@ import androidx.annotation.StringRes
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.screenlake.R
+import com.screenlake.data.repository.AccountRepository
 import com.screenlake.data.repository.AmplifyRepository
 import com.screenlake.recorder.authentication.AuthRepository
 import com.screenlake.recorder.authentication.AuthResult
@@ -49,7 +50,8 @@ sealed interface RegisterPasswordEffect {
 class RegisterPasswordViewModel @Inject constructor(
     @ApplicationContext private val context: Context,
     private val authRepository: AuthRepository,
-    private val amplifyRepository: AmplifyRepository
+    private val amplifyRepository: AmplifyRepository,
+    private val accountRepository: AccountRepository
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(RegisterPasswordUiState())
@@ -101,6 +103,15 @@ class RegisterPasswordViewModel @Inject constructor(
         }
         _state.update { it.copy(nextLabel = R.string.loading, passwordError = null, confirmationError = null) }
         viewModelScope.launch {
+            // The last sign-out must be settled first: no new account while its user row is
+            // still there.
+            if (!accountRepository.resolveSignOutPhase()) {
+                _state.update { it.copy(nextLabel = R.string.next) }
+                _effects.send(
+                    RegisterPasswordEffect.ShowSignUpError(context.getString(R.string.sign_out_cleanup_failed))
+                )
+                return@launch
+            }
             when (val result = authRepository.signUp(amplifyRepository.email, password)) {
                 AuthResult.Success -> {
                     _state.update { it.copy(nextLabel = R.string.next) }

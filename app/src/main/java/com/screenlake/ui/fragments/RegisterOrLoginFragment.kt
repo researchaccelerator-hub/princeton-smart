@@ -1,5 +1,6 @@
 package com.screenlake.ui.fragments
 
+import android.app.AlertDialog
 import android.content.Context
 import android.os.Bundle
 import android.view.LayoutInflater
@@ -66,7 +67,9 @@ class RegisterOrLoginFragment : Fragment() {
                             )
                         }
 
-                        else -> Unit
+                        ChooserState.CLEANUP_FAILED -> showCleanupFailed()
+
+                        else -> cleanupDialog?.dismiss()
                     }
                 }
             }
@@ -93,7 +96,21 @@ class RegisterOrLoginFragment : Fragment() {
         return binding.root
     }
 
+    private var cleanupDialog: AlertDialog? = null
+
+    /** The last sign-out could not finish: no choices, only Retry. */
+    private fun showCleanupFailed() {
+        if (cleanupDialog?.isShowing == true) return
+        cleanupDialog = AlertDialog.Builder(requireContext())
+            .setMessage(R.string.sign_out_cleanup_failed)
+            .setCancelable(false)
+            .setPositiveButton(R.string.retry) { _, _ -> chooserModel.onRetryCleanup() }
+            .show()
+    }
+
     override fun onDestroyView() {
+        cleanupDialog?.dismiss()
+        cleanupDialog = null
         super.onDestroyView()
         _binding = null
     }

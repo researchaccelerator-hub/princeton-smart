@@ -72,6 +72,9 @@ sealed interface LoginEffect {
     /** An unexpected error, shown as a readable message. */
     data class ShowError(val error: Exception) : LoginEffect
 
+    /** A message to show, by string resource. */
+    data class ShowMessage(val message: Int) : LoginEffect
+
     /** Signed in: record it in the activity's preferences. */
     data object MarkSignedIn : LoginEffect
 
@@ -181,6 +184,13 @@ class LoginViewModel @Inject constructor(
             // A registration's setup still running in the background must not overwrite this
             // login's credentials: let it finish, or stop it.
             registrationSetup.finishOrStop()
+            // The last sign-out must be settled first: its user row is still there until then,
+            // and no other account may sign in on top of it.
+            if (!accountRepository.resolveSignOutPhase()) {
+                showIdle()
+                _effects.send(LoginEffect.ShowMessage(R.string.sign_out_cleanup_failed))
+                return@guarded
+            }
             signIn(email, password)
         }
     }

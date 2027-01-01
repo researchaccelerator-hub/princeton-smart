@@ -231,12 +231,20 @@ class SettingsViewModel @Inject constructor(
         }
         // From here the steps run to their end even if the screen goes away, so the account
         // change ends only once the cloud sign-out has answered (bounded by the same wait).
+        var signedOutOfCloud = false
         val failure = withContext(NonCancellable) {
             var reason: String? = "SignOutTimeout"
-            withTimeoutOrNull(ParticipantDataGate.WRITER_WAIT_MS) { reason = finishSignOut(deleteLocalData) }
+            withTimeoutOrNull(ParticipantDataGate.WRITER_WAIT_MS) {
+                reason = finishSignOut(deleteLocalData) { signedOutOfCloud = true }
+            }
             reason
         }
-        if (failure != null) {
+        if (failure != null && signedOutOfCloud) {
+            // Signed out of the cloud; only the local cleanup ran out of time. It stays pending
+            // (committed by the repository) and the next start finishes it.
+            logRepository.saveLog("SIGN_OUT_CLEANUP_DEFERRED", failure)
+            markLoggedIn(false)
+        } else if (failure != null) {
             failSignOut(deleteLocalData, failure)
             return
         }
@@ -250,8 +258,9 @@ class SettingsViewModel @Inject constructor(
      *
      * @return null when signed out, otherwise why the sign-out failed.
      */
-    private suspend fun finishSignOut(deleteLocalData: Boolean): String? {
+    private suspend fun finishSignOut(deleteLocalData: Boolean, onSignedOutOfCloud: () -> Unit): String? {
         if (!accountRepository.signOutOfCloud()) return "SignOutFailed"
+        onSignedOutOfCloud()
         // Logged while the user row is still there, so the entry names the participant.
         logRepository.saveLog(if (deleteLocalData) ConstantSettings.LOGGED_OUT else "MANUAL_LOGOUT_DATA_RETAINED", "")
         // Signed out from here on: a failed removal is left marked and finished on the next start.

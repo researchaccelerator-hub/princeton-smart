@@ -138,6 +138,8 @@ class LoginFragment : Fragment() {
                 binding.loginPassword.editText?.text?.clear()
             }
 
+            is LoginEffect.ShowMessage -> Toast.makeText(requireContext(), effect.message, Toast.LENGTH_LONG).show()
+
             is LoginEffect.ShowError -> Toast.makeText(
                 requireContext(),
                 CognitoErrorHelper.getReadableMessage(requireContext(), effect.error),

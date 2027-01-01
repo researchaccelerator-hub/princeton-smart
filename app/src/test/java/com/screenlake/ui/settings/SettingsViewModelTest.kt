@@ -177,6 +177,25 @@ class SettingsViewModelTest {
     }
 
     @Test
+    fun `a cleanup that runs out of time after the cloud sign-out still signs out`() = runTest {
+        coEvery { accountRepository.removeSignedOutUserOrMarkPending() } coAnswers {
+            kotlinx.coroutines.awaitCancellation()
+        }
+        val vm = viewModel()
+
+        vm.effects.test {
+            vm.onLogoutClicked()
+            vm.onDeleteDataChosen()
+            vm.onDeleteConfirmed()
+            advanceUntilIdle()
+            assertEquals(SettingsEffect.SignedOut(deletedData = true), awaitItem())
+        }
+        // Not reported as still signed in: the cleanup is left for the next start.
+        assertNull(vm.state.value.failedSignOutDeletingData)
+        coVerify { logRepository.saveLog("SIGN_OUT_CLEANUP_DEFERRED", "SignOutTimeout") }
+    }
+
+    @Test
     fun `a second tap while signing out does nothing`() = runTest {
         val vm = viewModel()
 

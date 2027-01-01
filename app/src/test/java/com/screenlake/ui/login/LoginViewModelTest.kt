@@ -56,7 +56,9 @@ class LoginViewModelTest {
     private val authRepository = mockk<AuthRepository>()
     private val credentialStore = mockk<CredentialStore>(relaxed = true)
     private val cloudAuthentication = mockk<CloudAuthentication>(relaxed = true)
-    private val accountRepository = mockk<AccountRepository>(relaxed = true)
+    private val accountRepository = mockk<AccountRepository>(relaxed = true) {
+        coEvery { resolveSignOutPhase() } returns true
+    }
     private val userRepository = mockk<UserRepository>(relaxed = true)
     private val logRepository = mockk<LogRepository>(relaxed = true)
     private val amplifyRepository = mockk<AmplifyRepository>()
@@ -107,6 +109,19 @@ class LoginViewModelTest {
     }
 
     private val registrationSetup = RegistrationSetup()
+
+    @Test
+    fun `no login while the last sign-out is unfinished`() = runTest {
+        signInReturns(SignInResult.Done("done"))
+        coEvery { accountRepository.resolveSignOutPhase() } returns false
+        val vm = viewModel()
+
+        vm.effects.test {
+            vm.onLoginClicked("a@b.com", "pw")
+            assertEquals(LoginEffect.ShowMessage(R.string.sign_out_cleanup_failed), awaitItem())
+        }
+        coVerify(exactly = 0) { authRepository.signIn(any(), any()) }
+    }
 
     @Test
     fun `a login waits for a registration's setup still running before it signs in`() = runTest {

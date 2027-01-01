@@ -8,6 +8,7 @@ import com.screenlake.data.database.dao.UserDao
 import com.screenlake.data.database.entity.UserEntity
 import com.screenlake.recorder.authentication.AuthResult
 import com.screenlake.recorder.authentication.CloudAuthentication
+import com.screenlake.recorder.authentication.CloudSessionCheck
 import com.screenlake.recorder.authentication.CredentialStore
 import com.screenlake.recorder.constants.ConstantSettings
 import com.screenlake.recorder.services.ScreenshotService
@@ -48,6 +49,7 @@ class AccountRepositoryReauthTest {
     private lateinit var panelDao: PanelDao
     private lateinit var cloudAuthentication: CloudAuthentication
     private val authRepository = mockk<com.screenlake.recorder.authentication.AuthRepository>(relaxed = true)
+    private val cloudSession = mockk<CloudSessionCheck>()
 
     private val captureState = CaptureStateRepository()
 
@@ -76,7 +78,8 @@ class AccountRepositoryReauthTest {
             screenshotRepository = screenshotRepository,
             screenshotZipRepository = screenshotZipRepository,
             authRepository = authRepository,
-            credentialStore = mockk(relaxed = true)
+            credentialStore = mockk(relaxed = true),
+            cloudSession = cloudSession
         )
         return repo
     }
@@ -327,7 +330,8 @@ class AccountRepositoryReauthTest {
             screenshotRepository = screenshotRepository,
             screenshotZipRepository = screenshotZipRepository,
             authRepository = authRepository,
-            credentialStore = credentialStore
+            credentialStore = credentialStore,
+            cloudSession = cloudSession
         )
         coEvery { authRepository.signOut() } returns AuthResult.Failure(IllegalStateException("offline"))
 
@@ -340,21 +344,71 @@ class AccountRepositoryReauthTest {
     }
 
     @Test
-    fun `a removal that fails after the cloud sign-out is left marked, and the next start finishes it`() = runBlocking {
+    fun `a removal that fails after the cloud sign-out is left pending, and the next start finishes it`() =
+        runBlocking {
+            val repo = buildRepository()
+            val context: Context = ApplicationProvider.getApplicationContext()
+            coEvery { userDao.deleteUser() } throws IllegalStateException("db") andThen Unit
+
+            assertTrue(repo.signOutOfCloud())
+            assertEquals(SignOutPhase.CLEANUP_PENDING, AccountRepository.signOutPhase(context))
+            assertFalse(repo.removeSignedOutUserOrMarkPending())
+            assertEquals(SignOutPhase.CLEANUP_PENDING, AccountRepository.signOutPhase(context))
+
+            assertTrue(repo.resolveSignOutPhase())
+            assertEquals(SignOutPhase.NONE, AccountRepository.signOutPhase(context))
+            coVerify(exactly = 2) { userDao.deleteUser() }
+
+            // Nothing unfinished: nothing to do.
+            assertTrue(repo.resolveSignOutPhase())
+            coVerify(exactly = 2) { userDao.deleteUser() }
+        }
+
+    @Test
+    fun `a confirmed cloud sign-out failure ends the sign-out, with nothing removed`() = runBlocking {
         val repo = buildRepository()
         val context: Context = ApplicationProvider.getApplicationContext()
-        coEvery { userDao.deleteUser() } throws IllegalStateException("db") andThen Unit
+        coEvery { authRepository.signOut() } returns AuthResult.Failure(IllegalStateException("offline"))
 
-        assertFalse(repo.removeSignedOutUserOrMarkPending())
-        assertTrue(AccountRepository.hasPendingLocalCleanup(context))
+        assertFalse(repo.signOutOfCloud())
 
-        assertTrue(repo.finishPendingLocalCleanup())
-        assertFalse(AccountRepository.hasPendingLocalCleanup(context))
-        coVerify(exactly = 2) { userDao.deleteUser() }
+        assertEquals(SignOutPhase.NONE, AccountRepository.signOutPhase(context))
+        assertFalse(AccountRepository.isSignOutUnfinished(context))
+    }
 
-        // Nothing pending: nothing to do.
-        assertTrue(repo.finishPendingLocalCleanup())
-        coVerify(exactly = 2) { userDao.deleteUser() }
+    @Test
+    fun `a kill before the cloud answer is settled at the next start by the real session`() = runBlocking {
+        val repo = buildRepository()
+        val context: Context = ApplicationProvider.getApplicationContext()
+        // The process dies while Amplify's sign-out is pending: SIGNING_OUT is left committed.
+        coEvery { authRepository.signOut() } throws IllegalStateException("killed")
+        runCatching { repo.signOutOfCloud() }
+        assertEquals(SignOutPhase.SIGNING_OUT, AccountRepository.signOutPhase(context))
+
+        // Cannot tell yet: stays unfinished, and the user row is not trusted.
+        coEvery { cloudSession.isSignedIn() } returns null
+        assertFalse(repo.resolveSignOutPhase())
+        assertEquals(SignOutPhase.SIGNING_OUT, AccountRepository.signOutPhase(context))
+
+        // Signed out after all: the cleanup runs and the sign-out ends.
+        coEvery { cloudSession.isSignedIn() } returns false
+        assertTrue(repo.resolveSignOutPhase())
+        assertEquals(SignOutPhase.NONE, AccountRepository.signOutPhase(context))
+        coVerify(exactly = 1) { userDao.deleteUser() }
+    }
+
+    @Test
+    fun `a kill before the cloud answer, still signed in, ends the sign-out with the participant kept`() = runBlocking {
+        val repo = buildRepository()
+        val context: Context = ApplicationProvider.getApplicationContext()
+        coEvery { authRepository.signOut() } throws IllegalStateException("killed")
+        runCatching { repo.signOutOfCloud() }
+        coEvery { cloudSession.isSignedIn() } returns true
+
+        assertTrue(repo.resolveSignOutPhase())
+
+        assertEquals(SignOutPhase.NONE, AccountRepository.signOutPhase(context))
+        coVerify(exactly = 0) { userDao.deleteUser() }
     }
 
     @Test

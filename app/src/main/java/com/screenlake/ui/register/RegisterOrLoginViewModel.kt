@@ -29,6 +29,12 @@ enum class ChooserState {
     /** Show the register and login choices. */
     SHOW_CHOICES,
 
+    /**
+     * The last sign-out could not finish (its cleanup failed, or its cloud answer could not be
+     * checked): show that with Retry, never the choices, since no other account may start.
+     */
+    CLEANUP_FAILED,
+
     /** Routed away; decided again when the chooser is shown again. */
     ROUTED
 }
@@ -60,16 +66,23 @@ class RegisterOrLoginViewModel @Inject constructor(
         _state.value = ChooserState.WAITING_FOR_SETUP
         check = viewModelScope.launch {
             registrationSetup.finishOrStop()
-            // A sign-out that could not remove its user row finishes first: until it has, that
-            // row must not route to recording.
-            val cleanedUp = accountRepository.finishPendingLocalCleanup()
+            // An unfinished sign-out is settled first: until it is, the user row is not trusted
+            // (no route to recording) and no other account may sign in or register.
+            val settled = accountRepository.resolveSignOutPhase()
             _state.value = when {
+                !settled -> ChooserState.CLEANUP_FAILED
                 recoveryPending() -> ChooserState.TO_LOGIN
-                !cleanedUp -> ChooserState.SHOW_CHOICES
                 userRepository.userExists() -> ChooserState.TO_RECORDING
                 else -> ChooserState.SHOW_CHOICES
             }
         }
+    }
+
+    /** Retry from [ChooserState.CLEANUP_FAILED]: settle the sign-out and decide again. */
+    fun onRetryCleanup() {
+        if (_state.value != ChooserState.CLEANUP_FAILED) return
+        _state.value = ChooserState.ROUTED
+        onShown()
     }
 
     /** The screen navigated for [ChooserState.TO_LOGIN] or [ChooserState.TO_RECORDING]. */

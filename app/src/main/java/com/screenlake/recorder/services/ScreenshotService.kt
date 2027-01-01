@@ -434,14 +434,26 @@ class ScreenshotService :
         resetCapturing()
     }
 
+    /** This instance accepted a start command (so it may have captured). */
+    private var startAccepted = false
+
+    /** This instance was started only to be refused: nothing was captured, so nothing to save. */
+    private var refusedColdStart = false
+
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         try {
-            // A signed-out participant whose user row is still to be removed cannot record.
-            if (intent?.action != ACTION_STOP_SERVICE && AccountRepository.hasPendingLocalCleanup(this)) {
-                Timber.tag(TAG).w("Not starting: a sign-out's cleanup is pending.")
+            // Nothing starts or resumes during an account change (a sign-out deleting the data,
+            // say) or while a sign-out is unfinished: its writes could land after the cleanup.
+            if (intent?.action != ACTION_STOP_SERVICE &&
+                (participantData.changing.value || AccountRepository.isSignOutUnfinished(this))
+            ) {
+                Timber.tag(TAG).w("Not starting: an account change or sign-out is in progress.")
+                // A refused cold start never captured: onDestroy must not save a session for it.
+                if (!startAccepted) refusedColdStart = true
                 stopSelf(startId)
                 return START_NOT_STICKY
             }
+            startAccepted = true
             if (intent != null) {
                 when (intent.action) {
                     ACTION_STOP_SERVICE -> handleStop(startId, intent.getBooleanExtra(EXTRA_SIGN_OUT, false))
@@ -1522,7 +1534,7 @@ class ScreenshotService :
 
         // After a Stop the session is already saved with USER_STOP. Saving again would add a
         // second row for the same sessionId, because session rows use generated keys.
-        if (!sessionSavedByUserStop) {
+        if (!sessionSavedByUserStop && !refusedColdStart) {
             trackedCaptureWrite(ioDispatcher, scope = appScope) {
                 saveSessionSegmentsInBackground()
                 sessionRepository.buildCurrentSession(framesPerSecondConst, "SERVICE_DESTROYED")

@@ -31,7 +31,7 @@ class RegisterOrLoginViewModelTest {
     private val userRepository = mockk<UserRepository>()
     private val setup = RegistrationSetup()
     private val accountRepository = mockk<AccountRepository> {
-        coEvery { finishPendingLocalCleanup() } returns true
+        coEvery { resolveSignOutPhase() } returns true
     }
 
     @Before
@@ -93,16 +93,20 @@ class RegisterOrLoginViewModelTest {
     }
 
     @Test
-    fun `a sign-out's pending cleanup is finished before routing, and blocks recording while it fails`() =
+    fun `an unfinished sign-out shows Retry instead of the choices or recording, until it is settled`() =
         runTest(dispatcher) {
             coEvery { userRepository.userExists() } returns true
-            coEvery { accountRepository.finishPendingLocalCleanup() } returns false
+            coEvery { accountRepository.resolveSignOutPhase() } returns false andThen true
             val vm = viewModel()
             vm.onShown()
             runCurrent()
-            // The signed-out participant's user row is still there, but does not route to recording.
-            assertEquals(ChooserState.SHOW_CHOICES, vm.state.value)
-            coVerify(exactly = 1) { accountRepository.finishPendingLocalCleanup() }
+            // The signed-out participant's user row is still there, but routes nowhere.
+            assertEquals(ChooserState.CLEANUP_FAILED, vm.state.value)
+
+            vm.onRetryCleanup()
+            runCurrent()
+            coVerify(exactly = 2) { accountRepository.resolveSignOutPhase() }
+            assertEquals(ChooserState.TO_RECORDING, vm.state.value)
         }
 
     @Test

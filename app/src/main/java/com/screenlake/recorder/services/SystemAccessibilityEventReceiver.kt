@@ -6,16 +6,11 @@ import android.content.Intent
 import com.screenlake.data.database.entity.AccessibilityEventEntity
 import com.screenlake.data.repository.AccessibilityEventRepository
 import com.screenlake.data.repository.CaptureStateRepository
-import com.screenlake.di.ApplicationScope
-import com.screenlake.di.IoDispatcher
 import com.screenlake.recorder.utilities.TimeUtility
 import dagger.hilt.android.AndroidEntryPoint
 import java.time.Instant
 import java.util.*
 import javax.inject.Inject
-import kotlinx.coroutines.CoroutineDispatcher
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.launch
 import timber.log.Timber
 
 /**
@@ -32,14 +27,6 @@ class SystemAccessibilityEventReceiver(private val mContext: Context? = null) : 
 
     @Inject
     lateinit var captureState: CaptureStateRepository
-
-    @Inject
-    @ApplicationScope
-    lateinit var appScope: CoroutineScope
-
-    @Inject
-    @IoDispatcher
-    lateinit var ioDispatcher: CoroutineDispatcher
 
     private var screenOff = false
     private var sessionStart = false
@@ -122,19 +109,20 @@ class SystemAccessibilityEventReceiver(private val mContext: Context? = null) : 
      * @param eventTime The timestamp of the event in milliseconds.
      */
     private fun save(eventType: String, eventTime: Long) {
-        appScope.launch(ioDispatcher) {
-            try {
-                val event = AccessibilityEventEntity(
-                    user = captureState.user.emailHash,
-                    eventTime = eventTime,
-                    eventType = eventType,
-                    appIntervalId = TouchAccessibilityService.appIntervalId,
-                    accessibilitySessionId = TouchAccessibilityService.appAccessibilitySessionId
-                )
-                accessibilityEventRepository.save(event)
-            } catch (ex: Exception) {
-                Timber.w(ex.stackTraceToString())
-            }
+        // Called directly, not from another launch: the repository writes in the background
+        // itself, and counts the write with the sign-out gate (or drops it during a sign-out)
+        // at this call, so a delayed event cannot land after a sign-out's cleanup.
+        try {
+            val event = AccessibilityEventEntity(
+                user = captureState.user.emailHash,
+                eventTime = eventTime,
+                eventType = eventType,
+                appIntervalId = TouchAccessibilityService.appIntervalId,
+                accessibilitySessionId = TouchAccessibilityService.appAccessibilitySessionId
+            )
+            accessibilityEventRepository.save(event)
+        } catch (ex: Exception) {
+            Timber.w(ex.stackTraceToString())
         }
     }
 }

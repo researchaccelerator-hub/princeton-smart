@@ -11,6 +11,7 @@ import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -24,11 +25,14 @@ class RoomAccessibilityEventRepositoryTest {
     private val context: Context = ApplicationProvider.getApplicationContext()
     private val accessibilityEventDao = mockk<AccessibilityEventDao>(relaxed = true)
 
+    private val participantData = ParticipantDataGate()
+
     private fun buildRepository(scope: TestScope = TestScope()) = RoomAccessibilityEventRepository(
         context,
         accessibilityEventDao,
         scope,
-        StandardTestDispatcher(scope.testScheduler)
+        StandardTestDispatcher(scope.testScheduler),
+        participantData
     )
 
     @Before
@@ -49,6 +53,34 @@ class RoomAccessibilityEventRepositoryTest {
         advanceUntilIdle()
 
         coVerify(exactly = 1) { accessibilityEventDao.save(event) }
+    }
+
+    @Test
+    fun `an insert asked for holds up a sign-out until it is written`() = runTest {
+        val repo = buildRepository(this)
+        val event = AccessibilityEventEntity(eventType = "SCREEN_TEXT", eventTime = 1L)
+
+        repo.save(event)
+        assertTrue(participantData.beginChange())
+        assertEquals("the insert is still pending", 1, participantData.writerCount.value)
+
+        advanceUntilIdle()
+
+        coVerify(exactly = 1) { accessibilityEventDao.save(event) }
+        assertEquals(0, participantData.writerCount.value)
+    }
+
+    @Test
+    fun `events during a sign-out are dropped, not left behind`() = runTest {
+        val repo = buildRepository(this)
+        participantData.beginChange()
+
+        repo.save(AccessibilityEventEntity(eventType = "SCREEN_TEXT", eventTime = 1L))
+        repo.saveAll(listOf(AccessibilityEventEntity(eventType = "SCREEN_TEXT", eventTime = 2L)))
+        advanceUntilIdle()
+
+        coVerify(exactly = 0) { accessibilityEventDao.save(any<AccessibilityEventEntity>()) }
+        verify(exactly = 0) { accessibilityEventDao.save(any<List<AccessibilityEventEntity>>()) }
     }
 
     @Test

@@ -37,6 +37,7 @@ import com.screenlake.data.database.entity.UserEntity
 import com.screenlake.data.model.AppInfo
 import com.screenlake.data.repository.CaptureStateRepository
 import com.screenlake.data.repository.LogRepository
+import com.screenlake.data.repository.ParticipantDataGate
 import com.screenlake.data.repository.RestrictedAppRepository
 import com.screenlake.data.repository.ScreenshotRepository
 import com.screenlake.data.repository.SessionRepository
@@ -222,6 +223,9 @@ class ScreenshotService :
 
     @Inject
     lateinit var captureState: CaptureStateRepository
+
+    @Inject
+    lateinit var participantData: ParticipantDataGate
 
     @Inject
     lateinit var settingsRepository: SettingsRepository
@@ -1969,7 +1973,7 @@ class ScreenshotService :
     }
 
     private suspend fun enqueueZipAndUpload() {
-        if (captureState.accountChanging.value) {
+        if (participantData.changing.value) {
             Timber.d("ScreenshotService: signing out, not enqueueing zip and upload")
             return
         }

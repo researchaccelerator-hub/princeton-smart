@@ -14,6 +14,7 @@ import com.screenlake.data.repository.AccessibilityEventRepository
 import com.screenlake.data.repository.CaptureStateRepository
 import com.screenlake.data.repository.LogRepository
 import com.screenlake.data.repository.PackageEventRepository
+import com.screenlake.data.repository.ParticipantDataGate
 import com.screenlake.data.repository.ScreenshotRepository
 import com.screenlake.data.repository.ScreenshotZipRepository
 import com.screenlake.data.repository.SessionRepository
@@ -54,7 +55,8 @@ class ZipFileWorker @AssistedInject constructor(
     private val accessibilityEventRepository: AccessibilityEventRepository,
     private val packageEventRepository: PackageEventRepository,
     private val sessionRepository: SessionRepository,
-    private val captureState: CaptureStateRepository
+    private val captureState: CaptureStateRepository,
+    private val participantData: ParticipantDataGate
 ) : CoroutineWorker(context, workerParams) {
 
     private var userObj: UserEntity? = null
@@ -96,20 +98,25 @@ class ZipFileWorker @AssistedInject constructor(
 
         return try {
             runId = UUID.randomUUID().toString()
-            if (captureState.accountChanging.value) {
-                Timber.tag(TAG).d("Signing out: not zipping.")
-                Result.success()
-            } else if (isRunning) {
+            if (isRunning) {
                 Timber.tag(TAG).w("zipUpScreenshots already running.")
                 logRepository.saveLog("runId $runId", "zipUpScreenshots already running.")
                 Result.success()
             } else {
                 isRunning = true
-                Timber.tag(TAG).d("Zip Worker has started.")
-                zipUpScreenshots(50)
-                Timber.tag(TAG).d("Zip Worker has finished.")
-                logRepository.saveLog("ZIP_WORKER_RUN_${System.currentTimeMillis()}", runId)
-                WorkerProgressManager.updateProgress("Finished zipping up screenshots.")
+                // Writes and deletes participant rows and files: a sign-out waits for it, and
+                // none starts while a sign-out is in progress.
+                val zipped = participantData.shared {
+                    Timber.tag(TAG).d("Zip Worker has started.")
+                    zipUpScreenshots(50)
+                }
+                if (zipped == null) {
+                    Timber.tag(TAG).d("Signing out: not zipping.")
+                } else {
+                    Timber.tag(TAG).d("Zip Worker has finished.")
+                    logRepository.saveLog("ZIP_WORKER_RUN_${System.currentTimeMillis()}", runId)
+                    WorkerProgressManager.updateProgress("Finished zipping up screenshots.")
+                }
                 Result.success()
             }
         } catch (ex: Exception) {
@@ -123,7 +130,7 @@ class ZipFileWorker @AssistedInject constructor(
             mutex.unlock()
             // Upload what was zipped, and earlier zips even if this run failed. Uploads wait for
             // a network and do nothing while no participant is signed in. Not while signing out.
-            if (!captureState.accountChanging.value) {
+            if (!participantData.changing.value) {
                 UploadWorker.enqueue(applicationContext)
             }
         }
@@ -151,10 +158,10 @@ class ZipFileWorker @AssistedInject constructor(
         Timber.tag(TAG).d("Found $screenshotCount to zip. Batch is set to ${ConstantSettings.getBatch()}")
 
         val path = (if (testing) file?.path else applicationContext.filesDir?.path) ?: ""
-        if (captureState.accountChanging.value) return
+        if (participantData.changing.value) return
         writeLogsToCsv(path)
 
-        if (captureState.accountChanging.value) return
+        if (participantData.changing.value) return
         processPendingPackageEvents(path)
 
         // Initial offset and count tracking
@@ -165,7 +172,7 @@ class ZipFileWorker @AssistedInject constructor(
             var hasMoreScreenshots = true
 
             // Loop until all screenshots are processed, or a sign-out starts (checked per batch).
-            while (hasMoreScreenshots && !captureState.accountChanging.value) {
+            while (hasMoreScreenshots && !participantData.changing.value) {
                 val zipFileId = UUID.randomUUID() // New UUID for each batch
                 val csvFiles = mutableListOf<File>()
                 val imageFiles = mutableListOf<File>()

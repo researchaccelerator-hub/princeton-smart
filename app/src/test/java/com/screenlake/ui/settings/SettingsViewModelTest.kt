@@ -8,6 +8,7 @@ import com.screenlake.data.database.entity.UserEntity
 import com.screenlake.data.repository.AccountRepository
 import com.screenlake.data.repository.CaptureStateRepository
 import com.screenlake.data.repository.LogRepository
+import com.screenlake.data.repository.ParticipantDataGate
 import com.screenlake.data.repository.UserRepository
 import com.screenlake.recorder.authentication.CloudAuthentication
 import com.screenlake.ui.register.RegistrationSetup
@@ -74,17 +75,17 @@ class SettingsViewModelTest {
         userRepository,
         logRepository,
         captureState,
-        registrationSetup
+        registrationSetup,
+        participantData
     ).apply {
         isLoggedOut = { this@SettingsViewModelTest.isLoggedOut }
         markLoggedIn = { steps += "loggedIn=$it" }
         clearRecordingState = { steps += "clearRecording" }
         stopRecordingIfRunning = { steps += "stopRecording" }
-        stopExportWork = { exportWorkStopped.await() }
+        cancelWaitingExportWork = { steps += "cancelWaitingExport" }
     }
 
-    /** Completes when no zip or upload worker is running; already so unless a test says otherwise. */
-    private var exportWorkStopped = CompletableDeferred(Unit)
+    private val participantData = ParticipantDataGate()
 
     @Test
     fun `logout offers the choice, and delete asks to confirm`() {
@@ -122,7 +123,7 @@ class SettingsViewModelTest {
         }
         verify(exactly = 1) { cloudAuthentication.signOut(isLoggedOut) }
         // Recording stops first; the account is signed out only after the data step.
-        assertEquals(listOf("clearRecording", "stopRecording", "loggedIn=false"), steps)
+        assertEquals(listOf("clearRecording", "stopRecording", "cancelWaitingExport", "loggedIn=false"), steps)
         coVerify(exactly = 1) { accountRepository.signOutKeepingData(user) }
         coVerify(exactly = 1) { logRepository.saveLog("MANUAL_LOGOUT_DATA_RETAINED", "") }
         coVerify(exactly = 0) { accountRepository.clearPhone() }
@@ -309,37 +310,54 @@ class SettingsViewModelTest {
     }
 
     @Test
-    fun `a running zip or upload worker delays the data step until it stops`() = runTest {
-        exportWorkStopped = CompletableDeferred()
+    fun `a writer of participant data still running delays the data step until it ends`() = runTest {
+        participantData.tryEnter() // a zip or upload worker, or an accessibility insert
         val vm = viewModel()
 
         vm.onDeleteConfirmed()
         advanceTimeBy(5_000)
         coVerify(exactly = 0) { accountRepository.clearPhone() }
-        // Meanwhile nothing queues export work and running workers stop at their next check.
-        assertTrue(captureState.accountChanging.value)
+        // Meanwhile no writer starts and running ones stop at their next check.
+        assertTrue(participantData.changing.value)
+        assertFalse(participantData.tryEnter())
 
-        exportWorkStopped.complete(Unit)
+        participantData.exit()
         advanceUntilIdle()
         coVerify(exactly = 1) { accountRepository.clearPhone() }
-        assertFalse(captureState.accountChanging.value)
+        assertFalse(participantData.changing.value)
     }
 
     @Test
-    fun `a zip or upload worker that does not stop in time fails the sign-out closed`() = runTest {
-        exportWorkStopped = CompletableDeferred()
+    fun `a writer that does not finish in time fails the sign-out closed`() = runTest {
+        participantData.tryEnter()
         val vm = viewModel()
 
         vm.onDeleteConfirmed()
-        advanceTimeBy(SettingsViewModel.EXPORT_WAIT_MS + 1)
+        advanceTimeBy(ParticipantDataGate.WRITER_WAIT_MS + 1)
         runCurrent()
 
         assertEquals(true, vm.state.value.failedSignOutDeletingData)
         coVerify(exactly = 0) { accountRepository.clearPhone() }
         verify(exactly = 0) { cloudAuthentication.signOut(any()) }
-        verify { logRepository.saveLogInBackground("SIGN_OUT_DATA_STEP_FAILED", "ExportWorkTimeout") }
-        // Export work can run again; Retry sets the flag again.
-        assertFalse(captureState.accountChanging.value)
+        verify { logRepository.saveLogInBackground("SIGN_OUT_DATA_STEP_FAILED", "WriterTimeout") }
+        // Writers can run again; Retry starts a new account change.
+        assertFalse(participantData.changing.value)
+    }
+
+    @Test
+    fun `a forced sign-out in progress makes the manual one fail closed, without touching data`() = runTest {
+        participantData.beginChange() // the forced sign-out after repeated credential failures
+        val vm = viewModel()
+
+        vm.onDeleteConfirmed()
+        advanceUntilIdle()
+
+        assertEquals(true, vm.state.value.failedSignOutDeletingData)
+        assertTrue(steps.isEmpty())
+        coVerify(exactly = 0) { accountRepository.clearPhone() }
+        verify { logRepository.saveLogInBackground("SIGN_OUT_DATA_STEP_FAILED", "AccountChangeInProgress") }
+        // The forced sign-out still holds the gate.
+        assertTrue(participantData.changing.value)
     }
 
     @Test

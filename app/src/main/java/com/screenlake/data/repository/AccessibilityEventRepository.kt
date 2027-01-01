@@ -48,15 +48,26 @@ class RoomAccessibilityEventRepository @Inject constructor(
     @ApplicationContext private val context: Context,
     private val accessibilityEventDao: AccessibilityEventDao,
     @ApplicationScope private val appScope: CoroutineScope,
-    @IoDispatcher private val ioDispatcher: CoroutineDispatcher
+    @IoDispatcher private val ioDispatcher: CoroutineDispatcher,
+    private val participantData: ParticipantDataGate
 ) : AccessibilityEventRepository {
 
+    // Both count as writers of participant data from the call, so a sign-out waits for an insert
+    // already asked for, and an event during a sign-out is dropped rather than left behind.
     override fun save(event: AccessibilityEventEntity) {
+        if (!participantData.tryEnter()) return
+        // On completion, so the count is released even if the job is cancelled before it starts.
         appScope.launch(ioDispatcher) { accessibilityEventDao.save(event) }
+            .invokeOnCompletion { participantData.exit() }
     }
 
     override fun saveAll(events: List<AccessibilityEventEntity>) {
-        accessibilityEventDao.save(events)
+        if (!participantData.tryEnter()) return
+        try {
+            accessibilityEventDao.save(events)
+        } finally {
+            participantData.exit()
+        }
     }
 
     override suspend fun getPending(): List<AccessibilityEventEntity> =

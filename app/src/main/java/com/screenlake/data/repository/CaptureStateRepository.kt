@@ -231,20 +231,6 @@ class CaptureStateRepository @Inject constructor() {
         _captureIdle.value = !captureServiceAlive && activeCaptureWriters == 0
     }
 
-    private val _accountChanging = MutableStateFlow(false)
-
-    /**
-     * A sign-out is in progress. While set, nothing queues zip or upload work, and the zip and
-     * upload workers stop at their next check (at start, and between batches or files), so no
-     * export writes rows or zips while the sign-out deletes or hands over the data. Set and
-     * cleared by the sign-out.
-     */
-    val accountChanging: StateFlow<Boolean> = _accountChanging.asStateFlow()
-
-    fun setAccountChanging(changing: Boolean) {
-        _accountChanging.value = changing
-    }
-
     @Volatile
     var stoppedSessionId: String? = null
         private set

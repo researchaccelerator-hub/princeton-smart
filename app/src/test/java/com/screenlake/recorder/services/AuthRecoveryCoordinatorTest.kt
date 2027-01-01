@@ -54,7 +54,7 @@ class AuthRecoveryCoordinatorTest {
         grantNotifications(true)
         every { repository.incrementCredentialFailureCount() } returns threshold - 1
 
-        val began = AuthRecoveryCoordinator(context, repository, logRepository).onAuthenticationFailure(user, "test")
+        val began = fail(AuthRecoveryCoordinator(context, repository, logRepository))
 
         assertFalse(began)
         assertFalse(AuthRecoveryCoordinator.isPending(context))
@@ -68,8 +68,8 @@ class AuthRecoveryCoordinatorTest {
         every { repository.incrementCredentialFailureCount() } returns threshold
         val coordinator = AuthRecoveryCoordinator(context, repository, logRepository)
 
-        assertTrue(coordinator.onAuthenticationFailure(user, "test"))
-        coordinator.onAuthenticationFailure(user, "test")
+        assertTrue(fail(coordinator))
+        fail(coordinator)
 
         assertTrue(AuthRecoveryCoordinator.isPending(context))
         val shown = notification()
@@ -85,7 +85,7 @@ class AuthRecoveryCoordinatorTest {
         grantNotifications(false)
         every { repository.incrementCredentialFailureCount() } returns threshold
 
-        AuthRecoveryCoordinator(context, repository, logRepository).onAuthenticationFailure(user, "test")
+        fail(AuthRecoveryCoordinator(context, repository, logRepository))
 
         assertTrue(AuthRecoveryCoordinator.consumeInAppMessage(context))
         assertFalse(AuthRecoveryCoordinator.consumeInAppMessage(context))
@@ -95,12 +95,19 @@ class AuthRecoveryCoordinatorTest {
     fun `signing in again ends recovery`() = runTest {
         grantNotifications(true)
         every { repository.incrementCredentialFailureCount() } returns threshold
-        AuthRecoveryCoordinator(context, repository, logRepository).onAuthenticationFailure(user, "test")
+        fail(AuthRecoveryCoordinator(context, repository, logRepository))
 
         assertTrue(AuthRecoveryCoordinator.onLoginSucceeded(context))
 
         assertFalse(AuthRecoveryCoordinator.isPending(context))
         assertNull(notification())
         assertFalse(AuthRecoveryCoordinator.onLoginSucceeded(context))
+    }
+
+    /** One failure, as the upload worker handles it: count it, and at the threshold begin recovery. */
+    private suspend fun fail(coordinator: AuthRecoveryCoordinator): Boolean {
+        val reached = coordinator.recordFailure("test")
+        if (reached) coordinator.beginRecovery(user, "test")
+        return reached
     }
 }

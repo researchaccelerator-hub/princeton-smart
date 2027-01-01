@@ -13,6 +13,7 @@ import com.screenlake.data.database.entity.UserEntity
 import com.screenlake.data.repository.AccountRepository
 import com.screenlake.data.repository.CaptureStateRepository
 import com.screenlake.data.repository.LogRepository
+import com.screenlake.data.repository.ParticipantDataGate
 import com.screenlake.data.repository.ScreenshotZipRepository
 import com.screenlake.data.repository.UserRepository
 import com.screenlake.recorder.constants.ConstantSettings
@@ -417,7 +418,8 @@ class UploadWorkerOutcomeCharacterizationTest {
                 userRepository,
                 zipRepository,
                 logRepository,
-                CaptureStateRepository()
+                CaptureStateRepository(),
+                ParticipantDataGate()
             )
         })
         .build()

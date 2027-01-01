@@ -7,6 +7,7 @@ import androidx.work.WorkerParameters
 import com.screenlake.data.repository.AccountRepository
 import com.screenlake.data.repository.CaptureStateRepository
 import com.screenlake.data.repository.LogRepository
+import com.screenlake.data.repository.ParticipantDataGate
 import com.screenlake.data.repository.ScreenshotZipRepository
 import com.screenlake.data.repository.UserRepository
 import com.screenlake.recorder.services.UploadWorker
@@ -32,7 +33,8 @@ class TestWorkerFactoryCredentialFailure(
                 userRepository,
                 screenshotZipRepository,
                 logRepository,
-                CaptureStateRepository()
+                CaptureStateRepository(),
+                ParticipantDataGate()
             )
 
         else -> null

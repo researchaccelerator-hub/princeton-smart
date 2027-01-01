@@ -9,6 +9,7 @@ import com.screenlake.MainActivity
 import com.screenlake.data.repository.AccountRepository
 import com.screenlake.data.repository.CaptureStateRepository
 import com.screenlake.data.repository.LogRepository
+import com.screenlake.data.repository.ParticipantDataGate
 import com.screenlake.data.repository.UserRepository
 import com.screenlake.recorder.authentication.CloudAuthentication
 import com.screenlake.recorder.constants.ConstantSettings
@@ -81,7 +82,8 @@ class SettingsViewModel @Inject constructor(
     private val userRepository: UserRepository,
     private val logRepository: LogRepository,
     private val captureState: CaptureStateRepository,
-    private val registrationSetup: RegistrationSetup
+    private val registrationSetup: RegistrationSetup,
+    private val participantData: ParticipantDataGate
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(SettingsUiState())
@@ -94,7 +96,7 @@ class SettingsViewModel @Inject constructor(
     internal var isLoggedOut: () -> MutableLiveData<Boolean> = { MainActivity.isLoggedOut }
     internal var markLoggedIn: (Boolean) -> Unit = { MainActivity.isLoggedIn.postValue(it) }
     internal var clearRecordingState: () -> Unit = { RecordingState.clearForSignOut(context) }
-    internal var stopExportWork: suspend () -> Unit = { ExportWork.cancelAndAwaitIdle(context) }
+    internal var cancelWaitingExportWork: suspend () -> Unit = { ExportWork.cancelWaiting(context) }
 
     internal var stopRecordingIfRunning: () -> Unit = {
         // Only reach a service that is running. A Stop ends the service, and startService() on a
@@ -160,14 +162,18 @@ class SettingsViewModel @Inject constructor(
     private fun signOut(deleteLocalData: Boolean) {
         if (_state.value.signingOut) return
         _state.value = SettingsUiState(signingOut = true, signOutFailures = _state.value.signOutFailures)
-        // From here until the sign-out ends (signed out, failed or abandoned), nothing queues
-        // zip or upload work and the workers stop at their next check.
-        captureState.setAccountChanging(true)
+        // An account change from here until the sign-out ends (signed out, failed or abandoned):
+        // no writer of participant data starts, running ones stop at their next check, and a
+        // forced sign-out cannot run alongside. Refused if a forced sign-out is in progress.
+        if (!participantData.beginChange()) {
+            failSignOut(deleteLocalData, "AccountChangeInProgress")
+            return
+        }
         viewModelScope.launch {
             try {
                 signOutSteps(deleteLocalData)
             } finally {
-                captureState.setAccountChanging(false)
+                participantData.endChange()
             }
         }
     }
@@ -188,10 +194,12 @@ class SettingsViewModel @Inject constructor(
             failSignOut(deleteLocalData, "StopTimeout")
             return
         }
-        // OCR could queue a zip while the recording stopped, and a zip or upload worker can
-        // write rows and zips: cancel what is queued and wait for a running one to stop.
-        if (withTimeoutOrNull(EXPORT_WAIT_MS) { stopExportWork() } == null) {
-            failSignOut(deleteLocalData, "ExportWorkTimeout")
+        // OCR could queue a zip while the recording stopped: cancel what is queued. Then wait
+        // for every writer already running (a zip or upload worker, an accessibility insert)
+        // to finish.
+        cancelWaitingExportWork()
+        if (!participantData.awaitWriters(ParticipantDataGate.WRITER_WAIT_MS)) {
+            failSignOut(deleteLocalData, "WriterTimeout")
             return
         }
         // Fail closed: the data steps come before the sign-out, and if one fails the
@@ -235,8 +243,5 @@ class SettingsViewModel @Inject constructor(
 
         /** How long sign-out waits for the recording to stop and its writers to finish. */
         const val STOP_WAIT_MS = 10_000L
-
-        /** How long sign-out waits for a running zip or upload worker to stop (one file or batch). */
-        const val EXPORT_WAIT_MS = 60_000L
     }
 }

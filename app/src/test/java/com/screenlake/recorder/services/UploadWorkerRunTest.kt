@@ -19,12 +19,15 @@ import com.screenlake.data.repository.AccountRepository
 import com.screenlake.data.repository.CaptureStateRepository
 import com.screenlake.data.repository.LogRepository
 import com.screenlake.data.repository.PackageEventRepository
+import com.screenlake.data.repository.ParticipantDataGate
 import com.screenlake.data.repository.ScreenshotRepository
 import com.screenlake.data.repository.ScreenshotZipRepository
 import com.screenlake.data.repository.SessionRepository
 import com.screenlake.data.repository.UserRepository
+import com.screenlake.recorder.constants.ConstantSettings
 import io.mockk.coEvery
 import io.mockk.coVerify
+import io.mockk.every
 import io.mockk.mockk
 import java.io.File
 import kotlinx.coroutines.runBlocking
@@ -55,6 +58,7 @@ class UploadWorkerRunTest {
     private val zipRepository: ScreenshotZipRepository = mockk(relaxed = true)
     private val handler: UploadHandler = mockk()
     private val captureState = CaptureStateRepository()
+    private val participantData = ParticipantDataGate()
 
     @Before
     fun setUp() {
@@ -147,7 +151,7 @@ class UploadWorkerRunTest {
 
     @Test
     fun `no zip is made while a sign-out is in progress`() = runBlocking {
-        captureState.setAccountChanging(true)
+        participantData.beginChange()
 
         assertEquals(ListenableWorker.Result.success(), zipWorker().doWork())
 
@@ -158,7 +162,7 @@ class UploadWorkerRunTest {
 
     @Test
     fun `no upload runs while a sign-out is in progress`() = runBlocking {
-        captureState.setAccountChanging(true)
+        participantData.beginChange()
 
         assertEquals(ListenableWorker.Result.success(), worker().doWork())
 
@@ -170,7 +174,7 @@ class UploadWorkerRunTest {
     fun `an upload run stops between files when a sign-out starts`() = runBlocking {
         coEvery { zipRepository.getZipsToUpload() } returns listOf(zip(1), zip(2))
         coEvery { handler.uploadFile(any(), any(), any(), any(), any()) } answers {
-            captureState.setAccountChanging(true) // the sign-out starts during the first file
+            participantData.beginChange() // the sign-out starts during the first file
             UploadResult.SUCCESS
         }
 
@@ -189,11 +193,61 @@ class UploadWorkerRunTest {
         // Waits for a network, so it stays queued.
         OnDemandWork.requestNow(context, UploadWorker.UPLOAD_ON_DEMAND_WORK, UploadWorker::request)
 
-        ExportWork.cancelAndAwaitIdle(context)
+        ExportWork.cancelWaiting(context)
 
         val infos = WorkManager.getInstance(context)
             .getWorkInfosForUniqueWork(UploadWorker.UPLOAD_ON_DEMAND_WORK).get()
         assertEquals(listOf(WorkInfo.State.CANCELLED), infos.map { it.state })
+    }
+
+    @Test
+    fun `a running zip or upload holds up a sign-out until it ends`() = runBlocking {
+        var signOutWaited = false
+        coEvery { zipRepository.getZipsToUpload() } returnsMany listOf(listOf(zip(1)), emptyList())
+        coEvery { handler.uploadFile(any(), any(), any(), any(), any()) } coAnswers {
+            // A sign-out starting during the upload has to wait for this run.
+            participantData.beginChange()
+            signOutWaited = participantData.writerCount.value == 1
+            UploadResult.SUCCESS
+        }
+
+        worker().doWork()
+
+        assertTrue(signOutWaited)
+        // The run has ended, so the sign-out's wait for writers returns at once.
+        assertEquals(0, participantData.writerCount.value)
+    }
+
+    @Test
+    fun `a forced sign-out is not started while a manual one is in progress`() = runBlocking {
+        every { repository.incrementCredentialFailureCount() } returns
+            ConstantSettings.CREDENTIAL_FAILURE_NOTIFICATION_THRESHOLD
+        coEvery { handler.prepareUploadSession() } answers {
+            participantData.beginChange() // the participant signs out while this run prepares
+            UploadResult.AUTHENTICATION_FAILURE
+        }
+
+        worker().doWork()
+
+        coVerify(exactly = 0) { repository.forceSignOutForCredentialExpiry(any()) }
+        coVerify { logRepository.saveLog("AUTH_RECOVERY_DEFERRED", "Busy") }
+    }
+
+    @Test
+    fun `a forced sign-out runs as an account change once the upload run has left`() = runBlocking {
+        every { repository.incrementCredentialFailureCount() } returns
+            ConstantSettings.CREDENTIAL_FAILURE_NOTIFICATION_THRESHOLD
+        coEvery { handler.prepareUploadSession() } returns UploadResult.AUTHENTICATION_FAILURE
+        var changingDuringForcedSignOut = false
+        coEvery { repository.forceSignOutForCredentialExpiry(any()) } answers {
+            changingDuringForcedSignOut = participantData.changing.value
+        }
+
+        worker().doWork()
+
+        coVerify(exactly = 1) { repository.forceSignOutForCredentialExpiry(any()) }
+        assertTrue(changingDuringForcedSignOut)
+        assertFalse(participantData.changing.value)
     }
 
     private fun zipWorker(): ZipFileWorker = TestListenableWorkerBuilder<ZipFileWorker>(context)
@@ -212,7 +266,8 @@ class UploadWorkerRunTest {
                 mockk<AccessibilityEventRepository>(relaxed = true),
                 mockk<PackageEventRepository>(relaxed = true),
                 mockk<SessionRepository>(relaxed = true),
-                captureState
+                captureState,
+                participantData
             )
         })
         .build()
@@ -236,7 +291,8 @@ class UploadWorkerRunTest {
                 userRepository,
                 zipRepository,
                 logRepository,
-                captureState
+                captureState,
+                participantData
             )
         })
         .build()

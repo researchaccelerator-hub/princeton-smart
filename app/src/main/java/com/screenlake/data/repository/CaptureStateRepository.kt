@@ -204,6 +204,18 @@ class CaptureStateRepository @Inject constructor() {
      * Id of the session a Stop saved as USER_STOP. While set, the next capture start must begin a
      * new session instead of adding rows to the one that was saved. Cleared when it does.
      */
+    private val _stopsFinished = MutableStateFlow(0L)
+
+    /**
+     * Counts Stops whose final writes (the stopped session and its segments) are done, so a
+     * sign-out can wait for them before it deletes or hands over the data.
+     */
+    val stopsFinished: StateFlow<Long> = _stopsFinished.asStateFlow()
+
+    fun markStopFinished() {
+        _stopsFinished.update { it + 1 }
+    }
+
     @Volatile
     var stoppedSessionId: String? = null
         private set

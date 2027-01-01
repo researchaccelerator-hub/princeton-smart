@@ -24,6 +24,7 @@ import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
@@ -47,6 +48,9 @@ class SettingsViewModelTest {
     private val userRepository = mockk<UserRepository>(relaxed = true)
     private val logRepository = mockk<LogRepository>(relaxed = true)
     private val captureState = CaptureStateRepository()
+
+    /** Whether a recording service is running, so sign-out sends it a Stop and waits. */
+    private var recording = false
     private val isLoggedOut = MutableLiveData<Boolean>()
     private val steps = mutableListOf<String>()
 
@@ -74,7 +78,10 @@ class SettingsViewModelTest {
         isLoggedOut = { this@SettingsViewModelTest.isLoggedOut }
         markLoggedIn = { steps += "loggedIn=$it" }
         clearRecordingState = { steps += "clearRecording" }
-        stopRecordingIfRunning = { steps += "stopRecording" }
+        stopRecordingIfRunning = {
+            steps += "stopRecording"
+            recording
+        }
     }
 
     @Test
@@ -248,6 +255,38 @@ class SettingsViewModelTest {
 
         val failures = states.filter { it.failedSignOutDeletingData != null }.map { it.signOutFailures }
         assertEquals(listOf(1, 2), failures)
+    }
+
+    @Test
+    fun `the data step waits for a running recording's Stop to finish its writes`() = runTest {
+        recording = true
+        val vm = viewModel()
+
+        vm.effects.test {
+            vm.onDeleteConfirmed()
+            advanceTimeBy(5_000)
+            coVerify(exactly = 0) { accountRepository.clearPhone() }
+
+            captureState.markStopFinished()
+            advanceUntilIdle()
+            coVerify(exactly = 1) { accountRepository.clearPhone() }
+            assertEquals(SettingsEffect.SignedOut(deletedData = true), awaitItem())
+        }
+    }
+
+    @Test
+    fun `a Stop that does not finish in time fails the sign-out closed, with no cleanup`() = runTest {
+        recording = true
+        val vm = viewModel()
+
+        vm.onKeepDataChosen()
+        advanceTimeBy(SettingsViewModel.STOP_WAIT_MS + 1)
+        runCurrent()
+
+        assertEquals(false, vm.state.value.failedSignOutDeletingData)
+        coVerify(exactly = 0) { accountRepository.signOutKeepingData(any()) }
+        verify(exactly = 0) { cloudAuthentication.signOut(any()) }
+        verify { logRepository.saveLogInBackground("SIGN_OUT_DATA_STEP_FAILED", "StopTimeout") }
     }
 
     @Test

@@ -887,6 +887,9 @@ class ScreenshotService :
                 saveSessionSegmentsInBackground()
             } finally {
                 saveGate.complete(Unit)
+                // The stopped session and segments are written (or failed): a sign-out waiting
+                // for this Stop can now deal with the data.
+                captureState.markStopFinished()
             }
             // With the service gone nothing else runs OCR, and screenshots only
             // become exportable after it, so finish it before ending the service.

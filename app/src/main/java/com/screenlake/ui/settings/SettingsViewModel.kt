@@ -25,9 +25,11 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import timber.log.Timber
 
 /** The sign-out dialog on screen, if any. */
@@ -81,7 +83,9 @@ class SettingsViewModel @Inject constructor(
     internal var isLoggedOut: () -> MutableLiveData<Boolean> = { MainActivity.isLoggedOut }
     internal var markLoggedIn: (Boolean) -> Unit = { MainActivity.isLoggedIn.postValue(it) }
     internal var clearRecordingState: () -> Unit = { RecordingState.clearForSignOut(context) }
-    internal var stopRecordingIfRunning: () -> Unit = {
+
+    /** Sends a Stop to a running service; true if one was sent. */
+    internal var stopRecordingIfRunning: () -> Boolean = {
         // Only reach a service that is running. A Stop ends the service, and startService() on a
         // stopped one would create it again just to stop it, saving an empty session and trying a
         // foreground start without screen sharing consent. clearForSignOut covers that case.
@@ -91,6 +95,9 @@ class SettingsViewModel @Inject constructor(
                     .setAction(ConstantSettings.ACTION_STOP_SERVICE)
                     .putExtra(ScreenshotService.EXTRA_SIGN_OUT, true)
             )
+            true
+        } else {
+            false
         }
     }
 
@@ -107,6 +114,16 @@ class SettingsViewModel @Inject constructor(
     }
 
     fun onDeleteConfirmed() = signOut(deleteLocalData = true)
+
+    /** Fail closed: still signed in, with the error and Retry. [reason] is a type name, no personal data. */
+    private fun failSignOut(deleteLocalData: Boolean, reason: String) {
+        Timber.tag(TAG).e("Sign-out's data step failed (%s); still signed in", reason)
+        logRepository.saveLogInBackground("SIGN_OUT_DATA_STEP_FAILED", reason)
+        _state.value = SettingsUiState(
+            failedSignOutDeletingData = deleteLocalData,
+            signOutFailures = _state.value.signOutFailures + 1
+        )
+    }
 
     /** Retry after a failed sign-out, with the same choice. */
     fun onRetrySignOut() {
@@ -138,7 +155,18 @@ class SettingsViewModel @Inject constructor(
         viewModelScope.launch {
             // Recording stops first, so nothing new is captured while the data is dealt with.
             clearRecordingState()
-            stopRecordingIfRunning()
+            // The Stop writes the final session and segments asynchronously: wait for them, or
+            // they could land after the data step and leave this participant's rows behind.
+            val stopsBefore = captureState.stopsFinished.value
+            if (stopRecordingIfRunning()) {
+                val stopped = withTimeoutOrNull(STOP_WAIT_MS) {
+                    captureState.stopsFinished.first { it > stopsBefore }
+                }
+                if (stopped == null) {
+                    failSignOut(deleteLocalData, "StopTimeout")
+                    return@launch
+                }
+            }
             // Fail closed: the data steps come before the sign-out, and if one fails the
             // participant stays signed in. Signing out with the old participant's rows or user row
             // left behind could let them be packaged under the next account.
@@ -165,12 +193,7 @@ class SettingsViewModel @Inject constructor(
                 throw e
             } catch (e: Exception) {
                 // The exception type only: its message could name files or the participant.
-                Timber.tag(TAG).e("Sign-out's data step failed (%s); still signed in", e.javaClass.simpleName)
-                logRepository.saveLogInBackground("SIGN_OUT_DATA_STEP_FAILED", e.javaClass.simpleName)
-                _state.value = SettingsUiState(
-                    failedSignOutDeletingData = deleteLocalData,
-                    signOutFailures = _state.value.signOutFailures + 1
-                )
+                failSignOut(deleteLocalData, e.javaClass.simpleName)
                 return@launch
             }
             cloudAuthentication.signOut(isLoggedOut())
@@ -183,5 +206,8 @@ class SettingsViewModel @Inject constructor(
     internal companion object {
         const val TAG = "SettingsViewModel"
         const val SIGN_OUT_PAUSE_MS = 2_000L
+
+        /** How long sign-out waits for the recording's Stop to finish its writes. */
+        const val STOP_WAIT_MS = 10_000L
     }
 }

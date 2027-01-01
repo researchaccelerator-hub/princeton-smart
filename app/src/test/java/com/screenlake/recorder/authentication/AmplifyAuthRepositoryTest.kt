@@ -346,6 +346,23 @@ class AmplifyAuthRepositoryTest {
     }
 
     @Test
+    fun `credentials read before a logout are not used after it`() = runBlocking {
+        signOutAnswers(AWSCognitoAuthSignOutResult.CompleteSignOut)
+        signInAnswers(AuthSignInStep.DONE)
+        // A silent re-login reads the count, then the stored credentials...
+        val generation = repository.currentSignOutGeneration()
+        // ...and the participant logs out before its sign-in is asked for.
+        repository.signOut()
+
+        val result = repository.signIn("a@b.com", "pw", generation)
+
+        assertTrue((result as SignInResult.Failure).error is SignedOutWhileSigningInException)
+        verify(exactly = 0) { auth.signIn(any(), any(), any<AuthSignInOptions>(), any(), any()) }
+        // A login the participant typed has no such check.
+        assertTrue(repository.signIn("a@b.com", "pw") is SignInResult.Done)
+    }
+
+    @Test
     fun `a sign-in asked for after a logout waits for it and then goes ahead`() = runBlocking {
         val logoutHeld = CompletableDeferred<Consumer<AuthSignOutResult>>()
         every { auth.signOut(any<Consumer<AuthSignOutResult>>()) } answers { logoutHeld.complete(firstArg()) }

@@ -18,8 +18,12 @@ import timber.log.Timber
 class RealCognitoSessionAuthenticator @Inject constructor(private val authRepository: AuthRepository) :
     CognitoSessionAuthenticator {
 
-    override suspend fun signIn(email: String, password: String): SignInOutcome {
-        val result = withTimeoutOrNull(SIGN_IN_TIMEOUT_MS) { authRepository.signIn(email, password) }
+    override fun currentSignOutGeneration(): Long = authRepository.currentSignOutGeneration()
+
+    override suspend fun signIn(email: String, password: String, expectedGeneration: Long?): SignInOutcome {
+        val result = withTimeoutOrNull(SIGN_IN_TIMEOUT_MS) {
+            authRepository.signIn(email, password, expectedGeneration)
+        }
         return when (result) {
             null -> {
                 Timber.tag(TAG).w("Re-auth sign-in timed out.")

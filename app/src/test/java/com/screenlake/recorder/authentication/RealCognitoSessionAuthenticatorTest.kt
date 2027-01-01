@@ -21,7 +21,7 @@ class RealCognitoSessionAuthenticatorTest {
     private val authenticator = RealCognitoSessionAuthenticator(authRepository)
 
     private suspend fun outcomeOf(result: SignInResult): SignInOutcome {
-        coEvery { authRepository.signIn("a@b.com", "pw") } returns result
+        coEvery { authRepository.signIn("a@b.com", "pw", any()) } returns result
         return authenticator.signIn("a@b.com", "pw")
     }
 
@@ -60,7 +60,7 @@ class RealCognitoSessionAuthenticatorTest {
 
     @Test
     fun `a sign-in that never answers is unavailable`() = runTest {
-        coEvery { authRepository.signIn(any(), any()) } coAnswers { awaitCancellation() }
+        coEvery { authRepository.signIn(any(), any(), any()) } coAnswers { awaitCancellation() }
 
         assertEquals(SignInOutcome.UNAVAILABLE, authenticator.signIn("a@b.com", "pw"))
     }

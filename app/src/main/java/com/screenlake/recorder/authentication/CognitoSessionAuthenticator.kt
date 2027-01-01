@@ -6,7 +6,11 @@ package com.screenlake.recorder.authentication
  * credentials have expired.
  */
 interface CognitoSessionAuthenticator {
-    suspend fun signIn(email: String, password: String): SignInOutcome
+    /** See [AuthRepository.signIn] for [expectedGeneration]. */
+    suspend fun signIn(email: String, password: String, expectedGeneration: Long? = null): SignInOutcome
+
+    /** See [AuthRepository.currentSignOutGeneration]. */
+    fun currentSignOutGeneration(): Long
 }
 
 /**

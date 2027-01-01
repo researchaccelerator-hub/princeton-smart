@@ -20,13 +20,16 @@ class AuthRecoveryManager @Inject constructor(
      * password.
      */
     suspend fun attemptSilentReauth(): SignInOutcome = mutex.withLock {
+        // Read before the credentials: a logout after this point makes the sign-in below give up
+        // instead of signing the logged-out participant back in with what was read here.
+        val generation = cognitoSessionAuthenticator.currentSignOutGeneration()
         val creds = credentialStore.getStoredCredentials()
         if (creds.email.isBlank() || creds.password.isBlank()) {
             Timber.tag(TAG).w("No stored credentials available for silent reauth.")
             return@withLock SignInOutcome.REJECTED
         }
 
-        val outcome = cognitoSessionAuthenticator.signIn(creds.email, creds.password)
+        val outcome = cognitoSessionAuthenticator.signIn(creds.email, creds.password, generation)
         if (outcome != SignInOutcome.SIGNED_IN) Timber.tag(TAG).w("Re-auth failed: $outcome.")
         outcome
     }

@@ -66,7 +66,18 @@ interface AuthRepository {
      * Signs in with SRP, the flow the app's Amplify configuration also sets as the default. If a
      * session is already open on the phone, it is signed out locally first.
      */
-    suspend fun signIn(email: String, password: String): SignInResult
+    suspend fun signIn(email: String, password: String): SignInResult = signIn(email, password, null)
+
+    /**
+     * [signIn], refused without calling Amplify (as signed out while signing in) if a sign-out was
+     * asked for after [expectedGeneration] was read from [currentSignOutGeneration]. A silent
+     * re-login reads it before the stored credentials, so credentials read before a logout are
+     * never used after it. Null: no such check, as for a login the participant typed.
+     */
+    suspend fun signIn(email: String, password: String, expectedGeneration: Long?): SignInResult
+
+    /** How many sign-outs have been asked for; see [signIn]'s expectedGeneration. */
+    fun currentSignOutGeneration(): Long
 
     suspend fun resetPassword(email: String): AuthResult
 
@@ -117,10 +128,18 @@ class AmplifyAuthRepository @Inject constructor(
             auth.resendSignUpCode(email, { onSuccess(it) }, onError)
         }
 
-    override suspend fun signIn(email: String, password: String): SignInResult {
+    override fun currentSignOutGeneration(): Long = signOutGeneration.get()
+
+    override suspend fun signIn(email: String, password: String, expectedGeneration: Long?): SignInResult {
         // The sign-out count is read in the same step that takes the place in the queue, so no
-        // sign-out can come between them.
-        return underSessionLock(skipIfAbandoned = true, reserve = { signOutGeneration.get() }) { generation ->
+        // sign-out can come between them. A count that moved since the caller's read means a
+        // sign-out came after the caller read its credentials.
+        val reserve = {
+            val generation = signOutGeneration.get()
+            generation.takeIf { expectedGeneration == null || it == expectedGeneration }
+        }
+        return underSessionLock(skipIfAbandoned = true, reserve = reserve) { generation ->
+            if (generation == null) return@underSessionLock signedOutMeanwhile()
             if (signOutGeneration.get() != generation) return@underSessionLock signedOutMeanwhile()
             val result = signInOnce(email, password)
             if (result !is SignInResult.Failure || result.error !is SignedInException) return@underSessionLock result

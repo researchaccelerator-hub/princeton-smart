@@ -23,10 +23,12 @@ import io.mockk.verify
 import io.mockk.verifyOrder
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.coroutines.CoroutineContext
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
@@ -316,6 +318,31 @@ class AmplifyAuthRepositoryTest {
             auth.signIn("a@b.com", "pw", any(), any(), any())
         }
         dispatcher.executor.shutdown()
+    }
+
+    @Test
+    fun `a login asked for while a logout is being queued is ordered after it`() = runBlocking {
+        signOutAnswers(AWSCognitoAuthSignOutResult.CompleteSignOut)
+        signInAnswers(AuthSignInStep.DONE)
+        val hooked = AtomicBoolean(false)
+        var signIn: Deferred<SignInResult>? = null
+        // The window the old code had: the logout has counted itself but not yet taken its place
+        // in the queue. A login starts right there.
+        repository.afterReserve = {
+            if (hooked.compareAndSet(false, true)) {
+                signIn = CoroutineScope(Dispatchers.Default).async { repository.signIn("a@b.com", "pw") }
+                Thread.sleep(200)
+            }
+        }
+
+        repository.signOut()
+
+        // It waited for the logout's step, so it is queued after it, saw the new count, and goes ahead.
+        assertTrue(signIn!!.await() is SignInResult.Done)
+        verifyOrder {
+            auth.signOut(any<Consumer<AuthSignOutResult>>())
+            auth.signIn("a@b.com", "pw", any(), any(), any())
+        }
     }
 
     @Test

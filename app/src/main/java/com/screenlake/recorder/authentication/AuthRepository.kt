@@ -90,6 +90,9 @@ class AmplifyAuthRepository @Inject constructor(
      * last operation queued; each new one waits for it. Guarded by [queueLock].
      */
     private var sessionTail: Job? = null
+
+    /** Test seam: runs inside the queue step, between [underSessionLock]'s reserve and enqueue. */
+    internal var afterReserve: () -> Unit = {}
     private val queueLock = Any()
 
     /**
@@ -115,8 +118,9 @@ class AmplifyAuthRepository @Inject constructor(
         }
 
     override suspend fun signIn(email: String, password: String): SignInResult {
-        val generation = signOutGeneration.get()
-        return underSessionLock(skipIfAbandoned = true) {
+        // The sign-out count is read in the same step that takes the place in the queue, so no
+        // sign-out can come between them.
+        return underSessionLock(skipIfAbandoned = true, reserve = { signOutGeneration.get() }) { generation ->
             if (signOutGeneration.get() != generation) return@underSessionLock signedOutMeanwhile()
             val result = signInOnce(email, password)
             if (result !is SignInResult.Failure || result.error !is SignedInException) return@underSessionLock result
@@ -176,9 +180,12 @@ class AmplifyAuthRepository @Inject constructor(
      * phone's session is a failure; if only the revoke fails, the phone is still signed out.
      */
     override suspend fun signOut(): AuthResult {
-        signOutGeneration.incrementAndGet()
         // A sign-out is carried out even if its caller stops waiting: the participant asked for it.
-        return underSessionLock(skipIfAbandoned = false) { signOutLocked() }
+        // The count goes up in the same step that takes the place in the queue, so a sign-in
+        // either saw the old count and is queued before this (and gives up), or is queued after.
+        return underSessionLock(skipIfAbandoned = false, reserve = { signOutGeneration.incrementAndGet() }) {
+            signOutLocked()
+        }
     }
 
     /**
@@ -194,9 +201,16 @@ class AmplifyAuthRepository @Inject constructor(
      * its turn comes, so an abandoned sign-in never runs later with stale credentials. Once it has
      * started, it runs to the end.
      */
-    private suspend fun <T> underSessionLock(skipIfAbandoned: Boolean, block: suspend () -> T): T {
+    private suspend fun <R, T> underSessionLock(
+        skipIfAbandoned: Boolean,
+        reserve: () -> R,
+        block: suspend (R) -> T
+    ): T {
         val abandoned = AtomicBoolean(false)
         val job = synchronized(queueLock) {
+            // [reserve] runs with the place in the queue taken, as one step (no suspension here).
+            val reserved = reserve()
+            afterReserve()
             val previous = sessionTail
             appScope.async(start = CoroutineStart.LAZY) {
                 // Ends however the previous operation ended, failed or cancelled included.
@@ -205,7 +219,7 @@ class AmplifyAuthRepository @Inject constructor(
                     log("The caller stopped waiting before its turn in the session queue; skipping")
                     throw CancellationException("Abandoned before it started")
                 }
-                block()
+                block(reserved)
             }.also {
                 sessionTail = it
                 it.start()

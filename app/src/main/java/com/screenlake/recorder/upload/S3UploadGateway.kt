@@ -10,6 +10,7 @@ import aws.smithy.kotlin.runtime.collections.Attributes
 import com.amplifyframework.auth.AWSTemporaryCredentials
 import com.amplifyframework.auth.AuthSession
 import com.amplifyframework.auth.cognito.AWSCognitoAuthSession
+import com.amplifyframework.auth.exceptions.SignedOutException
 import com.amplifyframework.kotlin.core.Amplify
 import com.screenlake.BuildConfig
 import com.screenlake.recorder.authentication.AuthRecoveryManager
@@ -272,6 +273,9 @@ class S3UploadGateway @Inject constructor(private val authRecoveryManager: AuthR
                 ?: throw AwsConfigurationException("Amplify returned a session without Cognito credentials")
             val result = session.awsCredentialsResult
             result.error?.let { throw it }
+            // With guest access on, a signed-out session can still carry identity-pool (guest)
+            // credentials. Uploads are signed only as the signed-in participant.
+            if (!session.isSignedIn) throw SignedOutException()
             val credentials = result.value as? AWSTemporaryCredentials
                 ?: throw AwsConfigurationException("Amplify returned no temporary AWS credentials")
             return Credentials(credentials.accessKeyId, credentials.secretAccessKey, credentials.sessionToken)

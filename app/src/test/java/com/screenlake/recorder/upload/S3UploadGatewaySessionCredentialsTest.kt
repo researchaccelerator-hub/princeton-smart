@@ -18,9 +18,11 @@ import org.junit.Test
 class S3UploadGatewaySessionCredentialsTest {
 
     // The session's constructor is internal to Amplify, so it is mocked.
-    private fun session(credentials: AuthSessionResult<AWSCredentials>) = mockk<AWSCognitoAuthSession> {
-        every { awsCredentialsResult } returns credentials
-    }
+    private fun session(credentials: AuthSessionResult<AWSCredentials>, signedIn: Boolean = true) =
+        mockk<AWSCognitoAuthSession> {
+            every { awsCredentialsResult } returns credentials
+            every { isSignedIn } returns signedIn
+        }
 
     private fun failureOf(block: () -> Unit): Throwable? = runCatching { block() }.exceptionOrNull()
 
@@ -69,5 +71,18 @@ class S3UploadGatewaySessionCredentialsTest {
         val thrown = failureOf { S3UploadGateway.credentialsFrom(other) }
 
         assertTrue(thrown.toString(), thrown is AwsConfigurationException)
+    }
+
+    @Test
+    fun `valid guest credentials of a signed-out session are refused`() {
+        val temporary =
+            AWSTemporaryCredentials("AKIDGUEST", "secret", "session-token", Instant.fromEpochSeconds(2_000_000_000))
+
+        val thrown = failureOf {
+            S3UploadGateway.credentialsFrom(session(AuthSessionResult.success(temporary), signedIn = false))
+        }
+
+        // Not signed in: nothing to sign an upload with, whatever credentials the pool gave.
+        assertTrue(thrown.toString(), thrown is com.amplifyframework.auth.exceptions.SignedOutException)
     }
 }

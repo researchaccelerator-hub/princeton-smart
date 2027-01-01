@@ -36,6 +36,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -100,7 +101,7 @@ class ZipFileWorkerOutputCharacterizationTest {
                 eventTime = 1_000L,
                 sessionId = "s1",
                 packageName = "com.chat"
-            )
+            ).also { it.id = 31 }
         )
         coEvery { sessionRepository.getSessionsById(listOf("s1")) } returns listOf(
             SessionEntity(sessionId = "s1", sessionStartEpoch = 500L).also { it.id = 11 }
@@ -162,7 +163,7 @@ class ZipFileWorkerOutputCharacterizationTest {
 
         // The zipped rows are deleted.
         verify { screenshotRepository.deleteScreenshots(listOf(1, 2)) }
-        coVerify { accessibilityRepository.delete(any()) }
+        coVerify { accessibilityRepository.delete(listOf(31)) }
         verify { sessionRepository.deleteSessionsId(listOf(11)) }
         verify { sessionRepository.deleteAppSegments(listOf("21")) }
     }
@@ -180,13 +181,15 @@ class ZipFileWorkerOutputCharacterizationTest {
             "\"app_version\",\"schema_version\",\"zip_id\",\"recorded_at_epoch_ms\",\"recorded_at_utc\"",
             lines[0]
         )
-        val row = Regex("\"([^\"]*)\"").findAll(lines[1]).map { it.groupValues[1] }.toList()
-        assertEquals(BuildConfig.VERSION_NAME, row[0])
-        assertEquals(ConstantSettings.DATA_SCHEMA_VERSION.toString(), row[1])
-        assertEquals(id, row[2])
-        assertTrue(row[3], row[3].matches(Regex("\\d{13}")))
-        // Despite the column name, the date only, as MM/dd/yyyy.
-        assertTrue(row[4], row[4].matches(Regex("\\d{2}/\\d{2}/\\d{4}")))
+        // Exactly five quoted, comma-separated fields. Despite its name, the last is the date
+        // only, as MM/dd/yyyy.
+        val row = Regex("\"([^\",]*)\",\"([^\",]*)\",\"([^\",]*)\",\"(\\d{13})\",\"(\\d{2}/\\d{2}/\\d{4})\"")
+            .matchEntire(lines[1])
+        assertNotNull(lines[1], row)
+        assertEquals(
+            listOf(BuildConfig.VERSION_NAME, ConstantSettings.DATA_SCHEMA_VERSION.toString(), id),
+            row!!.groupValues.subList(1, 4)
+        )
         // Ends with a newline, and nothing after it.
         assertEquals(listOf(""), lines.drop(2))
     }

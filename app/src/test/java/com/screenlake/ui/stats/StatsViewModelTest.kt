@@ -93,7 +93,8 @@ class StatsViewModelTest {
     }
 
     /** The screen showing the state, as the fragment does. */
-    private fun TestScope.show(vm: StatsViewModel): Job = backgroundScope.launch { vm.state.collect {} }
+    private fun TestScope.show(vm: StatsViewModel): Job =
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.state.collect {} }
 
     @Test
     fun `counters and per-app counts show, with app labels looked up once`() = runTest {

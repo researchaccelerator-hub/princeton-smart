@@ -115,6 +115,9 @@ class ZipFileWorkerOutputCharacterizationTest {
         // Only the two zips are left: the CSVs, the manifest and the zipped images are deleted.
         val left = outputs().map { it.name }.sorted()
         assertEquals(2, left.size)
+        // Both source images are deleted once zipped (they live in a subfolder outputs() skips).
+        assertFalse(File(filesDir, "shots/shot_1.jpg").exists())
+        assertFalse(File(filesDir, "shots/shot_2.jpg").exists())
         val csvZip = left.single { it.startsWith("csv_zip_") }
         val imageZip = left.single { it.startsWith("image_zip_") }
         val id = Regex("csv_zip_($uuid)\\.zip").matchEntire(csvZip)!!.groupValues[1]

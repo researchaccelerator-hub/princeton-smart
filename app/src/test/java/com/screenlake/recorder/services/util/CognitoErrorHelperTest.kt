@@ -122,6 +122,16 @@ class CognitoErrorHelperTest {
     }
 
     @Test
+    fun anHttpEngineErrorWithNoIoCauseMeansNoInternet() {
+        // What uploads classify as a network failure reads as one at sign-in too.
+        val error = UnknownException("Sign in failed", aws.smithy.kotlin.runtime.http.HttpException("connect failed"))
+        assertEquals(
+            "Please connect to the internet and try again",
+            CognitoErrorHelper.getReadableMessage(context, error)
+        )
+    }
+
+    @Test
     fun anIoErrorInTheCauseMeansNoInternet() {
         val error = UnknownException("Sign in failed", UnknownHostException("cognito-idp.us-east-1.amazonaws.com"))
         assertEquals(

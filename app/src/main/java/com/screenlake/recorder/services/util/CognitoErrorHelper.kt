@@ -2,7 +2,7 @@ package com.screenlake.recorder.services.util
 
 import android.content.Context
 import com.screenlake.R
-import java.io.IOException
+import com.screenlake.recorder.upload.UploadFailureClassifier
 
 /**
  * Provides human-readable, translatable error messages for AWS Cognito Auth exceptions, so the
@@ -79,13 +79,15 @@ object CognitoErrorHelper {
     }
 
     /**
-     * The request never reached Cognito: an I/O error in the cause chain, or the AWS SDK's
-     * "Unable to execute HTTP request" wording.
+     * The request never reached Cognito: a network failure as uploads classify one (an I/O or
+     * HTTP engine error in the cause chain, [UploadFailureClassifier.isNetworkFailure]), or the
+     * AWS SDK's "Unable to execute HTTP request" wording.
      */
     private fun isOffline(exception: Exception): Boolean {
+        if (UploadFailureClassifier.isNetworkFailure(exception)) return true
         var cause: Throwable? = exception.cause
         while (cause != null) {
-            if (cause is IOException || cause.message?.contains("HTTP request") == true) return true
+            if (cause.message?.contains("HTTP request") == true) return true
             cause = cause.cause
         }
         return false

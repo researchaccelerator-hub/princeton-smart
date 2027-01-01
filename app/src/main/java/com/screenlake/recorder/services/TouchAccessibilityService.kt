@@ -16,11 +16,12 @@ import androidx.annotation.RequiresApi
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.MutableLiveData
 import androidx.lifecycle.Observer
-import com.screenlake.data.database.dao.AccessibilityEventDao
 import com.screenlake.data.database.entity.AccessibilityEventEntity
 import com.screenlake.data.database.entity.UserEntity
 import com.screenlake.data.enums.BehavioralEvents
+import com.screenlake.data.repository.AccessibilityEventRepository
 import com.screenlake.data.repository.CaptureStateRepository
+import com.screenlake.data.repository.ParticipantDataGate
 import com.screenlake.data.repository.UserRepository
 import com.screenlake.di.ApplicationScope
 import com.screenlake.recorder.behavior.TrackingManager
@@ -64,13 +65,16 @@ class TouchAccessibilityService : AccessibilityService() {
     lateinit var userRepository: UserRepository
 
     @Inject
-    lateinit var accessibilityEventDao: AccessibilityEventDao
+    lateinit var accessibilityEventRepository: AccessibilityEventRepository
 
     @Inject
     lateinit var trackingManager: TrackingManager
 
     @Inject
     lateinit var captureState: CaptureStateRepository
+
+    @Inject
+    lateinit var participantData: ParticipantDataGate
 
     @Inject
     @ApplicationScope
@@ -239,9 +243,12 @@ class TouchAccessibilityService : AccessibilityService() {
 
     @RequiresApi(Build.VERSION_CODES.R)
     private fun startService() {
+        // Captured now, when the run is queued: its first writes come after a suspending user
+        // lookup, and must not land if an account change began in between.
+        val generation = participantData.generation()
         job = appScope.launch(ioDispatcher?.plus(handler) ?: Dispatchers.IO) {
             try {
-                startAccessibilityService()
+                startAccessibilityService(generation)
             } catch (e: CancellationException) {
                 Timber.d("Accessibility Service Job Cancelled")
             }
@@ -253,17 +260,27 @@ class TouchAccessibilityService : AccessibilityService() {
     }
 
     @RequiresApi(Build.VERSION_CODES.R)
-    private suspend fun startAccessibilityService() {
-        user = getUser()
-        saveEvent(
-            AccessibilityEventEntity(
-                user = captureState.user.emailHash,
-                eventTime = Instant.now().toEpochMilli(),
-                eventType = "SESSION_START",
-                appIntervalId = appIntervalId,
-                accessibilitySessionId = appAccessibilitySessionId
+    private suspend fun startAccessibilityService(queuedGeneration: Long) {
+        val account =
+            AccessibilityRunAccount(participantData, current = {
+                captureState.signedInUser
+            }) { userRepository.getUserOrNull() }
+        account.start(queuedGeneration)
+        user = account.user
+        // No participant signed in (after a sign-out): no session to start. The loop idles until
+        // one signs in.
+        if (account.user != null) {
+            saveEvent(
+                AccessibilityEventEntity(
+                    user = account.user?.emailHash,
+                    eventTime = Instant.now().toEpochMilli(),
+                    eventType = "SESSION_START",
+                    appIntervalId = appIntervalId,
+                    accessibilitySessionId = appAccessibilitySessionId
+                ),
+                account.generation
             )
-        )
+        }
 
         sessionStartTime = Instant.now().epochSecond
         var firstRun = true
@@ -277,6 +294,13 @@ class TouchAccessibilityService : AccessibilityService() {
                 appIntervalId = UUID.randomUUID().toString()
             } else {
                 firstRun = false
+            }
+
+            // An account change since the last pass, or no participant signed in: read the account
+            // again and write nothing in this pass.
+            if (!account.readyForPass()) {
+                user = account.user
+                continue
             }
 
             if (captureState.isRunning != true) {
@@ -309,13 +333,14 @@ class TouchAccessibilityService : AccessibilityService() {
             if (!moveForward) {
                 saveEvent(
                     AccessibilityEventEntity(
-                        user = captureState.user.emailHash,
+                        user = account.user?.emailHash,
                         eventTime = Instant.now().toEpochMilli(),
                         eventType = "APP_RESTRICTED",
                         appIntervalId = appIntervalId,
                         accessibilitySessionId = appAccessibilitySessionId,
                         packageName = packageName.toString()
-                    )
+                    ),
+                    account.generation
                 )
                 continue
             }
@@ -323,14 +348,14 @@ class TouchAccessibilityService : AccessibilityService() {
             // Process the active root node if available
             rootInActiveWindow?.let { rootNode ->
                 Timber.d("Processing Accessibility Node at ${TimeUtility.getCurrentTimestamp()}")
-                trackingManager.handleAccessibilityNode(rootNode)
+                trackingManager.handleAccessibilityNode(rootNode, account.generation)
             }
         }
     }
 
-    private suspend fun saveEvent(event: AccessibilityEventEntity) {
-        accessibilityEventDao.save(event)
+    // Through the repository, which drops it during a sign-out, or once [generation] is no
+    // longer current (see ParticipantDataGate).
+    private fun saveEvent(event: AccessibilityEventEntity, generation: Long) {
+        accessibilityEventRepository.save(event, generation)
     }
-
-    private suspend fun getUser(): UserEntity? = userRepository.getUser()
 }

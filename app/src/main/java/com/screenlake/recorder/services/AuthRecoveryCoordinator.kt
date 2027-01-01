@@ -27,19 +27,24 @@ class AuthRecoveryCoordinator(
 ) {
     fun isPending(): Boolean = isPending(context)
 
-    /** @return true when recovery has begun and uploads should stop until the participant signs in. */
-    suspend fun onAuthenticationFailure(user: UserEntity?, reason: String): Boolean {
+    /**
+     * Counts one failure. @return true when the threshold is reached: recovery should begin
+     * ([beginRecovery]) and uploads stop until the participant signs in.
+     */
+    suspend fun recordFailure(reason: String): Boolean {
         val failures = repository.incrementCredentialFailureCount()
         logRepository.saveLog(
             ConstantSettings.UPLOAD_CREDENTIAL_FAILURE,
             "reason=$reason;consecutiveFailures=$failures"
         )
-        if (failures < ConstantSettings.CREDENTIAL_FAILURE_NOTIFICATION_THRESHOLD) return false
-        begin(user, reason)
-        return true
+        return failures >= ConstantSettings.CREDENTIAL_FAILURE_NOTIFICATION_THRESHOLD
     }
 
-    private suspend fun begin(user: UserEntity?, reason: String) {
+    /**
+     * Begins recovery, once: the forced sign-out. It is an account change, so the caller runs it
+     * inside [com.screenlake.data.repository.ParticipantDataGate.exclusive], outside any writer.
+     */
+    suspend fun beginRecovery(user: UserEntity?, reason: String) {
         if (isPending()) return
         // Synchronous so a kill right after still finds recovery pending; LoginFragment finishes
         // a recovery that was interrupted before the sign-out below.
@@ -54,7 +59,15 @@ class AuthRecoveryCoordinator(
             preferences(context).edit().putBoolean(PREF_SHOW_IN_APP, true).apply()
         }
 
-        repository.forceSignOutForCredentialExpiry(user)
+        if (!repository.forceSignOutForCredentialExpiry(user)) {
+            // Still signed in, with nothing removed: no longer pending, so a later upload run
+            // that fails authentication tries again.
+            // Nor is there anything to sign in again for: take back the notification and the
+            // in-app fallback shown above.
+            preferences(context).edit().remove(PREF_PENDING).remove(PREF_SHOW_IN_APP).commit()
+            notifications.cancelNotification(ConstantSettings.CREDENTIAL_EXPIRED_NOTIFICATION_ID)
+            logRepository.saveLog("AUTH_RECOVERY_SIGN_OUT_FAILED", reason)
+        }
     }
 
     companion object {

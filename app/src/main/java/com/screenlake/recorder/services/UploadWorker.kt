@@ -22,6 +22,7 @@ import com.screenlake.data.database.entity.UserEntity
 import com.screenlake.data.repository.AccountRepository
 import com.screenlake.data.repository.CaptureStateRepository
 import com.screenlake.data.repository.LogRepository
+import com.screenlake.data.repository.ParticipantDataGate
 import com.screenlake.data.repository.ScreenshotZipRepository
 import com.screenlake.data.repository.UserRepository
 import com.screenlake.recorder.constants.ConstantSettings
@@ -54,10 +55,17 @@ class UploadWorker @AssistedInject constructor(
     private val userRepository: UserRepository,
     private val screenshotZipRepository: ScreenshotZipRepository,
     private val logRepository: LogRepository,
-    private val captureState: CaptureStateRepository
+    private val captureState: CaptureStateRepository,
+    private val participantData: ParticipantDataGate
 ) : CoroutineWorker(context, workerParams) {
 
     private var user: UserEntity? = null
+
+    /** Set when this run reached the credential failure threshold: recovery begins after it. */
+    private var recoveryReason: String? = null
+
+    /** The gate generation [recoveryReason] was decided under (see ParticipantDataGate). */
+    private var recoveryGeneration: Long? = null
 
     private data class UploadSummary(
         var succeeded: Int = 0,
@@ -131,72 +139,32 @@ class UploadWorker @AssistedInject constructor(
             }
             isRunning = true
 
-            if (AuthRecoveryCoordinator.isPending(applicationContext)) {
-                WorkerProgressManager.updateProgress("Upload paused: sign in again to resume. Collected data is safe.")
+            // Reads and deletes the participant's zips: a sign-out waits for it, and none starts
+            // while a sign-out is in progress.
+            val result = participantData.shared { upload() }
+            if (result == null) {
+                Timber.tag(TAG).d("Signing out: not uploading.")
                 return Result.success()
             }
-
-            if (!userRepository.userExists()) {
-                Timber.tag(TAG).d("No user registered yet. Skipping this upload run.")
-                return Result.success()
-            }
-
-            if (!uploadHandler.isNetworkConnected()) {
-                Timber.tag(TAG).d("No network connection. Upload Worker has finished.")
-                return Result.retry()
-            }
-
-            logRepository.saveLog("UPLOAD_SERVICE_RUN", "")
-            runInForeground()
-            user = userRepository.getUser()
-            val recovery = AuthRecoveryCoordinator(applicationContext, accountRepository, logRepository)
-
-            when (uploadHandler.prepareUploadSession()) {
-                UploadResult.SUCCESS -> Unit
-
-                UploadResult.AUTHENTICATION_FAILURE ->
-                    return authenticationFailed(recovery, "upload_session_credentials")
-
-                UploadResult.TRANSIENT_FAILURE -> {
-                    WorkerProgressManager.updateProgress("Upload delayed: credentials are temporarily unavailable.")
-                    return Result.retry()
+            // Outside the writer section: the forced sign-out is an account change, and waits for
+            // writers. A manual sign-out in progress wins; this run's failures stay counted.
+            recoveryReason?.let { reason ->
+                val recovery = AuthRecoveryCoordinator(applicationContext, accountRepository, logRepository)
+                // Only for the account this run failed under: if another account has signed in
+                // since (the generation moved), this recovery would sign out the new participant.
+                val outcome = participantData.exclusive(
+                    ParticipantDataGate.WRITER_WAIT_MS,
+                    expectedGeneration = recoveryGeneration
+                ) {
+                    recovery.beginRecovery(user, reason)
                 }
-
-                UploadResult.CONFIGURATION_FAILURE -> {
-                    WorkerProgressManager.updateProgress("Upload failed: the app's AWS setup could not be loaded.")
-                    // Retrying will not fix the setup; success keeps a queued upload from failing too.
-                    return Result.success()
+                if (outcome == ParticipantDataGate.ChangeOutcome.Stale) {
+                    logRepository.saveLog("AUTH_RECOVERY_STALE", reason)
+                } else if (outcome !is ParticipantDataGate.ChangeOutcome.Done) {
+                    logRepository.saveLog("AUTH_RECOVERY_DEFERRED", outcome.javaClass.simpleName)
                 }
             }
-
-            val summary = uploadZipFilesAsync()
-            if (summary.authenticationFailure) {
-                return authenticationFailed(recovery, "upload_rejected")
-            }
-
-            Timber.tag(TAG).d("Upload Worker has finished.")
-            when {
-                summary.transientFailure -> {
-                    WorkerProgressManager.updateProgress(
-                        "Upload paused after ${summary.succeeded} file(s); the rest will retry."
-                    )
-                    Result.retry()
-                }
-
-                summary.remainingAfterRun > 0 -> {
-                    WorkerProgressManager.updateProgress(
-                        "Uploaded ${summary.succeeded} file(s); ${summary.remainingAfterRun} more will upload in the next run."
-                    )
-                    Result.retry()
-                }
-
-                else -> {
-                    WorkerProgressManager.updateProgress(
-                        "Upload has finished. Uploaded ${summary.succeeded}, failed ${summary.failed}, skipped ${summary.skipped}."
-                    )
-                    Result.success()
-                }
-            }
+            result
         } catch (ex: Exception) {
             logRepository.saveLog("UPLOAD_SERVICE_RUN_FAIL", ex.stackTraceToString())
             Timber.tag(TAG).e(ex, "Upload Worker failed.")
@@ -207,8 +175,80 @@ class UploadWorker @AssistedInject constructor(
         }
     }
 
+    private suspend fun upload(): Result {
+        if (AuthRecoveryCoordinator.isPending(applicationContext)) {
+            WorkerProgressManager.updateProgress("Upload paused: sign in again to resume. Collected data is safe.")
+            return Result.success()
+        }
+
+        if (!userRepository.userExists()) {
+            Timber.tag(TAG).d("No user registered yet. Skipping this upload run.")
+            return Result.success()
+        }
+
+        if (!uploadHandler.isNetworkConnected()) {
+            Timber.tag(TAG).d("No network connection. Upload Worker has finished.")
+            return Result.retry()
+        }
+
+        logRepository.saveLog("UPLOAD_SERVICE_RUN", "")
+        runInForeground()
+        user = userRepository.getUser()
+        val recovery = AuthRecoveryCoordinator(applicationContext, accountRepository, logRepository)
+
+        when (uploadHandler.prepareUploadSession()) {
+            UploadResult.SUCCESS -> Unit
+
+            UploadResult.AUTHENTICATION_FAILURE ->
+                return authenticationFailed(recovery, "upload_session_credentials")
+
+            UploadResult.TRANSIENT_FAILURE -> {
+                WorkerProgressManager.updateProgress("Upload delayed: credentials are temporarily unavailable.")
+                return Result.retry()
+            }
+
+            UploadResult.CONFIGURATION_FAILURE -> {
+                WorkerProgressManager.updateProgress("Upload failed: the app's AWS setup could not be loaded.")
+                // Retrying will not fix the setup; success keeps a queued upload from failing too.
+                return Result.success()
+            }
+        }
+
+        val summary = uploadZipFilesAsync()
+        if (summary.authenticationFailure) {
+            return authenticationFailed(recovery, "upload_rejected")
+        }
+
+        Timber.tag(TAG).d("Upload Worker has finished.")
+        return when {
+            summary.transientFailure -> {
+                WorkerProgressManager.updateProgress(
+                    "Upload paused after ${summary.succeeded} file(s); the rest will retry."
+                )
+                Result.retry()
+            }
+
+            summary.remainingAfterRun > 0 -> {
+                WorkerProgressManager.updateProgress(
+                    "Uploaded ${summary.succeeded} file(s); ${summary.remainingAfterRun} more will upload in the next run."
+                )
+                Result.retry()
+            }
+
+            else -> {
+                WorkerProgressManager.updateProgress(
+                    "Upload has finished. Uploaded ${summary.succeeded}, failed ${summary.failed}, skipped ${summary.skipped}."
+                )
+                Result.success()
+            }
+        }
+    }
+
     private suspend fun authenticationFailed(recovery: AuthRecoveryCoordinator, reason: String): Result =
-        if (recovery.onAuthenticationFailure(user, reason)) {
+        if (recovery.recordFailure(reason)) {
+            recoveryReason = reason
+            // Captured inside the writer section, under the account that failed.
+            recoveryGeneration = participantData.generation()
             WorkerProgressManager.updateProgress("Upload paused: sign in again to resume. Collected data is safe.")
             Result.success()
         } else {
@@ -272,7 +312,7 @@ class UploadWorker @AssistedInject constructor(
     private suspend fun uploadZipFilesAsync(): UploadSummary = withContext(Dispatchers.IO) {
         val summary = UploadSummary()
         val attempted = mutableSetOf<String>()
-        while (true) {
+        while (!participantData.changing.value) {
             val pending = (screenshotZipRepository.getZipsToUpload() + getLocalLogFiles())
                 .distinctBy { it.file }
                 .filter { attemptKey(it) !in attempted }
@@ -300,6 +340,8 @@ class UploadWorker @AssistedInject constructor(
         // The per-run limit counts successful uploads only, so files that keep failing (for
         // example a missing invite code) never stop the files after them from being tried.
         for ((index, zip) in pending.withIndex()) {
+            // A sign-out started: stop between files (a file's upload is not cut off).
+            if (participantData.changing.value) break
             if (summary.succeeded >= MAX_UPLOADS_PER_RUN) {
                 summary.remainingAfterRun = pending.size - index
                 break

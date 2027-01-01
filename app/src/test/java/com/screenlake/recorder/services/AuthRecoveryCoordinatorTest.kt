@@ -9,6 +9,7 @@ import com.screenlake.data.database.entity.UserEntity
 import com.screenlake.data.repository.AccountRepository
 import com.screenlake.data.repository.LogRepository
 import com.screenlake.recorder.constants.ConstantSettings
+import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
@@ -32,7 +33,9 @@ import org.robolectric.annotation.Config
 class AuthRecoveryCoordinatorTest {
 
     private val context: Context = ApplicationProvider.getApplicationContext()
-    private val repository = mockk<AccountRepository>(relaxed = true)
+    private val repository = mockk<AccountRepository>(relaxed = true) {
+        coEvery { forceSignOutForCredentialExpiry(any()) } returns true
+    }
     private val logRepository = mockk<LogRepository>(relaxed = true)
     private val user = UserEntity(email = "participant@example.com", emailHash = "1234")
     private val threshold = ConstantSettings.CREDENTIAL_FAILURE_NOTIFICATION_THRESHOLD
@@ -54,7 +57,7 @@ class AuthRecoveryCoordinatorTest {
         grantNotifications(true)
         every { repository.incrementCredentialFailureCount() } returns threshold - 1
 
-        val began = AuthRecoveryCoordinator(context, repository, logRepository).onAuthenticationFailure(user, "test")
+        val began = fail(AuthRecoveryCoordinator(context, repository, logRepository))
 
         assertFalse(began)
         assertFalse(AuthRecoveryCoordinator.isPending(context))
@@ -63,13 +66,41 @@ class AuthRecoveryCoordinatorTest {
     }
 
     @Test
+    fun `a failed forced sign-out is not left pending, so a later failure tries again`() = runTest {
+        grantNotifications(true)
+        every { repository.incrementCredentialFailureCount() } returns threshold
+        coEvery { repository.forceSignOutForCredentialExpiry(any()) } returns false andThen true
+        val coordinator = AuthRecoveryCoordinator(context, repository, logRepository)
+
+        fail(coordinator)
+        assertFalse(AuthRecoveryCoordinator.isPending(context))
+        coVerify { logRepository.saveLog("AUTH_RECOVERY_SIGN_OUT_FAILED", any()) }
+        assertNull("the notification is taken back", notification())
+
+        fail(coordinator)
+        assertTrue(AuthRecoveryCoordinator.isPending(context))
+        coVerify(exactly = 2) { repository.forceSignOutForCredentialExpiry(user) }
+    }
+
+    @Test
+    fun `a failed forced sign-out leaves no in-app sign-in message`() = runTest {
+        grantNotifications(false)
+        every { repository.incrementCredentialFailureCount() } returns threshold
+        coEvery { repository.forceSignOutForCredentialExpiry(any()) } returns false
+
+        fail(AuthRecoveryCoordinator(context, repository, logRepository))
+
+        assertFalse(AuthRecoveryCoordinator.consumeInAppMessage(context))
+    }
+
+    @Test
     fun `reaching the threshold signs out once and shows a notification that opens login`() = runTest {
         grantNotifications(true)
         every { repository.incrementCredentialFailureCount() } returns threshold
         val coordinator = AuthRecoveryCoordinator(context, repository, logRepository)
 
-        assertTrue(coordinator.onAuthenticationFailure(user, "test"))
-        coordinator.onAuthenticationFailure(user, "test")
+        assertTrue(fail(coordinator))
+        fail(coordinator)
 
         assertTrue(AuthRecoveryCoordinator.isPending(context))
         val shown = notification()
@@ -85,7 +116,7 @@ class AuthRecoveryCoordinatorTest {
         grantNotifications(false)
         every { repository.incrementCredentialFailureCount() } returns threshold
 
-        AuthRecoveryCoordinator(context, repository, logRepository).onAuthenticationFailure(user, "test")
+        fail(AuthRecoveryCoordinator(context, repository, logRepository))
 
         assertTrue(AuthRecoveryCoordinator.consumeInAppMessage(context))
         assertFalse(AuthRecoveryCoordinator.consumeInAppMessage(context))
@@ -95,12 +126,19 @@ class AuthRecoveryCoordinatorTest {
     fun `signing in again ends recovery`() = runTest {
         grantNotifications(true)
         every { repository.incrementCredentialFailureCount() } returns threshold
-        AuthRecoveryCoordinator(context, repository, logRepository).onAuthenticationFailure(user, "test")
+        fail(AuthRecoveryCoordinator(context, repository, logRepository))
 
         assertTrue(AuthRecoveryCoordinator.onLoginSucceeded(context))
 
         assertFalse(AuthRecoveryCoordinator.isPending(context))
         assertNull(notification())
         assertFalse(AuthRecoveryCoordinator.onLoginSucceeded(context))
+    }
+
+    /** One failure, as the upload worker handles it: count it, and at the threshold begin recovery. */
+    private suspend fun fail(coordinator: AuthRecoveryCoordinator): Boolean {
+        val reached = coordinator.recordFailure("test")
+        if (reached) coordinator.beginRecovery(user, "test")
+        return reached
     }
 }

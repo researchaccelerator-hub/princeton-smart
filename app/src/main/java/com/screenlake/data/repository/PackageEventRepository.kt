@@ -47,10 +47,22 @@ class RoomPackageEventRepository @Inject constructor(
     private val packageEventDao: PackageEventDao,
     private val userDao: UserDao,
     private val restrictedAppDao: RestrictedAppDao,
-    private val accessibilityEvents: AccessibilityEventRepository
+    private val accessibilityEvents: AccessibilityEventRepository,
+    private val participantData: ParticipantDataGate
 ) : PackageEventRepository {
 
     override suspend fun record(
+        packageName: String,
+        appName: String?,
+        eventType: PackageEventType,
+        eventTime: Long,
+        isReplacing: Boolean
+    ) {
+        // A writer of participant data: dropped during a sign-out (see ParticipantDataGate).
+        participantData.shared { recordNow(packageName, appName, eventType, eventTime, isReplacing) }
+    }
+
+    private suspend fun recordNow(
         packageName: String,
         appName: String?,
         eventType: PackageEventType,

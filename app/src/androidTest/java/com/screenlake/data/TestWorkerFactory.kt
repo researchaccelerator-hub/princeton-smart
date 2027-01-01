@@ -9,6 +9,7 @@ import com.screenlake.data.repository.AccountRepository
 import com.screenlake.data.repository.CaptureStateRepository
 import com.screenlake.data.repository.LogRepository
 import com.screenlake.data.repository.PackageEventRepository
+import com.screenlake.data.repository.ParticipantDataGate
 import com.screenlake.data.repository.ScreenshotRepository
 import com.screenlake.data.repository.ScreenshotZipRepository
 import com.screenlake.data.repository.SessionRepository
@@ -44,7 +45,8 @@ class TestWorkerFactory(
                 accessibilityEventRepository,
                 packageEventRepository,
                 sessionRepository,
-                CaptureStateRepository()
+                CaptureStateRepository(),
+                ParticipantDataGate()
             )
 
         UploadWorker::class.java.name ->
@@ -56,7 +58,8 @@ class TestWorkerFactory(
                 userRepository,
                 screenshotZipRepository,
                 logRepository,
-                CaptureStateRepository()
+                CaptureStateRepository(),
+                ParticipantDataGate()
             )
 
         ExceptionThrowingUploadHandler::class.java.name ->
@@ -68,7 +71,8 @@ class TestWorkerFactory(
                 userRepository,
                 screenshotZipRepository,
                 logRepository,
-                CaptureStateRepository()
+                CaptureStateRepository(),
+                ParticipantDataGate()
             )
 
         else -> null

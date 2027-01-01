@@ -174,10 +174,11 @@ class CaptureStateRepository @Inject constructor() {
     }
 
     /**
-     * The participant the capture rows, sessions and accessibility events are stamped with. Loaded
-     * from the user table when recording starts and replaced when an invite code is entered. An
-     * empty [UserEntity] until then. Kept in memory so a sign-out that deletes the user row while
-     * a Stop is saving its session still has an identity to stamp.
+     * The participant the capture rows, sessions and accessibility events are stamped with. Set
+     * when a login or registration saves the user row, loaded from it when recording starts, and
+     * replaced when an invite code is entered. Cleared when a sign-out removes the user row (after
+     * the recording has stopped writing), so nothing is stamped with a signed-out participant.
+     * An empty [UserEntity] while none is known: see [signedInUser].
      */
     @Volatile
     var user: UserEntity = UserEntity()
@@ -186,6 +187,14 @@ class CaptureStateRepository @Inject constructor() {
     fun setUser(user: UserEntity) {
         this.user = user
     }
+
+    fun clearUser() {
+        user = UserEntity()
+    }
+
+    /** [user] if one is loaded (it has an email), else null: read the user row instead. */
+    val signedInUser: UserEntity?
+        get() = user.takeUnless { it.email.isNullOrBlank() }
 
     /**
      * Set when a Stop ends the capture service. The next service instance in this process then
@@ -204,6 +213,33 @@ class CaptureStateRepository @Inject constructor() {
      * Id of the session a Stop saved as USER_STOP. While set, the next capture start must begin a
      * new session instead of adding rows to the one that was saved. Cleared when it does.
      */
+    private val captureWritersLock = Any()
+    private var captureServiceAlive = false
+    private var activeCaptureWriters = 0
+    private val _captureIdle = MutableStateFlow(true)
+
+    /**
+     * True when nothing of the recording can still write capture data: the recording service is
+     * not running and none of its writers (OCR, the Stop's saves, the final session save) is
+     * active. A sign-out waits for this before it deletes or hands over the data. Owned by
+     * ScreenshotService.
+     */
+    val captureIdle: StateFlow<Boolean> = _captureIdle.asStateFlow()
+
+    fun onCaptureServiceCreated() = updateCaptureWriters { captureServiceAlive = true }
+
+    fun onCaptureServiceDestroyed() = updateCaptureWriters { captureServiceAlive = false }
+
+    /** A capture writer starts; pair with [endCaptureWrite] however it ends. */
+    fun beginCaptureWrite() = updateCaptureWriters { activeCaptureWriters++ }
+
+    fun endCaptureWrite() = updateCaptureWriters { activeCaptureWriters = (activeCaptureWriters - 1).coerceAtLeast(0) }
+
+    private fun updateCaptureWriters(change: () -> Unit) = synchronized(captureWritersLock) {
+        change()
+        _captureIdle.value = !captureServiceAlive && activeCaptureWriters == 0
+    }
+
     @Volatile
     var stoppedSessionId: String? = null
         private set

@@ -1,5 +1,6 @@
 package com.screenlake.ui.fragments
 
+import android.app.AlertDialog
 import android.content.Context
 import android.os.Bundle
 import android.view.LayoutInflater
@@ -47,7 +48,8 @@ class RegisterOrLoginFragment : Fragment() {
         // when it starts again, never from a coroutine that could navigate while stopped.
         viewLifecycleOwner.lifecycleScope.launch {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
-                chooserModel.state.collect { state ->
+                chooserModel.state.collect { ui ->
+                    val state = ui.state
                     binding.loginLayout.visibility =
                         if (state == ChooserState.SHOW_CHOICES) View.VISIBLE else View.INVISIBLE
                     when (state) {
@@ -66,7 +68,14 @@ class RegisterOrLoginFragment : Fragment() {
                             )
                         }
 
+                        ChooserState.CLEANUP_FAILED -> showCleanupFailed()
+
                         else -> Unit
+                    }
+                    // Only the state leaving CLEANUP_FAILED closes the dialog; Retry does not.
+                    if (state != ChooserState.CLEANUP_FAILED) {
+                        cleanupDialog?.dismiss()
+                        cleanupDialog = null
                     }
                 }
             }
@@ -93,7 +102,27 @@ class RegisterOrLoginFragment : Fragment() {
         return binding.root
     }
 
+    private var cleanupDialog: AlertDialog? = null
+
+    /**
+     * The last sign-out could not finish: no choices, only Retry. Retry does not close the
+     * dialog (its listener is set after show()): it stays up until the state leaves
+     * CLEANUP_FAILED, so a repeated failure is never left without it.
+     */
+    private fun showCleanupFailed() {
+        if (cleanupDialog?.isShowing == true) return
+        val dialog = AlertDialog.Builder(requireContext())
+            .setMessage(R.string.sign_out_cleanup_failed)
+            .setCancelable(false)
+            .setPositiveButton(R.string.retry, null)
+            .show()
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener { chooserModel.onRetryCleanup() }
+        cleanupDialog = dialog
+    }
+
     override fun onDestroyView() {
+        cleanupDialog?.dismiss()
+        cleanupDialog = null
         super.onDestroyView()
         _binding = null
     }

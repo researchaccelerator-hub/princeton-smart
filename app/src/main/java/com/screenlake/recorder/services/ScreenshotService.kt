@@ -35,8 +35,10 @@ import com.screenlake.data.database.entity.ScreenshotEntity
 import com.screenlake.data.database.entity.SessionTempEntity
 import com.screenlake.data.database.entity.UserEntity
 import com.screenlake.data.model.AppInfo
+import com.screenlake.data.repository.AccountRepository
 import com.screenlake.data.repository.CaptureStateRepository
 import com.screenlake.data.repository.LogRepository
+import com.screenlake.data.repository.ParticipantDataGate
 import com.screenlake.data.repository.RestrictedAppRepository
 import com.screenlake.data.repository.ScreenshotRepository
 import com.screenlake.data.repository.SessionRepository
@@ -224,6 +226,9 @@ class ScreenshotService :
     lateinit var captureState: CaptureStateRepository
 
     @Inject
+    lateinit var participantData: ParticipantDataGate
+
+    @Inject
     lateinit var settingsRepository: SettingsRepository
 
     @Inject
@@ -256,12 +261,39 @@ class ScreenshotService :
     // onDestroy does not save the same session a second time.
     private var sessionSavedByUserStop = false
 
+    // Whether the last Stop's session row was saved. Set right after the insert, so a failure
+    // later in the Stop (segmentation) never leads onDestroy to save the same session twice.
+    @Volatile
+    private var stopSessionPersisted = false
+
     // The accessibility-only startup coroutine. A Stop cancels it, so a start that was still
     // running cannot set the recording expectation again after the Stop cleared it.
     private var startupJob: Job? = null
 
     // The running Stop, so a second Stop can wait for it instead of saving the session again.
     private var stopJob: Job? = null
+
+    /** A Stop was requested and no start has come since: no new OCR work starts. */
+    @Volatile
+    private var stopRequested = false
+
+    /**
+     * Launches something that writes capture data (screenshot, marker, session or segment rows,
+     * OCR, the capture loop itself) in [scope], counted in [CaptureStateRepository.captureIdle]
+     * from now until it ends, cancelled included. Every such write the service launches goes
+     * through here, including those on the app scope that outlive the service. Log rows do not:
+     * they are not research data and a sign-out does not delete them.
+     */
+    private fun trackedCaptureWrite(
+        context: kotlin.coroutines.CoroutineContext = kotlin.coroutines.EmptyCoroutineContext,
+        scope: CoroutineScope = coroutineScope,
+        block: suspend CoroutineScope.() -> Unit
+    ): Job {
+        captureState.beginCaptureWrite()
+        return scope.launch(context, block = block).also { job ->
+            job.invokeOnCompletion { captureState.endCaptureWrite() }
+        }
+    }
 
     // Makes "mark recording expected" (a start) and "clear it" (a Stop) mutually exclusive, with a
     // counter that tells a start whether a Stop has happened since it began.
@@ -285,6 +317,7 @@ class ScreenshotService :
     override fun onCreate() {
         super.onCreate()
         RecordingState.serviceAliveInProcess = true
+        captureState.onCaptureServiceCreated()
         try {
             createNotificationChannel()
             startForeground()
@@ -406,8 +439,26 @@ class ScreenshotService :
         resetCapturing()
     }
 
+    /** This instance accepted a start command (so it may have captured). */
+    private var startAccepted = false
+
+    /** This instance was started only to be refused: nothing was captured, so nothing to save. */
+    private var refusedColdStart = false
+
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         try {
+            // Nothing starts or resumes during an account change (a sign-out deleting the data,
+            // say) or while a sign-out is unfinished: its writes could land after the cleanup.
+            if (intent?.action != ACTION_STOP_SERVICE &&
+                (participantData.changing.value || AccountRepository.isSignOutUnfinished(this))
+            ) {
+                Timber.tag(TAG).w("Not starting: an account change or sign-out is in progress.")
+                // A refused cold start never captured: onDestroy must not save a session for it.
+                if (!startAccepted) refusedColdStart = true
+                stopSelf(startId)
+                return START_NOT_STICKY
+            }
+            startAccepted = true
             if (intent != null) {
                 when (intent.action) {
                     ACTION_STOP_SERVICE -> handleStop(startId, intent.getBooleanExtra(EXTRA_SIGN_OUT, false))
@@ -842,6 +893,7 @@ class ScreenshotService :
             stopGeneration++
             RecordingState.markStoppedIntentionally(this)
         }
+        stopRequested = true
         // A stopped study needs no screen sharing consent.
         clearMediaProjectionRequest(this)
         cancelProjectionStoppedNotification()
@@ -861,7 +913,8 @@ class ScreenshotService :
 
         val saveGate = CompletableDeferred<Unit>()
         stopSaveGate = saveGate
-        stopJob = coroutineScope.launch {
+        stopSessionPersisted = false
+        stopJob = trackedCaptureWrite {
             try {
                 // Stop capture first and let every row it was writing land, so the
                 // segmentation below runs once over the final rows. Segmenting again
@@ -877,22 +930,36 @@ class ScreenshotService :
                 // stopCapturing(), which also runs before error restarts.
                 captureState.postPaused(false)
                 captureState.postPausedTimer("")
-                // Save the session before segmenting. With screenshots off the rows are
-                // already OCR complete, so segmenting makes them zip eligible, and a
-                // periodic zip run could export and delete them before the session is
-                // saved, leaving it with no rows to trigger its own export.
-                sessionRepository.buildCurrentSession(framesPerSecondConst, "USER_STOP")
-                sessionRepository.saveSession(sessionRepository.currentSession)
-                captureState.setStoppedSessionId(captureState.sessionId)
-                saveSessionSegmentsInBackground()
+                saveSessionThenSegments("USER_STOP") {
+                    stopSessionPersisted = true
+                    captureState.setStoppedSessionId(captureState.sessionId)
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // The Stop still ends the service below: a service left alive keeps the
+                // recording counted as busy, and a sign-out waiting for it would never finish.
+                Timber.e(e, "Stop could not save the session")
+                logRepository.saveLogInBackground("STOP_SAVE_FAILED", e.javaClass.simpleName)
             } finally {
                 saveGate.complete(Unit)
             }
             // With the service gone nothing else runs OCR, and screenshots only
             // become exportable after it, so finish it before ending the service.
             // Not on a sign-out: the user record is being deleted, and the rows
-            // stay for the same account to finish after signing back in.
-            if (!signOut) drainPendingOcr()
+            // stay for the same account to finish after signing back in. Nor when the
+            // session was not saved: its rows stay on the device for a later run rather
+            // than be exported without their session.
+            if (!signOut && stopSessionPersisted) {
+                try {
+                    drainPendingOcr()
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Timber.e(e, "Stop could not finish OCR")
+                    logRepository.saveLogInBackground("STOP_OCR_FAILED", e.javaClass.simpleName)
+                }
+            }
             // End the service and remove its notification. This must come last:
             // onDestroy cancels coroutineScope.
             withContext(Dispatchers.Main) { finishStop(startId) }
@@ -905,7 +972,8 @@ class ScreenshotService :
      */
     private fun finishStop(startId: Int) {
         if (stopSelfResult(startId)) {
-            sessionSavedByUserStop = true
+            // Not saved: onDestroy's fallback saves the session once.
+            sessionSavedByUserStop = stopSessionPersisted
             captureState.markKeepValuesOnNextCreate()
             stopForeground(STOP_FOREGROUND_REMOVE)
         }
@@ -921,6 +989,8 @@ class ScreenshotService :
      * join the saved session or count the stopped time in it.
      */
     private fun startNewSessionIfStopped() {
+        // A start after a Stop: OCR may run again.
+        stopRequested = false
         if (captureState.stoppedSessionId == null) return
         captureState.setStoppedSessionId(null)
         captureState.startNewSessionId()
@@ -999,7 +1069,9 @@ class ScreenshotService :
         }
     }
 
-    private fun launchCaptureLoop(): Job = coroutineScope.launch {
+    // Counted until it has unwound after a cancel, so a destroy does not look idle while a
+    // screenshot is still being taken.
+    private fun launchCaptureLoop(): Job = trackedCaptureWrite {
         while (isActive) {
             try {
                 screenshotJob = launch(errorHandler) {
@@ -1302,7 +1374,7 @@ class ScreenshotService :
 
             try {
                 // Tracked so a Stop can wait for the row before it segments and runs OCR.
-                val insert = appScope.launch(ioDispatcher) {
+                val insert = trackedCaptureWrite(ioDispatcher, scope = appScope) {
                     withTimeout(3000) {
                         screenCollectorSvc.add(screenshotData)
                     }
@@ -1466,6 +1538,17 @@ class ScreenshotService :
     }
 
     override fun onDestroy() {
+        try {
+            tearDown()
+        } finally {
+            // Always, or a failure above would leave the recording counted as running and a
+            // sign-out waiting for it could never finish.
+            captureState.onCaptureServiceDestroyed()
+            super.onDestroy()
+        }
+    }
+
+    private fun tearDown() {
         RecordingState.onServiceDestroyed(this)
         try {
             screenStateReceiver?.unregister(this)
@@ -1483,11 +1566,20 @@ class ScreenshotService :
 
         // After a Stop the session is already saved with USER_STOP. Saving again would add a
         // second row for the same sessionId, because session rows use generated keys.
-        if (!sessionSavedByUserStop) {
-            appScope.launch(ioDispatcher) {
-                saveSessionSegmentsInBackground()
-                sessionRepository.buildCurrentSession(framesPerSecondConst, "SERVICE_DESTROYED")
-                sessionRepository.saveSession(sessionRepository.currentSession)
+        if (!sessionSavedByUserStop && !refusedColdStart) {
+            trackedCaptureWrite(ioDispatcher, scope = appScope) {
+                // On the application scope, which has no handler: a failure here (the database
+                // still unavailable after a failed Stop save) would end the process. Reported as
+                // a non-fatal only, since a database log would fail the same way; the rows stay
+                // for a later run.
+                try {
+                    saveSessionThenSegments("SERVICE_DESTROYED") { stopSessionPersisted = true }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Timber.e(e, "Could not save the session on destroy")
+                    e.record()
+                }
             }
         }
 
@@ -1502,8 +1594,7 @@ class ScreenshotService :
             }
             Timber.e(e, "Error cancelling coroutine scope")
         }
-
-        super.onDestroy()
+        // Its writers each end on their own; onDestroy then stops counting the service as running.
     }
 
     // Screen state callback implementations
@@ -1518,7 +1609,7 @@ class ScreenshotService :
         if (!RecordingState.isExpected(this)) return
         val markerSessionId = captureState.sessionId
         val eventTime = Instant.now()
-        val job = coroutineScope.launch(Dispatchers.IO) {
+        val job = trackedCaptureWrite(Dispatchers.IO) {
             try {
                 val appInfo = withContext(Dispatchers.Default) {
                     getForegroundTaskPackageName(this@ScreenshotService)
@@ -1643,7 +1734,7 @@ class ScreenshotService :
 
         // Segments are built at the start of beginOcr() (AC-1043), not here, so a screen-off
         // does not build them twice.
-        coroutineScope.launch(Dispatchers.IO) {
+        trackedCaptureWrite(Dispatchers.IO) {
             sessionRepository.buildCurrentSession(framesPerSecondConst, reason)
             sessionRepository.saveSession(sessionRepository.currentSession)
             captureState.startNewSessionId()
@@ -1855,7 +1946,13 @@ class ScreenshotService :
                 Timber.tag(TAG).d("OCR is already running; ignoring duplicate request.")
                 return
             }
-            ocrJob = coroutineScope.launch(Dispatchers.IO) {
+            // After a Stop only the Stop's own drain runs: new OCR work would write while the
+            // recording is being ended (and, on a sign-out, while its data is being dealt with).
+            if (stopRequested && !drain) {
+                Timber.tag(TAG).d("A Stop was requested; not starting OCR.")
+                return
+            }
+            ocrJob = trackedCaptureWrite(Dispatchers.IO) {
                 val manualRequest = captureState.isOcrRequested == true
                 val bypassGates = manualRequest || drain
                 var processedAny = false
@@ -1933,6 +2030,10 @@ class ScreenshotService :
     }
 
     private suspend fun enqueueZipAndUpload() {
+        if (participantData.changing.value) {
+            Timber.d("ScreenshotService: signing out, not enqueueing zip and upload")
+            return
+        }
         // After a sign-out the user record is gone, and the zip step needs it. The rows stay for
         // the same account to export after signing back in.
         if (!userRepository.userExists()) {
@@ -2019,6 +2120,20 @@ class ScreenshotService :
     private suspend fun logOcrFailure(filePath: String?, msg: String) {
         Timber.tag(TAG).w("Could not process OCR for file: $filePath")
         logRepository.saveLog("OCRProcess", "Could not process OCR for filePath $filePath -> $msg")
+    }
+
+    /**
+     * Saves the current session, then its segments: the one order for every path that ends a
+     * session with both. Segmenting makes rows that are already OCR complete zip eligible (with
+     * screenshots off, all of them), so segmenting first would let a periodic zip run export
+     * and delete them before their session is saved. [onSaved] runs right after the session
+     * row is inserted, so a failure while segmenting never makes a caller save it again.
+     */
+    private suspend fun saveSessionThenSegments(reason: String, onSaved: () -> Unit) {
+        sessionRepository.buildCurrentSession(framesPerSecondConst, reason)
+        sessionRepository.saveSession(sessionRepository.currentSession)
+        onSaved()
+        saveSessionSegmentsInBackground()
     }
 
     /**

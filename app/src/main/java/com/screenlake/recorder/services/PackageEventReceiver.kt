@@ -6,6 +6,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import com.screenlake.data.enums.PackageEventType
 import com.screenlake.data.repository.PackageEventRepository
+import com.screenlake.data.repository.ParticipantDataGate
 import com.screenlake.di.ApplicationScope
 import com.screenlake.di.IoDispatcher
 import com.screenlake.recorder.constants.ResearchConfig
@@ -39,6 +40,9 @@ class PackageEventReceiver : BroadcastReceiver() {
     lateinit var packageEventRepository: PackageEventRepository
 
     @Inject
+    lateinit var participantData: ParticipantDataGate
+
+    @Inject
     @ApplicationScope
     lateinit var appScope: CoroutineScope
 
@@ -60,6 +64,9 @@ class PackageEventReceiver : BroadcastReceiver() {
         val eventTime = System.currentTimeMillis()
         val appName = lookUpAppName(context, packageName)
 
+        // Admitted here, before the launch: a sign-out that starts while the write is queued
+        // waits for it, and one already under way drops it (see ParticipantDataGate).
+        if (!participantData.tryEnter()) return
         val pendingResult = goAsync()
         appScope.launch(ioDispatcher) {
             try {
@@ -72,9 +79,11 @@ class PackageEventReceiver : BroadcastReceiver() {
                 )
             } catch (ex: Exception) {
                 Timber.tag("PackageEventReceiver").w(ex, "Failed to record package event for %s", packageName)
-            } finally {
-                pendingResult.finish()
             }
+        }.invokeOnCompletion {
+            // On completion, so the admission is released even if the job is cancelled before it starts.
+            participantData.exit()
+            pendingResult.finish()
         }
     }
 

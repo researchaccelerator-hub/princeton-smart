@@ -33,7 +33,11 @@ class AccountRepositoryCredentialFailureTest {
             packageEventRepository = mockk(relaxed = true),
             sessionRepository = mockk(relaxed = true),
             screenshotRepository = mockk(relaxed = true),
-            screenshotZipRepository = mockk(relaxed = true)
+            screenshotZipRepository = mockk(relaxed = true),
+            authRepository = mockk(relaxed = true),
+            credentialStore = mockk(relaxed = true),
+            cloudSession = mockk(relaxed = true),
+            participantData = ParticipantDataGate()
         )
     }
 
@@ -68,7 +72,7 @@ class AccountRepositoryCredentialFailureTest {
     fun `userExists delegates to the DAO`() = runTest {
         buildRepository()
         // userExists moved to UserRepository with the account split; the check is kept here.
-        val repo = UserRepository(userDao)
+        val repo = UserRepository(userDao, CaptureStateRepository())
         coEvery { userDao.userExists() } returns false
 
         assertFalse(repo.userExists())

@@ -8,6 +8,7 @@ import com.google.firebase.crashlytics.FirebaseCrashlytics
 import com.screenlake.MainActivity
 import com.screenlake.R
 import com.screenlake.data.database.entity.UserEntity
+import com.screenlake.data.repository.AccountEntry
 import com.screenlake.data.repository.AccountRepository
 import com.screenlake.data.repository.AmplifyRepository
 import com.screenlake.data.repository.LogRepository
@@ -71,6 +72,9 @@ sealed interface LoginEffect {
 
     /** An unexpected error, shown as a readable message. */
     data class ShowError(val error: Exception) : LoginEffect
+
+    /** A message to show, by string resource. */
+    data class ShowMessage(val message: Int) : LoginEffect
 
     /** Signed in: record it in the activity's preferences. */
     data object MarkSignedIn : LoginEffect
@@ -181,7 +185,21 @@ class LoginViewModel @Inject constructor(
             // A registration's setup still running in the background must not overwrite this
             // login's credentials: let it finish, or stop it.
             registrationSetup.finishOrStop()
-            signIn(email, password)
+            // Runs as an account change: never alongside a sign-out, and only once the last one
+            // is settled (its user row is still there until then).
+            when (accountRepository.enterAccount { signIn(email, password) }) {
+                AccountEntry.ENTERED -> Unit
+
+                AccountEntry.SIGN_OUT_IN_PROGRESS -> {
+                    showIdle()
+                    _effects.send(LoginEffect.ShowMessage(R.string.sign_out_in_progress))
+                }
+
+                AccountEntry.SIGN_OUT_UNFINISHED -> {
+                    showIdle()
+                    _effects.send(LoginEffect.ShowMessage(R.string.sign_out_cleanup_failed))
+                }
+            }
         }
     }
 

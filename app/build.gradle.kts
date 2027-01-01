@@ -48,7 +48,8 @@ val brandApplicationId: String = brandProperties.getProperty("applicationId")?.t
 android {
 
     namespace = "com.screenlake"
-    compileSdk = 35
+    // 36 for Amplify 2.x (AAR metadata). targetSdk stays 35, so runtime behavior is unchanged.
+    compileSdk = 36
     ndkVersion = "27.0.12077973"
 
     defaultConfig {
@@ -209,6 +210,8 @@ android {
     }
 
     compileOptions {
+        // Amplify 2.x uses java.time and other Java 8+ APIs through desugaring.
+        isCoreLibraryDesugaringEnabled = true
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
@@ -261,9 +264,10 @@ dependencies {
     implementation(libs.androidx.room.ktx)
     implementation(libs.androidx.security.crypto)
     implementation(libs.androidx.work.runtime.ktx)
+    coreLibraryDesugaring(libs.android.desugar.jdk.libs)
     implementation(libs.amplify.aws.api)
     implementation(libs.amplify.aws.auth.cognito)
-    implementation(libs.amplify.aws.storage.s3)
+    implementation(libs.aws.sdk.kotlin.s3)
     implementation(libs.amplify.core.kotlin)
     implementation(libs.firebase.analytics)
     implementation(libs.firebase.crashlytics)

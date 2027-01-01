@@ -1,18 +1,19 @@
 [versions]
-# Amplify: v2.x is a major migration (callback API removed, new init model). Skip for now.
-amplify = "1.37.10"
-amplifyCoreKotlin = "0.21.3"
+# Amplify 2.43.0: 2.44.0 is built with Kotlin 2.4 (stdlib 2.4.21) and the app is on Kotlin 2.3.
+amplify = "2.43.0"
 android = "8.13.2"
+# The AWS SDK for Kotlin presigns uploads. Keep it on the version Amplify's aws.sdk.kotlin BOM uses.
+awsSdkKotlin = "1.5.123"
 androidxAnnotation = "1.9.1"
 androidxPreference = "1.2.1"
-androidxSecurityCrypto = "1.0.0"
+# 1.1.0 is what Amplify 2.x requires; the legacy credential reader uses it until it is retired.
+androidxSecurityCrypto = "1.1.0"
 androidxTestCoreKtx = "1.6.1"
 androidxTestExtJunitKtx = "1.2.1"
 androidxWork = "2.11.1"
 androidxSqlite = "2.4.0"
 appcompat = "1.7.0"
-# Amplify: v2.x is a major migration. Skip for now.
-awsStorageS3 = "1.36.1"
+desugarJdkLibs = "2.1.5"
 constraintlayout = "2.2.0"
 datastore = "1.2.0"
 # KSP versioning decoupled from Kotlin as of 2.3.x; no longer uses "kotlinVer-kspVer" format
@@ -50,12 +51,13 @@ truth = "1.4.5"
 turbine = "1.2.1"
 
 [libraries]
+android-desugar-jdk-libs = { group = "com.android.tools", name = "desugar_jdk_libs", version.ref = "desugarJdkLibs" }
 adaptech-tesseract4Android = { group = "cz.adaptech.tesseract4android", name = "tesseract4android", version.ref = "tesseract4Android" }
 airbnb-lottie = { group = "com.airbnb.android", name = "lottie", version.ref = "lottie" }
 amplify-aws-api = { group = "com.amplifyframework", name = "aws-api", version.ref = "amplify" }
 amplify-aws-auth-cognito = { group = "com.amplifyframework", name = "aws-auth-cognito", version.ref = "amplify" }
-amplify-aws-storage-s3 = { group = "com.amplifyframework", name = "aws-storage-s3", version.ref = "awsStorageS3" }
-amplify-core-kotlin = { group = "com.amplifyframework", name = "core-kotlin", version.ref = "amplifyCoreKotlin" }
+aws-sdk-kotlin-s3 = { group = "aws.sdk.kotlin", name = "s3", version.ref = "awsSdkKotlin" }
+amplify-core-kotlin = { group = "com.amplifyframework", name = "core-kotlin", version.ref = "amplify" }
 androidx-annotation = { group = "androidx.annotation", name = "annotation", version.ref = "androidxAnnotation" }
 androidx-appcompat = { group = "androidx.appcompat", name = "appcompat", version.ref = "appcompat" }
 androidx-constraintlayout = { group = "androidx.constraintlayout", name = "constraintlayout", version.ref = "constraintlayout" }

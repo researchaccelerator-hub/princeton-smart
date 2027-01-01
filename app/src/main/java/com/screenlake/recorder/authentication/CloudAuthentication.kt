@@ -3,17 +3,18 @@ package com.screenlake.recorder.authentication
 import android.content.Context
 import android.widget.Toast
 import androidx.lifecycle.MutableLiveData
-import com.amazonaws.mobile.auth.core.internal.util.ThreadUtils.runOnUiThread
-import com.amplifyframework.auth.AuthException
 import com.amplifyframework.auth.cognito.AWSCognitoAuthSession
+import com.amplifyframework.auth.exceptions.SignedOutException
 import com.screenlake.data.repository.AmplifyRepository
 import com.screenlake.di.ApplicationScope
 import com.screenlake.recorder.services.util.CognitoErrorHelper
+import com.screenlake.recorder.upload.UploadGateway
 import com.screenlake.ui.fragments.onboarding.RegisterConfirmPassword
 import java.security.MessageDigest
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -24,6 +25,7 @@ class CloudAuthentication @Inject constructor(
     private val amplifyRepository: AmplifyRepository,
     private val credentialStore: CredentialStore,
     private val authRepository: AuthRepository,
+    private val uploadGateway: UploadGateway,
     @ApplicationScope private val appScope: CoroutineScope
 ) {
 
@@ -40,16 +42,16 @@ class CloudAuthentication @Inject constructor(
                 val session = authSession as AWSCognitoAuthSession
                 if (session.isSignedIn) {
                     Timber.d("User is signed in")
-                } else if (session.awsCredentials.error is AuthException.SignedOutException ||
-                    session.userSub.error is AuthException.SignedOutException
+                } else if (session.awsCredentialsResult.error is SignedOutException ||
+                    session.userSubResult.error is SignedOutException
                 ) {
                     Timber.d("User is signed out")
                     onBadSession()
-                } else if (session.awsCredentials.error == null) {
+                } else if (session.awsCredentialsResult.error == null) {
                     Timber.d("Session is valid")
                 } else {
                     Timber.w(
-                        "Session is not signed in and not a recognized signed-out state: ${session.awsCredentials.error}"
+                        "Session is not signed in and not a recognized signed-out state: ${session.awsCredentialsResult.error}"
                     )
                     onBadSession()
                 }
@@ -66,9 +68,12 @@ class CloudAuthentication @Inject constructor(
      * finishes in the background and its result is only logged.
      */
     fun autoSignIn() {
+        // Read before the credentials: a logout after this point makes the sign-in give up
+        // instead of signing the logged-out participant back in with what was read here.
+        val generation = authRepository.currentSignOutGeneration()
         val creds = credentialStore.getStoredCredentials()
         appScope.launch {
-            when (val result = authRepository.signIn(creds.email, creds.password)) {
+            when (val result = authRepository.signIn(creds.email, creds.password, generation)) {
                 is SignInResult.Done -> Timber.d("Sign in result: ${result.nextStep}")
                 is SignInResult.NextStep -> Timber.d("Sign in result: ${result.nextStep}")
                 is SignInResult.UserNotConfirmed -> Timber.e("Sign in error: ${result.error}")
@@ -102,8 +107,18 @@ class CloudAuthentication @Inject constructor(
      */
     fun signOut(isLoggedOut: MutableLiveData<Boolean>) {
         credentialStore.clearCredentials()
-        appScope.launch {
-            when (val result = authRepository.signOut()) {
+        uploadGateway.clearUploadSession()
+        // Undispatched: the logout takes its place in the session queue (and moves the sign-out
+        // count) before this returns, so a login asked for afterwards is queued after it.
+        appScope.launch(start = CoroutineStart.UNDISPATCHED) {
+            val result = try {
+                authRepository.signOut()
+            } finally {
+                // An upload may have loaded the old session's credentials after the first clear,
+                // while the sign-out was still running; they must not outlive it either.
+                uploadGateway.clearUploadSession()
+            }
+            when (result) {
                 AuthResult.Success -> isLoggedOut.postValue(true)
                 is AuthResult.Failure -> Timber.e("Sign out error: ${result.error}")
             }
@@ -126,7 +141,7 @@ class CloudAuthentication @Inject constructor(
                     RegisterConfirmPassword.isRegisteredIn.postValue(false)
                     val errorMessage = CognitoErrorHelper.getSignUpMessage(context, error)
                     RegisterConfirmPassword.loginErrorMsg.postValue(errorMessage)
-                    runOnUiThread {
+                    withContext(Dispatchers.Main) {
                         Toast.makeText(context, errorMessage, Toast.LENGTH_LONG).show()
                     }
                     Timber.e("Sign up error: $error")

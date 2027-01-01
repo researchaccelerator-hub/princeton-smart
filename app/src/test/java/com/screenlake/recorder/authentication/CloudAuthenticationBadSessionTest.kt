@@ -1,8 +1,11 @@
 package com.screenlake.recorder.authentication
 
+import com.amplifyframework.auth.AWSCredentials
 import com.amplifyframework.auth.AuthException
 import com.amplifyframework.auth.AuthSession
 import com.amplifyframework.auth.cognito.AWSCognitoAuthSession
+import com.amplifyframework.auth.exceptions.SignedOutException
+import com.amplifyframework.auth.result.AuthSessionResult
 import com.screenlake.data.repository.AmplifyRepository
 import io.mockk.every
 import io.mockk.mockk
@@ -15,18 +18,23 @@ class CloudAuthenticationBadSessionTest {
     private val amplifyRepository = mockk<AmplifyRepository>()
     private val encryptedCredentialsStore = mockk<CredentialStore>()
     private val cloudAuthentication =
-        CloudAuthentication(amplifyRepository, encryptedCredentialsStore, mockk(relaxed = true), mockk(relaxed = true))
+        CloudAuthentication(
+            amplifyRepository,
+            encryptedCredentialsStore,
+            mockk(relaxed = true),
+            mockk(relaxed = true),
+            mockk(relaxed = true)
+        )
 
     private fun sessionMock(isSignedIn: Boolean, awsCredentialsError: AuthException?): AWSCognitoAuthSession {
         val session = mockk<AWSCognitoAuthSession>()
         every { session.isSignedIn } returns isSignedIn
-        val awsCredentialsResult =
-            mockk<com.amplifyframework.auth.result.AuthSessionResult<com.amazonaws.auth.AWSCredentials>>()
+        val awsCredentialsResult = mockk<AuthSessionResult<AWSCredentials>>()
         every { awsCredentialsResult.error } returns awsCredentialsError
-        every { session.awsCredentials } returns awsCredentialsResult
-        val userSubResult = mockk<com.amplifyframework.auth.result.AuthSessionResult<String>>()
+        every { session.awsCredentialsResult } returns awsCredentialsResult
+        val userSubResult = mockk<AuthSessionResult<String>>()
         every { userSubResult.error } returns null
-        every { session.userSub } returns userSubResult
+        every { session.userSubResult } returns userSubResult
         return session
     }
 
@@ -35,7 +43,7 @@ class CloudAuthenticationBadSessionTest {
         val onSuccessSlot = slot<(AuthSession) -> Unit>()
         every { amplifyRepository.fetchAuthSession(capture(onSuccessSlot), any()) } answers {
             onSuccessSlot.captured(
-                sessionMock(isSignedIn = false, awsCredentialsError = AuthException.SignedOutException())
+                sessionMock(isSignedIn = false, awsCredentialsError = SignedOutException())
             )
         }
 
@@ -62,7 +70,7 @@ class CloudAuthenticationBadSessionTest {
     fun `calls onBadSession when fetchAuthSession errors`() {
         val onErrorSlot = slot<(AuthException) -> Unit>()
         every { amplifyRepository.fetchAuthSession(any(), capture(onErrorSlot)) } answers {
-            onErrorSlot.captured(AuthException("boom", RuntimeException("boom"), "boom"))
+            onErrorSlot.captured(AuthException("boom", "boom", RuntimeException("boom")))
         }
 
         var badSessionCalled = false

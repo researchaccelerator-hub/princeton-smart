@@ -36,13 +36,13 @@ A run skips while recovery is pending (below) or when no participant is signed i
 
 ## One credential fetch per run
 
-At the start of each upload run, the app loads AWS credentials once (`UploadGateway.prepareUploadSession`, implemented by `S3UploadGateway`) and signs every upload in the run with them.
+At the start of each upload run, the app loads AWS credentials once (`UploadGateway.prepareUploadSession`, implemented by `S3UploadGateway`) and signs every upload in the run with them. The credentials are the Cognito identity pool credentials of the participant's Amplify session; Amplify renews expired tokens itself. Each file gets a presigned S3 PUT URL from the AWS SDK for Kotlin, valid for one hour, that signs only the host header, so the uploader's own content type and headers are accepted. Sign-out clears the run's credentials twice, when it starts and when Amplify has signed out, and credentials still loading when either clear happens are dropped, so an upload never keeps signing with a signed-out account's credentials.
 
 If loading fails while the phone is online and the error is not a network or server error, the app signs in again silently with the participant's stored credentials and tries once more. It also does this when the credential call hangs, which happens when a session was revoked on the server; each AWS call has a 15-second timeout.
 
 The stored credentials are the participant's email and password, encrypted on the phone. Everything reads and writes them through the `CredentialStore` interface; the current implementation is `EncryptedCredentialsStore` (Android Keystore-backed encrypted shared preferences). They are saved at registration and again after every successful manual login (`CloudAuthentication.rememberCredentials`), so a participant who reset their password, or whose saved credentials were lost, is back to working silent re-logins as soon as they sign in by hand. Every sign-out clears them (`CloudAuthentication.signOut`): Settings > Logout (either choice), the forced sign-out below, and a cancelled different-account login. A login that is cancelled at the different-account warning does not save anything.
 
-A silent re-login reports whether Cognito rejected the stored credentials or could not be reached (`SignInOutcome`). Only a rejection counts as a credential failure; an unreachable or throttled Cognito, or a network error on the credential fetch that follows, is temporary.
+A silent re-login is one Amplify sign-in with a 15-second timeout. Amplify refuses a sign-in while a session is still open on the phone, so an open (stale) session is signed out on the phone first and the sign-in is tried once more; the same applies to a manual login. A silent re-login reports whether Cognito rejected the stored credentials or could not be reached (`SignInOutcome`). Only a rejection counts as a credential failure; an unreachable or throttled Cognito, or a network error on the credential fetch that follows, is temporary. It reads the sign-out count before the stored credentials and passes it to the sign-in, which gives up without calling Amplify if a logout was asked for in between (reported as unavailable, not a rejection), so credentials read before a logout are never used after it.
 
 A run uploads up to 100 files; files that fail without being retryable (for example, no invite code yet) do not use up that limit, so the files after them are still tried. When more files remain after 100 successful uploads, the run is retried.
 
@@ -95,7 +95,8 @@ These events appear in the uploaded event log. They never include credentials, p
 |---|---|
 | Credential loading, silent re-login, presigned URLs | `recorder/upload/UploadGateway.kt`, `S3UploadGateway.kt` |
 | Saving credentials at login, clearing them at sign-out | `recorder/authentication/CloudAuthentication.kt`, `CredentialStore.kt`, `EncryptedCredentialsStore.kt` |
-| Error sorting | `recorder/upload/UploadFailureClassifier.kt` |
+| Silent re-login, sign-in and sign-out on Amplify | `recorder/authentication/AuthRecoveryManager.kt`, `RealCognitoSessionAuthenticator.kt`, `AuthRepository.kt` |
+| Error sorting (AWS SDK for Kotlin service errors and Amplify Auth exceptions) | `recorder/upload/UploadFailureClassifier.kt` |
 | Upload results, HTTP status mapping, retry after 401/403 | `recorder/services/RealUploadHandler.kt` |
 | Run outcome, WorkManager result, the unique upload job and its notification | `recorder/services/UploadWorker.kt` |
 | Zip, then request an upload | `recorder/services/ZipFileWorker.kt` |

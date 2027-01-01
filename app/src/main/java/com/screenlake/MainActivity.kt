@@ -369,11 +369,11 @@ class MainActivity :
         PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
     )
 
-    override fun onNewIntent(intent: Intent?) {
+    override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent) // Store the new intent
 
-        when (intent?.action) {
+        when (intent.action) {
             // Sent by the restart notification via NotificationHelper.getMainActivityPendingIntent().
             // Handles the case where the activity is already running when the user taps the
             // notification — onCreate() handles cold-start, this handles the warm/hot path.

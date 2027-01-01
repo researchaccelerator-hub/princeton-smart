@@ -1,104 +1,57 @@
 package com.screenlake.recorder.authentication
 
-import com.amazonaws.mobile.client.AWSMobileClient
-import com.amazonaws.mobile.client.Callback
-import com.amazonaws.mobile.client.results.SignInResult
-import com.amazonaws.mobile.client.results.SignInState
-import com.amplifyframework.auth.AuthException
-import com.amplifyframework.core.Amplify
-import com.screenlake.recorder.upload.UploadFailureClassifier
-import java.util.concurrent.CountDownLatch
-import java.util.concurrent.TimeUnit
+import com.amplifyframework.auth.cognito.exceptions.service.InvalidPasswordException
+import com.amplifyframework.auth.cognito.exceptions.service.PasswordResetRequiredException
+import com.amplifyframework.auth.cognito.exceptions.service.UserNotConfirmedException
+import com.amplifyframework.auth.cognito.exceptions.service.UserNotFoundException
+import com.amplifyframework.auth.exceptions.NotAuthorizedException
 import javax.inject.Inject
 import javax.inject.Singleton
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import timber.log.Timber
 
 /**
- * Real [CognitoSessionAuthenticator] backed by the live AWS Mobile Client and
- * Amplify Auth SDKs. Thin adapter with no branching logic of its own — it
- * just bridges each SDK's callback-based sign-in call into a suspend boolean.
+ * [CognitoSessionAuthenticator] on [AuthRepository]: one Amplify sign-in, bounded by a timeout,
+ * with its result sorted into a rejection or Cognito being unavailable.
  */
 @Singleton
-class RealCognitoSessionAuthenticator @Inject constructor() : CognitoSessionAuthenticator {
+class RealCognitoSessionAuthenticator @Inject constructor(private val authRepository: AuthRepository) :
+    CognitoSessionAuthenticator {
 
-    override suspend fun signInAwsMobileClient(email: String, password: String): SignInOutcome =
-        withContext(Dispatchers.IO) {
-            val latch = CountDownLatch(1)
-            var outcome = SignInOutcome.UNAVAILABLE
-            try {
-                AWSMobileClient.getInstance().signIn(
-                    email,
-                    password,
-                    null,
-                    object : Callback<SignInResult> {
-                        override fun onResult(result: SignInResult?) {
-                            outcome =
-                                if (result?.signInState ==
-                                    SignInState.DONE
-                                ) {
-                                    SignInOutcome.SIGNED_IN
-                                } else {
-                                    SignInOutcome.REJECTED
-                                }
-                            latch.countDown()
-                        }
+    override fun currentSignOutGeneration(): Long = authRepository.currentSignOutGeneration()
 
-                        override fun onError(e: Exception) {
-                            Timber.tag(TAG).w("AWSMobileClient re-auth sign-in failed: ${e.message}")
-                            outcome =
-                                if (UploadFailureClassifier.isAuthenticationFailure(
-                                        e
-                                    )
-                                ) {
-                                    SignInOutcome.REJECTED
-                                } else {
-                                    SignInOutcome.UNAVAILABLE
-                                }
-                            latch.countDown()
-                        }
-                    }
-                )
-                latch.await(15, TimeUnit.SECONDS)
-            } catch (e: Exception) {
-                Timber.tag(TAG).w("AWSMobileClient re-auth sign-in threw: ${e.message}")
+    override suspend fun signIn(email: String, password: String, expectedGeneration: Long?): SignInOutcome {
+        val result = withTimeoutOrNull(SIGN_IN_TIMEOUT_MS) {
+            authRepository.signIn(email, password, expectedGeneration)
+        }
+        return when (result) {
+            null -> {
+                Timber.tag(TAG).w("Re-auth sign-in timed out.")
+                SignInOutcome.UNAVAILABLE
             }
-            outcome
-        }
 
-    override suspend fun signInAmplify(email: String, password: String): SignInOutcome = withContext(Dispatchers.IO) {
-        val latch = CountDownLatch(1)
-        var outcome = SignInOutcome.UNAVAILABLE
-        try {
-            Amplify.Auth.signIn(
-                email,
-                password,
-                { result ->
-                    outcome = if (result.isSignInComplete) SignInOutcome.SIGNED_IN else SignInOutcome.REJECTED
-                    latch.countDown()
-                },
-                { error ->
-                    Timber.tag(TAG).w("Amplify re-auth sign-in failed: ${error.message}")
-                    outcome = if (isRejection(error)) SignInOutcome.REJECTED else SignInOutcome.UNAVAILABLE
-                    latch.countDown()
-                }
-            )
-            latch.await(15, TimeUnit.SECONDS)
-        } catch (e: Exception) {
-            Timber.tag(TAG).w("Amplify re-auth sign-in threw: ${e.message}")
+            is SignInResult.Done -> SignInOutcome.SIGNED_IN
+
+            // The app handles no extra sign-in step, and an unconfirmed account cannot sign in.
+            is SignInResult.NextStep, is SignInResult.UserNotConfirmed -> SignInOutcome.REJECTED
+
+            is SignInResult.Failure -> {
+                Timber.tag(TAG).w("Re-auth sign-in failed: ${result.error.javaClass.simpleName}")
+                if (isRejection(result.error)) SignInOutcome.REJECTED else SignInOutcome.UNAVAILABLE
+            }
         }
-        outcome
     }
-
-    /** Errors that mean the stored credentials no longer work, as opposed to Cognito being unreachable. */
-    private fun isRejection(error: AuthException): Boolean = error is AuthException.NotAuthorizedException ||
-        error is AuthException.UserNotFoundException ||
-        error is AuthException.UserNotConfirmedException ||
-        error is AuthException.PasswordResetRequiredException ||
-        error is AuthException.InvalidPasswordException
 
     companion object {
         private val TAG = RealCognitoSessionAuthenticator::class.java.simpleName
+        private const val SIGN_IN_TIMEOUT_MS = 15_000L
+
+        /** Errors that mean the stored credentials no longer work, as opposed to Cognito being unreachable. */
+        internal fun isRejection(error: Exception): Boolean = error is NotAuthorizedException ||
+            error is UserNotFoundException ||
+            error is UserNotConfirmedException ||
+            error is PasswordResetRequiredException ||
+            error is UnsupportedSignInStepException ||
+            error is InvalidPasswordException
     }
 }

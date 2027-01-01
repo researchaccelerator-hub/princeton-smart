@@ -139,7 +139,13 @@ class RegisterConfirmPasswordResetFragment : Fragment() {
         val appContext = requireContext().applicationContext
         // Tied to the view, so a late answer is dropped once the participant has left this screen.
         viewLifecycleOwner.lifecycleScope.launch {
-            when (val result = authRepository.confirmResetPassword(newPassword, confirmationCode)) {
+            when (
+                val result = authRepository.confirmResetPassword(
+                    requireArguments().getString(ARG_EMAIL).orEmpty(),
+                    newPassword,
+                    confirmationCode
+                )
+            ) {
                 AuthResult.Success -> isResetRequestSent.postValue(true)
 
                 is AuthResult.Failure -> {
@@ -200,5 +206,10 @@ class RegisterConfirmPasswordResetFragment : Fragment() {
         }
 
         return true
+    }
+
+    companion object {
+        /** The email the reset code was sent to; Cognito needs it with the code. */
+        const val ARG_EMAIL = "email"
     }
 }

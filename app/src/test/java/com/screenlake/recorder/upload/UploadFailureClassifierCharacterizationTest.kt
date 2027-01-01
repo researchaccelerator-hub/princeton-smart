@@ -1,8 +1,13 @@
 package com.screenlake.recorder.upload
 
-import com.amazonaws.AmazonClientException
-import com.amazonaws.AmazonServiceException
-import com.amazonaws.AmazonServiceException.ErrorType
+import aws.smithy.kotlin.runtime.ClientException
+import aws.smithy.kotlin.runtime.ServiceException.ErrorType
+import com.amplifyframework.auth.cognito.exceptions.service.LimitExceededException
+import com.amplifyframework.auth.cognito.exceptions.service.TooManyRequestsException
+import com.amplifyframework.auth.exceptions.NotAuthorizedException
+import com.amplifyframework.auth.exceptions.SessionExpiredException
+import com.amplifyframework.auth.exceptions.SignedOutException
+import com.amplifyframework.auth.exceptions.UnknownException
 import java.io.IOException
 import java.net.SocketTimeoutException
 import org.junit.Assert.assertEquals
@@ -17,11 +22,7 @@ import org.junit.Test
  */
 class UploadFailureClassifierCharacterizationTest {
 
-    private fun service(code: String?, status: Int, type: ErrorType) = AmazonServiceException("x").apply {
-        errorCode = code
-        statusCode = status
-        errorType = type
-    }
+    private fun service(code: String?, status: Int, type: ErrorType) = awsServiceError(code, status, type)
 
     private data class Verdict(val auth: Boolean, val server: Boolean, val network: Boolean)
 
@@ -79,8 +80,48 @@ class UploadFailureClassifierCharacterizationTest {
 
     @Test
     fun `a service-side error or status 429 is a server failure`() {
-        assertTrue(UploadFailureClassifier.isServerFailure(service("InternalError", 500, ErrorType.Service)))
+        assertTrue(UploadFailureClassifier.isServerFailure(service("InternalError", 500, ErrorType.Server)))
         assertTrue(UploadFailureClassifier.isServerFailure(service("Anything", 429, ErrorType.Client)))
+    }
+
+    @Test
+    fun `a 5xx status is a server failure even when the SDK did not set the error type`() {
+        assertTrue(UploadFailureClassifier.isServerFailure(service("Anything", 503, ErrorType.Unknown)))
+    }
+
+    @Test
+    fun `Amplify's session errors are authentication failures`() {
+        listOf(NotAuthorizedException(), SessionExpiredException(), SignedOutException()).forEach { error ->
+            assertEquals(
+                error.javaClass.simpleName,
+                Verdict(auth = true, server = false, network = false),
+                verdict(error)
+            )
+        }
+    }
+
+    @Test
+    fun `Amplify's Cognito throttling errors are server failures`() {
+        listOf(TooManyRequestsException(null), LimitExceededException(null)).forEach { error ->
+            assertEquals(
+                error.javaClass.simpleName,
+                Verdict(auth = false, server = true, network = false),
+                verdict(error)
+            )
+        }
+    }
+
+    @Test
+    fun `an expired session caused by a network error is also a network failure`() {
+        // Callers check network failures first, so this is retried, never counted toward sign-out.
+        val error = SessionExpiredException(cause = IOException("connection reset"))
+        assertTrue(UploadFailureClassifier.isNetworkFailure(error))
+    }
+
+    @Test
+    fun `an AWS error wrapped by Amplify is still found`() {
+        val wrapped = UnknownException("Fetch failed", service("ExpiredTokenException", 400, ErrorType.Client))
+        assertTrue(UploadFailureClassifier.isAuthenticationFailure(wrapped))
     }
 
     @Test
@@ -97,7 +138,7 @@ class UploadFailureClassifierCharacterizationTest {
         // counts toward sign-out rather than retrying.
         assertEquals(
             Verdict(auth = true, server = true, network = false),
-            verdict(service("Forbidden", 403, ErrorType.Service))
+            verdict(service("Forbidden", 403, ErrorType.Server))
         )
     }
 
@@ -117,7 +158,7 @@ class UploadFailureClassifierCharacterizationTest {
 
     @Test
     fun `an AWS client exception without an IOException cause is not a network failure`() {
-        assertFalse(UploadFailureClassifier.isNetworkFailure(AmazonClientException("bad request")))
+        assertFalse(UploadFailureClassifier.isNetworkFailure(ClientException("bad request")))
     }
 
     @Test

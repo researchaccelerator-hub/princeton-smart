@@ -4,9 +4,11 @@ import androidx.arch.core.executor.ArchTaskExecutor
 import androidx.arch.core.executor.TaskExecutor
 import androidx.lifecycle.MutableLiveData
 import com.amplifyframework.auth.AuthException
+import com.screenlake.recorder.upload.UploadGateway
 import io.mockk.coEvery
 import io.mockk.mockk
 import io.mockk.verify
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import org.junit.After
@@ -39,10 +41,12 @@ class CloudAuthenticationCredentialsTest {
 
     private val store = mockk<CredentialStore>(relaxed = true)
     private val authRepository = mockk<AuthRepository>()
+    private val uploadGateway = mockk<UploadGateway>(relaxed = true)
     private val cloudAuthentication = CloudAuthentication(
         mockk(relaxed = true),
         store,
         authRepository,
+        uploadGateway,
         CoroutineScope(Dispatchers.Unconfined)
     )
 
@@ -69,7 +73,21 @@ class CloudAuthenticationCredentialsTest {
         cloudAuthentication.signOut(isLoggedOut)
 
         verify { store.clearCredentials() }
+        verify { uploadGateway.clearUploadSession() }
         assertEquals(true, isLoggedOut.value)
+    }
+
+    @Test
+    fun `upload credentials are cleared again once the sign-out finishes`() {
+        val signedOut = CompletableDeferred<AuthResult>()
+        coEvery { authRepository.signOut() } coAnswers { signedOut.await() }
+
+        cloudAuthentication.signOut(MutableLiveData())
+        // Cleared before the sign-out; an upload could load the old session's credentials now.
+        verify(exactly = 1) { uploadGateway.clearUploadSession() }
+
+        signedOut.complete(AuthResult.Success)
+        verify(exactly = 2) { uploadGateway.clearUploadSession() }
     }
 
     @Test

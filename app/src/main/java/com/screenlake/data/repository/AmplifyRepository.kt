@@ -11,7 +11,6 @@ import com.amplifyframework.auth.cognito.AWSCognitoAuthPlugin
 import com.amplifyframework.auth.cognito.AWSCognitoAuthSession
 import com.amplifyframework.core.AmplifyConfiguration
 import com.amplifyframework.kotlin.core.Amplify
-import com.amplifyframework.storage.s3.AWSS3StoragePlugin
 import com.google.firebase.crashlytics.FirebaseCrashlytics
 import com.screenlake.MainActivity
 import com.screenlake.R
@@ -98,7 +97,7 @@ class AmplifyRepository @Inject constructor(context: Context, private val logEve
     private suspend fun getAuth(): String? {
         val session = Amplify.Auth.fetchAuthSession()
         val authSession = (session as AWSCognitoAuthSession)
-        return authSession.userPoolTokens.value?.idToken
+        return authSession.userPoolTokensResult.value?.idToken
     }
 
     private suspend fun RestOptions.patch(apiName: String): Boolean {
@@ -190,7 +189,7 @@ class AmplifyRepository @Inject constructor(context: Context, private val logEve
                 .oidcAuthProvider {
                     val future = CompletableFuture<String>()
                     com.amplifyframework.core.Amplify.Auth.fetchAuthSession(
-                        { future.complete((it as AWSCognitoAuthSession).userPoolTokens.value?.idToken) },
+                        { future.complete((it as AWSCognitoAuthSession).userPoolTokensResult.value?.idToken) },
                         { future.completeExceptionally(it) }
                     )
                     future.get()
@@ -203,7 +202,6 @@ class AmplifyRepository @Inject constructor(context: Context, private val logEve
             )
 
             Amplify.addPlugin(AWSCognitoAuthPlugin())
-            Amplify.addPlugin(AWSS3StoragePlugin())
 
             val awsConfigFile: String = buildAmplifyConfiguration()
             val json = JSONObject(awsConfigFile)

@@ -89,9 +89,13 @@ class ParticipantDataGate(private val cleanupPending: () -> Boolean = { false })
         }
     }
 
-    /** Starts an account change; false if one is already in progress. Pair with [endChange]. */
-    fun beginChange(): Boolean = synchronized(lock) {
+    /**
+     * Starts an account change; false if one is already in progress, or if [expectedGeneration]
+     * (captured when the change was decided on) is no longer current. Pair with [endChange].
+     */
+    fun beginChange(expectedGeneration: Long? = null): Boolean = synchronized(lock) {
         if (changeInProgress) return false
+        if (expectedGeneration != null && expectedGeneration != generation) return false
         changeInProgress = true
         generation++
         _changing.value = true
@@ -110,13 +114,21 @@ class ParticipantDataGate(private val cleanupPending: () -> Boolean = { false })
 
     /**
      * Runs [block] as an account change: refused ([ChangeOutcome.Busy]) if another change is in
-     * progress, and abandoned ([ChangeOutcome.TimedOut]) if the running writers do not finish in
+     * progress, or ([ChangeOutcome.Stale]) if [expectedGeneration] is no longer current, and abandoned ([ChangeOutcome.TimedOut]) if the running writers do not finish in
      * [timeoutMs]. Once started, [block] runs to its end even if the caller is cancelled (a
      * worker stopped, say), up to [timeoutMs]: the change ends only after, say, the cloud
      * sign-out has answered, never while it is still pending.
      */
-    suspend fun <T> exclusive(timeoutMs: Long, block: suspend () -> T): ChangeOutcome<T> {
-        if (!beginChange()) return ChangeOutcome.Busy
+    suspend fun <T> exclusive(
+        timeoutMs: Long,
+        expectedGeneration: Long? = null,
+        block: suspend () -> T
+    ): ChangeOutcome<T> {
+        // Checked and started under one lock, so no other change can come in between.
+        synchronized(lock) {
+            if (expectedGeneration != null && expectedGeneration != generation) return ChangeOutcome.Stale
+            if (!beginChange()) return ChangeOutcome.Busy
+        }
         try {
             if (!awaitWriters(timeoutMs)) return ChangeOutcome.TimedOut
             val result = withContext(NonCancellable) {
@@ -136,6 +148,9 @@ class ParticipantDataGate(private val cleanupPending: () -> Boolean = { false })
         data object Busy : ChangeOutcome<Nothing>
 
         data object TimedOut : ChangeOutcome<Nothing>
+
+        /** Decided on under an account that has since changed: not run. */
+        data object Stale : ChangeOutcome<Nothing>
     }
 
     companion object {

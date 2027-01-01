@@ -64,6 +64,9 @@ class UploadWorker @AssistedInject constructor(
     /** Set when this run reached the credential failure threshold: recovery begins after it. */
     private var recoveryReason: String? = null
 
+    /** The gate generation [recoveryReason] was decided under (see ParticipantDataGate). */
+    private var recoveryGeneration: Long? = null
+
     private data class UploadSummary(
         var succeeded: Int = 0,
         var failed: Int = 0,
@@ -147,10 +150,17 @@ class UploadWorker @AssistedInject constructor(
             // writers. A manual sign-out in progress wins; this run's failures stay counted.
             recoveryReason?.let { reason ->
                 val recovery = AuthRecoveryCoordinator(applicationContext, accountRepository, logRepository)
-                val outcome = participantData.exclusive(ParticipantDataGate.WRITER_WAIT_MS) {
+                // Only for the account this run failed under: if another account has signed in
+                // since (the generation moved), this recovery would sign out the new participant.
+                val outcome = participantData.exclusive(
+                    ParticipantDataGate.WRITER_WAIT_MS,
+                    expectedGeneration = recoveryGeneration
+                ) {
                     recovery.beginRecovery(user, reason)
                 }
-                if (outcome !is ParticipantDataGate.ChangeOutcome.Done) {
+                if (outcome == ParticipantDataGate.ChangeOutcome.Stale) {
+                    logRepository.saveLog("AUTH_RECOVERY_STALE", reason)
+                } else if (outcome !is ParticipantDataGate.ChangeOutcome.Done) {
                     logRepository.saveLog("AUTH_RECOVERY_DEFERRED", outcome.javaClass.simpleName)
                 }
             }
@@ -237,6 +247,8 @@ class UploadWorker @AssistedInject constructor(
     private suspend fun authenticationFailed(recovery: AuthRecoveryCoordinator, reason: String): Result =
         if (recovery.recordFailure(reason)) {
             recoveryReason = reason
+            // Captured inside the writer section, under the account that failed.
+            recoveryGeneration = participantData.generation()
             WorkerProgressManager.updateProgress("Upload paused: sign in again to resume. Collected data is safe.")
             Result.success()
         } else {

@@ -23,6 +23,7 @@ import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.slot
+import io.mockk.spyk
 import java.io.File
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -185,6 +186,26 @@ class UploadWorkerOutcomeCharacterizationTest {
         assertTrue(AuthRecoveryCoordinator.isPending(context))
         coVerify(exactly = 1) { repository.forceSignOutForCredentialExpiry(any()) }
         coVerify(exactly = 0) { handler.uploadFile(any(), any(), any(), any(), any()) }
+    }
+
+    @Test
+    fun `a recovery decided under one account is skipped if another has signed in since`() = runBlocking {
+        coEvery { handler.prepareUploadSession() } returns UploadResult.AUTHENTICATION_FAILURE
+        every { repository.incrementCredentialFailureCount() } returns threshold
+        val gate = spyk(ParticipantDataGate())
+        // A login completes right after the run decides on recovery, before the recovery starts.
+        every { gate.generation() } answers {
+            val decidedUnder = callOriginal()
+            gate.beginChange()
+            gate.endChange()
+            decidedUnder
+        }
+
+        assertEquals(Result.success(), worker(gate).doWork())
+
+        coVerify(exactly = 0) { repository.forceSignOutForCredentialExpiry(any()) }
+        assertFalse(AuthRecoveryCoordinator.isPending(context))
+        coVerify { logRepository.saveLog("AUTH_RECOVERY_STALE", "upload_session_credentials") }
     }
 
     // ---- per-file outcomes ----
@@ -406,23 +427,24 @@ class UploadWorkerOutcomeCharacterizationTest {
         return ScreenshotZipEntity(file = file.path).also { it.id = id }
     }
 
-    private fun worker(): UploadWorker = TestListenableWorkerBuilder<UploadWorker>(context)
-        .setWorkerFactory(object : WorkerFactory() {
-            override fun createWorker(
-                appContext: Context,
-                workerClassName: String,
-                workerParameters: WorkerParameters
-            ): ListenableWorker = UploadWorker(
-                appContext,
-                workerParameters,
-                handler,
-                repository,
-                userRepository,
-                zipRepository,
-                logRepository,
-                CaptureStateRepository(),
-                ParticipantDataGate()
-            )
-        })
-        .build()
+    private fun worker(gate: ParticipantDataGate = ParticipantDataGate()): UploadWorker =
+        TestListenableWorkerBuilder<UploadWorker>(context)
+            .setWorkerFactory(object : WorkerFactory() {
+                override fun createWorker(
+                    appContext: Context,
+                    workerClassName: String,
+                    workerParameters: WorkerParameters
+                ): ListenableWorker = UploadWorker(
+                    appContext,
+                    workerParameters,
+                    handler,
+                    repository,
+                    userRepository,
+                    zipRepository,
+                    logRepository,
+                    CaptureStateRepository(),
+                    gate
+                )
+            })
+            .build()
 }

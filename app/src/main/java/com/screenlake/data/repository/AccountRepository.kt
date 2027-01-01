@@ -182,8 +182,9 @@ class AccountRepository @Inject constructor(
         SignOutPhase.SIGNING_OUT -> when (cloudSession.isSignedIn()) {
             true -> {
                 logRepository.saveLog("SIGN_OUT_RESOLVED", "still signed in")
+                // Settled only once NONE is saved: not saved, it stays SIGNING_OUT (held in
+                // memory) and the caller sees the sign-out as unfinished.
                 setSignOutPhase(context, SignOutPhase.NONE)
-                true
             }
 
             false -> {

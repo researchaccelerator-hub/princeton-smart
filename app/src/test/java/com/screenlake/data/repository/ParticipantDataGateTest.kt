@@ -155,4 +155,24 @@ class ParticipantDataGateTest {
 
         assertNull(gate.shared(expectedGeneration = queued) { "written" })
     }
+
+    @Test
+    fun `an account change decided under an old generation is not run`() = runTest {
+        val gate = ParticipantDataGate()
+        val decidedUnder = gate.generation()
+        gate.beginChange()
+        gate.endChange()
+        var ran = false
+
+        val outcome = gate.exclusive(1_000, expectedGeneration = decidedUnder) { ran = true }
+
+        assertEquals(ParticipantDataGate.ChangeOutcome.Stale, outcome)
+        assertFalse(ran)
+        assertFalse(gate.changing.value)
+        assertEquals(
+            ParticipantDataGate.ChangeOutcome.Done(Unit),
+            gate.exclusive(1_000, expectedGeneration = gate.generation()) { ran = true }
+        )
+        assertTrue(ran)
+    }
 }

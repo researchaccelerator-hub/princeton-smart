@@ -642,6 +642,22 @@ class AccountRepositoryReauthTest {
             assertTrue(entered)
             assertEquals(SignOutPhase.NONE, AccountRepository.signOutPhase(context))
         }
+
+    @Test
+    fun `a still-signed-in answer whose NONE cannot be saved leaves the sign-out unfinished`() = runBlocking {
+        val context = CommitFailingContext { key, value -> key == "sign_out_phase" && value == SignOutPhase.NONE.name }
+        val repo = buildRepository(context)
+        coEvery { authRepository.signOut() } throws IllegalStateException("killed")
+        runCatching { repo.signOutOfCloud() }
+        coEvery { cloudSession.isSignedIn() } returns true
+
+        // The chooser routes only on true: it shows CLEANUP_FAILED instead.
+        assertFalse(repo.resolveSignOutPhase())
+        assertEquals(SignOutPhase.SIGNING_OUT, AccountRepository.signOutPhase(context))
+        var entered = false
+        assertEquals(AccountEntry.SIGN_OUT_UNFINISHED, repo.enterAccount { entered = true })
+        assertFalse(entered)
+    }
 }
 
 /** A context whose SharedPreferences commits fail (and save nothing) when [fails] matches a value put. */

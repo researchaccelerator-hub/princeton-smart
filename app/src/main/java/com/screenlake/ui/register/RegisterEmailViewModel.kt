@@ -14,6 +14,7 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import java.util.Locale
 import javax.inject.Inject
 import kotlin.coroutines.cancellation.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -64,6 +65,22 @@ class RegisterEmailViewModel @Inject constructor(
     /** The email field's text now, so a check's answer is applied only to the email it checked. */
     private var currentEmail = ""
 
+    /** The running email check, cancelled if the participant closes registration. */
+    private var checkJob: Job? = null
+
+    /** Set by [onCloseClicked]: this registration is abandoned and changes nothing more. */
+    private var closed = false
+
+    /**
+     * The participant closed registration: a running email check is dropped, so its late answer
+     * cannot write the shared email or open the next screen over a newer registration.
+     */
+    fun onCloseClicked() {
+        closed = true
+        checkJob?.cancel()
+        checkJob = null
+    }
+
     fun onEmailChanged(email: String) {
         currentEmail = normalize(email)
         _state.update { it.copy(emailError = null) }
@@ -80,7 +97,7 @@ class RegisterEmailViewModel @Inject constructor(
     }
 
     fun onNextClicked(email: String, code: String, termsAccepted: Boolean) {
-        if (!_state.value.nextEnabled) return
+        if (closed || !_state.value.nextEnabled) return
         if (!isConnected()) {
             _state.update { it.copy(nextLabel = R.string.connect_to_wifi) }
             return
@@ -108,7 +125,7 @@ class RegisterEmailViewModel @Inject constructor(
      */
     private fun checkEmailThenContinue(checkedEmail: String) {
         _state.update { it.copy(nextEnabled = false) }
-        viewModelScope.launch {
+        checkJob = viewModelScope.launch {
             // The check is optional: if it fails unexpectedly, sign-up continues, as when it is off.
             val taken = try {
                 emailTaken(checkedEmail)
@@ -120,7 +137,7 @@ class RegisterEmailViewModel @Inject constructor(
             } finally {
                 _state.update { it.copy(nextEnabled = true) }
             }
-            if (currentEmail != checkedEmail) return@launch
+            if (closed || currentEmail != checkedEmail) return@launch
             when {
                 taken -> _state.update { it.copy(emailError = R.string.email_taken, nextLabel = R.string.next) }
 

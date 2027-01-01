@@ -171,6 +171,24 @@ class RegisterViewModelsTest {
         assertTrue(vm.state.value.nextEnabled)
     }
 
+    @Test
+    fun `closing registration during the email check drops its answer`() = runTest {
+        val answer = CompletableDeferred<Boolean>()
+        val vm = emailViewModel(taken = { answer.await() })
+
+        vm.effects.test {
+            vm.onNextClicked("a@b.com", validCode, termsAccepted = true)
+            vm.onCloseClicked()
+            answer.complete(false)
+
+            expectNoEvents()
+        }
+        // The shared email is left for whichever registration comes next.
+        assertEquals("", heldEmail)
+        vm.onNextClicked("a@b.com", validCode, termsAccepted = true)
+        assertEquals("", heldEmail)
+    }
+
     // Password
 
     @Test

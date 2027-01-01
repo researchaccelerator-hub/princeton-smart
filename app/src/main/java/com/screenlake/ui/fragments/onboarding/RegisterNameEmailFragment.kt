@@ -56,6 +56,7 @@ class RegisterNameEmailFragment : Fragment() {
 
         binding.registerNameEmailFragmentEmailCancel.setOnClickListener {
             hideKeyboard()
+            viewModel.onCloseClicked()
             findNavController().navigate(R.id.closeRegisterWindow)
         }
 
@@ -66,6 +67,8 @@ class RegisterNameEmailFragment : Fragment() {
         binding.loginPanelConfirmationlFragmentEmail.filters = arrayOf(InviteCode.lengthFilter())
         binding.loginPanelConfirmationlFragmentEmail.doOnTextChanged { text, _, _, _ ->
             viewModel.onCodeChanged(text.toString())
+            // Typing clears the field's error, and an equal state is not emitted again: re-render.
+            render(viewModel.state.value)
         }
         binding.registerNameEmailFragmentEmail.doOnTextChanged { text, _, _, _ ->
             viewModel.onEmailChanged(text.toString())

@@ -53,6 +53,8 @@ class RegisterConfirmPassword : Fragment() {
 
         binding.registerConfirmPasswordFirst.doOnTextChanged { text, _, _, _ ->
             viewModel.onPasswordChanged(text.toString())
+            // Typing clears the field's error, and an equal state is not emitted again: re-render.
+            render(viewModel.state.value)
         }
 
         binding.registerConfirmPasswordSecond.doOnTextChanged { _, _, _, _ -> viewModel.onConfirmationChanged() }

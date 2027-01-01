@@ -30,7 +30,12 @@ class RestrictedAppAdapter(private val onItemClicked: (RestrictedApp) -> Unit) :
             holder.bindHeaderName(current.packageName)
         } else if (holder is WordViewHolder) {
             holder.bind(current)
-            holder.binding.checkBox.setOnClickListener { onItemClicked(current) }
+            holder.binding.checkBox.setOnClickListener {
+                // The switch has already flipped itself. Put it back to the bound value, so what
+                // it shows only ever comes from the submitted list (a rejected change reverts).
+                holder.binding.checkBox.isChecked = !current.isUserRestricted
+                onItemClicked(current)
+            }
         }
     }
 
@@ -63,9 +68,10 @@ class RestrictedAppAdapter(private val onItemClicked: (RestrictedApp) -> Unit) :
     }
 
     class WordsComparator : DiffUtil.ItemCallback<RestrictedApp>() {
-        override fun areItemsTheSame(oldItem: RestrictedApp, newItem: RestrictedApp): Boolean = oldItem === newItem
-
-        override fun areContentsTheSame(oldItem: RestrictedApp, newItem: RestrictedApp): Boolean =
+        override fun areItemsTheSame(oldItem: RestrictedApp, newItem: RestrictedApp): Boolean =
             oldItem.packageName == newItem.packageName
+
+        // Rows are immutable copies, so a toggled app is a new, unequal row and is bound again.
+        override fun areContentsTheSame(oldItem: RestrictedApp, newItem: RestrictedApp): Boolean = oldItem == newItem
     }
 }

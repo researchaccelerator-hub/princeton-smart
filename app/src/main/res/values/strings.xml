@@ -527,4 +527,5 @@
     <string name="cognito_error_unknown">Unknown error</string>
     <!-- Added after the sign-up error when the account already exists -->
     <string name="signup_account_exists_hint">If your account is not confirmed, log in normally with your email and password and your confirmation code will be re-sent.</string>
+    <string name="restricted_app_save_failed">That change could not be saved. Please try again.</string>
 </resources>

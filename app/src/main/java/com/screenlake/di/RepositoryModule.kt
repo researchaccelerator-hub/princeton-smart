@@ -23,6 +23,8 @@ import com.screenlake.recorder.authentication.EncryptedCredentialsStore
 import com.screenlake.recorder.upload.S3UploadGateway
 import com.screenlake.recorder.upload.UploadGateway
 import com.screenlake.recorder.utilities.AndroidPermissionChecks
+import com.screenlake.recorder.utilities.AppIcons
+import com.screenlake.recorder.utilities.PackageManagerAppIcons
 import com.screenlake.recorder.utilities.PermissionChecks
 import com.screenlake.ui.stats.AndroidStatsSources
 import com.screenlake.ui.stats.StatsSources
@@ -44,6 +46,9 @@ internal abstract class RepositoryModule {
 
     @Binds
     abstract fun bindPermissionChecks(impl: AndroidPermissionChecks): PermissionChecks
+
+    @Binds
+    abstract fun bindAppIcons(impl: PackageManagerAppIcons): AppIcons
 
     @Binds
     abstract fun bindAccessibilityEventRepository(impl: RoomAccessibilityEventRepository): AccessibilityEventRepository

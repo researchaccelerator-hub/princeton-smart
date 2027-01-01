@@ -141,14 +141,19 @@ class AmplifyAuthRepository @Inject constructor(
         return underSessionLock(skipIfAbandoned = true, reserve = reserve) { generation ->
             if (generation == null) return@underSessionLock signedOutMeanwhile()
             if (signOutGeneration.get() != generation) return@underSessionLock signedOutMeanwhile()
+            // A logout asked for while Amplify answered wins, even over a successful sign-in: the
+            // caller must not keep credentials the logout cleared. The queued logout then closes
+            // the session Amplify just opened.
             val result = signInOnce(email, password)
+            if (signOutGeneration.get() != generation) return@underSessionLock signedOutMeanwhile()
             if (result !is SignInResult.Failure || result.error !is SignedInException) return@underSessionLock result
             // Amplify 2.x refuses a sign-in while a session is open (Amplify 1.x replaced it). That
             // session is stale, or the caller would not be signing in, so close it on the phone.
             log("A session is already open; signing it out locally first")
             if (signOutResult() is AWSCognitoAuthSignOutResult.FailedSignOut) return@underSessionLock result
             if (signOutGeneration.get() != generation) return@underSessionLock signedOutMeanwhile()
-            signInOnce(email, password)
+            val retried = signInOnce(email, password)
+            if (signOutGeneration.get() != generation) signedOutMeanwhile() else retried
         }
     }
 

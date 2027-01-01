@@ -218,6 +218,35 @@ class AmplifyAuthRepositoryTest {
     }
 
     @Test
+    fun `a logout asked for while Amplify answers the sign-in wins over its success`() = runBlocking {
+        val signInCallback = CompletableDeferred<Consumer<AuthSignInResult>>()
+        every { auth.signIn(any(), any(), any(), any(), any()) } answers { signInCallback.complete(arg(3)) }
+        every { auth.signOut(any<Consumer<AuthSignOutResult>>()) } answers {
+            firstArg<Consumer<AuthSignOutResult>>().accept(AWSCognitoAuthSignOutResult.CompleteSignOut)
+        }
+
+        // An explicit login (no expected count): Amplify holds its answer.
+        val login = async(Dispatchers.Default) { repository.signIn("a@b.com", "pw") }
+        val answer = signInCallback.await()
+        // The participant logs out meanwhile; it queues behind the sign-in.
+        val logout = async(Dispatchers.Default) { repository.signOut() }
+        delay(100)
+
+        val done = mockk<AuthNextSignInStep>(relaxed = true)
+        every { done.signInStep } returns AuthSignInStep.DONE
+        answer.accept(mockk<AuthSignInResult> { every { nextStep } returns done })
+
+        // Not Done, so the login screen does not remember the credentials the logout cleared.
+        val result = login.await()
+        assertTrue(
+            result.toString(),
+            result is SignInResult.Failure && result.error is SignedOutWhileSigningInException
+        )
+        assertSame(AuthResult.Success, logout.await())
+        verify(exactly = 1) { auth.signOut(any<Consumer<AuthSignOutResult>>()) }
+    }
+
+    @Test
     fun `a sign-in the caller gave up on still holds off a logout until Amplify answers`() = runBlocking {
         // Amplify's sign-in callback is held past the caller's timeout.
         val signInCallback = CompletableDeferred<Consumer<AuthSignInResult>>()

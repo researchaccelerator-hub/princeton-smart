@@ -1,5 +1,7 @@
 package com.screenlake.data.repository
 
+import android.content.Context
+import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.NonCancellable
@@ -21,12 +23,18 @@ import kotlinx.coroutines.withTimeoutOrNull
  *   writers already running have finished, does its data step, and calls [endChange]. Only one
  *   change runs at a time: a second [beginChange] is refused, so the two sign-outs never overlap.
  *
+ * While a signed-out participant's user row is still to be removed ([AccountRepository.hasPendingLocalCleanup]),
+ * nobody is signed in and writers are refused too, until that cleanup has finished.
+ *
  * Long writers check [changing] between batches, so they stop early rather than hold up a sign-out.
  * The recording's own writes are not counted here: a sign-out stops the recording and waits for
  * them first ([CaptureStateRepository.captureIdle]).
  */
 @Singleton
-class ParticipantDataGate @Inject constructor() {
+class ParticipantDataGate(private val cleanupPending: () -> Boolean = { false }) {
+
+    @Inject
+    constructor(@ApplicationContext context: Context) : this({ AccountRepository.hasPendingLocalCleanup(context) })
 
     private val lock = Any()
     private var changeInProgress = false
@@ -40,9 +48,12 @@ class ParticipantDataGate @Inject constructor() {
     /** An account change is in progress: writers refuse to start and stop at their next check. */
     val changing: StateFlow<Boolean> = _changing.asStateFlow()
 
-    /** Enters as a writer; false while an account change is in progress. Pair with [exit]. */
+    /**
+     * Enters as a writer; false while an account change is in progress or a sign-out's cleanup
+     * is pending. Pair with [exit].
+     */
     fun tryEnter(): Boolean = synchronized(lock) {
-        if (changeInProgress) return false
+        if (changeInProgress || cleanupPending()) return false
         activeWriters++
         writers.value = activeWriters
         true
@@ -53,7 +64,10 @@ class ParticipantDataGate @Inject constructor() {
         writers.value = activeWriters
     }
 
-    /** Runs [block] as a writer of participant data, or returns null (without running it) during an account change. */
+    /**
+     * Runs [block] as a writer of participant data, or returns null (without running it) during
+     * an account change or while a sign-out's cleanup is pending.
+     */
     suspend fun <T> shared(block: suspend () -> T): T? {
         if (!tryEnter()) return null
         try {

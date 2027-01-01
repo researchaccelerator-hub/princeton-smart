@@ -116,4 +116,17 @@ class ParticipantDataGateTest {
         assertEquals(ParticipantDataGate.ChangeOutcome.TimedOut, outcome.await())
         assertFalse(gate.changing.value)
     }
+
+    @Test
+    fun `writers are refused while a sign-out's cleanup is pending, and admitted once it is done`() = runTest {
+        var pending = true
+        val gate = ParticipantDataGate { pending }
+
+        assertFalse(gate.tryEnter())
+        assertNull(gate.shared { "written" })
+        assertEquals(0, gate.writerCount.value)
+
+        pending = false
+        assertEquals("written", gate.shared { "written" })
+    }
 }

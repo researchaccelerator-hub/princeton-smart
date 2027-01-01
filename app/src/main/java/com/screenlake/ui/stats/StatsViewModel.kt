@@ -128,7 +128,13 @@ class StatsViewModel @Inject constructor(
         combine(captureState.ocrRequested, sources.uploadWorkBusy) { ocr, work -> ocr == true || work }
             .distinctUntilChanged()
             .onEach { busy ->
-                uploadTapped.value = false
+                // Only busy ends a tap's wait: an idle reading (such as the flows' first one,
+                // which can arrive after the tap) says nothing about the work it asked for.
+                // A failed queue and the tap timeout cover work that never shows up.
+                if (busy) {
+                    tapTimeout?.cancel()
+                    uploadTapped.value = false
+                }
                 // An upload finished: rescan the files now.
                 if (wasBusy && !busy) refresh.value++
                 wasBusy = busy

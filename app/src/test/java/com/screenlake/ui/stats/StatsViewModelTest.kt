@@ -185,6 +185,20 @@ class StatsViewModelTest {
     }
 
     @Test
+    fun `the flows' first idle reading, arriving after a tap, does not free the button`() = runTest {
+        captureState.setRunning(false)
+        val vm = viewModel()
+
+        // Tapped before the screen's flows have read anything; their first reading is idle.
+        vm.onUploadClicked()
+        show(vm)
+
+        vm.onUploadClicked()
+        assertEquals(1, zipsQueued)
+        assertTrue(vm.state.value.uploadBusy)
+    }
+
+    @Test
     fun `an upload that fails to queue frees the button and says so`() = runTest {
         captureState.setRunning(false)
         val vm = viewModel().apply { enqueueZipThenUpload = { throw IllegalStateException("WorkManager") } }

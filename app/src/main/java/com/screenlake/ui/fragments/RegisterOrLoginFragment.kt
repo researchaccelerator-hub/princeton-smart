@@ -13,6 +13,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.navigation.fragment.findNavController
+import androidx.navigation.navOptions
 import com.screenlake.R
 import com.screenlake.databinding.LoginOrRegisterBinding
 import com.screenlake.ui.register.ChooserState
@@ -57,7 +58,12 @@ class RegisterOrLoginFragment : Fragment() {
 
                         ChooserState.TO_RECORDING -> {
                             chooserModel.onRouted()
-                            findNavController().navigate(R.id.screenRecordFragment)
+                            // Home replaces the chooser: Back from Home leaves the app.
+                            findNavController().navigate(
+                                R.id.screenRecordFragment,
+                                null,
+                                navOptions { popUpTo(R.id.registerOrLoginFragment) { inclusive = true } }
+                            )
                         }
 
                         else -> Unit
@@ -66,11 +72,14 @@ class RegisterOrLoginFragment : Fragment() {
             }
         }
 
+        // A choice also routes away: coming back decides again (setup, recovery, participant).
         binding.sendToLoginButton.setOnClickListener {
+            chooserModel.onRouted()
             findNavController().navigate(R.id.loginFragment)
         }
 
         binding.sendToRegisterButton.setOnClickListener {
+            chooserModel.onRouted()
             findNavController().navigate(R.id.registerNameEmailFragment)
         }
 

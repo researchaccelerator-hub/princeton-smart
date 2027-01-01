@@ -148,11 +148,12 @@ class LoginFragment : Fragment() {
 
             LoginEffect.MarkSignedIn -> markSignedIn()
 
-            // Login leaves the back stack: Back from Home must not return to a finished login.
+            // Home becomes the only screen: Back from it must not return to a finished login or
+            // to the register-or-login chooser behind it.
             LoginEffect.OpenHome -> findNavController().navigate(
                 R.id.screenRecordFragment,
                 null,
-                navOptions { popUpTo(R.id.loginFragment) { inclusive = true } }
+                navOptions { popUpTo(R.id.nav_graph) { inclusive = true } }
             )
 
             LoginEffect.OpenConfirmEmail -> findNavController().navigate(R.id.registerConfirmEmailFragment)

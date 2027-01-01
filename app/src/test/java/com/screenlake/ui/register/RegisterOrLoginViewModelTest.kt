@@ -6,10 +6,7 @@ import com.screenlake.data.repository.UserRepository
 import io.mockk.coEvery
 import io.mockk.mockk
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.resetMain
@@ -31,7 +28,6 @@ class RegisterOrLoginViewModelTest {
     private val dispatcher = StandardTestDispatcher()
     private val userRepository = mockk<UserRepository>()
     private val setup = RegistrationSetup()
-    private val setupScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
     @Before
     fun setUp() {
@@ -41,7 +37,6 @@ class RegisterOrLoginViewModelTest {
 
     @After
     fun tearDown() {
-        setupScope.cancel()
         Dispatchers.resetMain()
     }
 
@@ -53,7 +48,8 @@ class RegisterOrLoginViewModelTest {
     @Test
     fun `nothing shows while a registration's setup runs, then the choices do`() = runTest(dispatcher) {
         val release = CompletableDeferred<Unit>()
-        setup.launch(setupScope) { release.await() }
+        // On the test scheduler, so the order is deterministic.
+        setup.launch(backgroundScope) { release.await() }
         val vm = viewModel()
 
         vm.onShown()
@@ -61,7 +57,6 @@ class RegisterOrLoginViewModelTest {
         assertEquals(ChooserState.WAITING_FOR_SETUP, vm.state.value)
 
         release.complete(Unit)
-        setup.finishOrStop()
         runCurrent()
         assertEquals(ChooserState.SHOW_CHOICES, vm.state.value)
     }
@@ -108,6 +103,22 @@ class RegisterOrLoginViewModelTest {
         vm.onRouted()
         vm.onShown()
         runCurrent()
+        assertEquals(ChooserState.TO_RECORDING, vm.state.value)
+    }
+
+    @Test
+    fun `after choosing login or register, coming back decides again`() = runTest(dispatcher) {
+        val vm = viewModel()
+        vm.onShown()
+        runCurrent()
+        assertEquals(ChooserState.SHOW_CHOICES, vm.state.value)
+
+        // The participant taps Login and signs in; Back returns to the chooser.
+        vm.onRouted()
+        coEvery { userRepository.userExists() } returns true
+        vm.onShown()
+        runCurrent()
+
         assertEquals(ChooserState.TO_RECORDING, vm.state.value)
     }
 }

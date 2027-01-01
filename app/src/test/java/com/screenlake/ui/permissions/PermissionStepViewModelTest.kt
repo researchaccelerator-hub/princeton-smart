@@ -16,9 +16,11 @@ class PermissionStepViewModelTest {
 
     private var usage = false
     private var power = false
+    private var accessibility = false
     private val checks = mockk<PermissionChecks> {
         every { hasUsageAccess() } answers { usage }
         every { isIgnoringBatteryOptimizations() } answers { power }
+        every { isAccessibilityServiceEnabled() } answers { accessibility }
     }
 
     @Test
@@ -76,5 +78,21 @@ class PermissionStepViewModelTest {
         usage = true
         assertTrue(UsageAccessViewModel(checks).state.value.granted)
         assertFalse(PowerAccessViewModel(checks).state.value.granted)
+        assertFalse(AccessibilityAccessViewModel(checks).state.value.granted)
+    }
+
+    @Test
+    fun `the accessibility service turned on in settings is seen on return and moves on`() = runTest {
+        val vm = AccessibilityAccessViewModel(checks)
+        vm.effects.test {
+            vm.onNextClicked()
+            assertEquals(PermissionStepEffect.RequestAccess, awaitItem())
+
+            accessibility = true
+            vm.refresh()
+            assertTrue(vm.state.value.granted)
+            vm.onNextClicked()
+            assertEquals(PermissionStepEffect.Continue, awaitItem())
+        }
     }
 }

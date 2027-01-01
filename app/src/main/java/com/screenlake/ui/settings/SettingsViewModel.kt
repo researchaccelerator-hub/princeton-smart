@@ -47,7 +47,9 @@ data class SettingsUiState(
      * A data step of the sign-out failed, so the participant is still signed in. The error shows
      * with Retry; the value is whether the failed sign-out was deleting the data.
      */
-    val failedSignOutDeletingData: Boolean? = null
+    val failedSignOutDeletingData: Boolean? = null,
+    /** Counts failed sign-outs, so two failures in a row are distinct states (each shows its error). */
+    val signOutFailures: Int = 0
 )
 
 sealed interface SettingsEffect {
@@ -132,7 +134,7 @@ class SettingsViewModel @Inject constructor(
 
     private fun signOut(deleteLocalData: Boolean) {
         if (_state.value.signingOut) return
-        _state.value = SettingsUiState(signingOut = true)
+        _state.value = SettingsUiState(signingOut = true, signOutFailures = _state.value.signOutFailures)
         viewModelScope.launch {
             // Recording stops first, so nothing new is captured while the data is dealt with.
             clearRecordingState()
@@ -146,7 +148,17 @@ class SettingsViewModel @Inject constructor(
                 } else {
                     // Keeps data and records who it belongs to; the same account signing in
                     // again uploads it, a different account wipes it after a warning.
-                    accountRepository.signOutKeepingData(runCatching { userRepository.getUser() }.getOrNull())
+                    // A failed lookup fails the sign-out. No user row is accepted only when the
+                    // data's owner is already recorded (a retry after a step that deleted it).
+                    val user = if (userRepository.userExists()) {
+                        userRepository.getUser()
+                    } else {
+                        check(accountRepository.hasPendingReauthUser()) {
+                            "No user row and no recorded owner for the data"
+                        }
+                        null
+                    }
+                    accountRepository.signOutKeepingData(user)
                     logRepository.saveLog("MANUAL_LOGOUT_DATA_RETAINED", "")
                 }
             } catch (e: CancellationException) {
@@ -155,7 +167,10 @@ class SettingsViewModel @Inject constructor(
                 // The exception type only: its message could name files or the participant.
                 Timber.tag(TAG).e("Sign-out's data step failed (%s); still signed in", e.javaClass.simpleName)
                 logRepository.saveLogInBackground("SIGN_OUT_DATA_STEP_FAILED", e.javaClass.simpleName)
-                _state.value = SettingsUiState(failedSignOutDeletingData = deleteLocalData)
+                _state.value = SettingsUiState(
+                    failedSignOutDeletingData = deleteLocalData,
+                    signOutFailures = _state.value.signOutFailures + 1
+                )
                 return@launch
             }
             cloudAuthentication.signOut(isLoggedOut())

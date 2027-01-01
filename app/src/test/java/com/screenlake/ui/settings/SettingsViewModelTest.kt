@@ -13,11 +13,14 @@ import com.screenlake.recorder.authentication.CloudAuthentication
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.coVerifyOrder
+import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
@@ -49,6 +52,8 @@ class SettingsViewModelTest {
 
     @Before
     fun setUp() {
+        coEvery { userRepository.userExists() } returns true
+        coEvery { userRepository.getUser() } returns UserEntity(email = "a@b.com")
         // Main shares runTest's scheduler, so the pause before leaving runs in virtual time.
         Dispatchers.setMain(StandardTestDispatcher())
     }
@@ -193,6 +198,56 @@ class SettingsViewModelTest {
         }
         assertNull(vm.state.value.failedSignOutDeletingData)
         verify(exactly = 1) { cloudAuthentication.signOut(isLoggedOut) }
+    }
+
+    @Test
+    fun `a failed lookup of the signed-in participant fails the sign-out closed`() = runTest {
+        coEvery { userRepository.getUser() } throws IllegalStateException("db")
+        val vm = viewModel()
+
+        vm.onKeepDataChosen()
+        advanceUntilIdle()
+
+        assertEquals(false, vm.state.value.failedSignOutDeletingData)
+        coVerify(exactly = 0) { accountRepository.signOutKeepingData(any()) }
+        verify(exactly = 0) { cloudAuthentication.signOut(any()) }
+    }
+
+    @Test
+    fun `no user row is accepted only when the data's owner is already recorded`() = runTest {
+        coEvery { userRepository.userExists() } returns false
+        every { accountRepository.hasPendingReauthUser() } returns false
+        val vm = viewModel()
+
+        vm.onKeepDataChosen()
+        advanceUntilIdle()
+        assertEquals(false, vm.state.value.failedSignOutDeletingData)
+        coVerify(exactly = 0) { accountRepository.signOutKeepingData(any()) }
+
+        // A retry after a step that deleted the row, with the owner recorded: it goes ahead.
+        every { accountRepository.hasPendingReauthUser() } returns true
+        vm.effects.test {
+            vm.onRetrySignOut()
+            advanceUntilIdle()
+            assertEquals(SettingsEffect.SignedOut(deletedData = false), awaitItem())
+        }
+        coVerify(exactly = 1) { accountRepository.signOutKeepingData(null) }
+    }
+
+    @Test
+    fun `two failures in a row are distinct states, so each shows its error`() = runTest {
+        coEvery { accountRepository.clearPhone() } throws IllegalStateException("disk")
+        val vm = viewModel()
+        val states = mutableListOf<SettingsUiState>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.state.collect { states += it } }
+
+        vm.onDeleteConfirmed()
+        advanceUntilIdle()
+        vm.onRetrySignOut()
+        advanceUntilIdle()
+
+        val failures = states.filter { it.failedSignOutDeletingData != null }.map { it.signOutFailures }
+        assertEquals(listOf(1, 2), failures)
     }
 
     @Test

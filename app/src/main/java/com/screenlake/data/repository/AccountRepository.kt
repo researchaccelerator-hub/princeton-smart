@@ -252,6 +252,10 @@ class AccountRepository @Inject constructor(
         clearPendingReauthMarkers(prefs)
     }
 
+    /** Whether a signed-out account's ownership of the data on the phone is recorded. */
+    fun hasPendingReauthUser(): Boolean = context.getSharedPreferences(CREDENTIAL_RECOVERY_PREFS, Context.MODE_PRIVATE)
+        .getString(PENDING_REAUTH_USER_KEY, null) != null
+
     /**
      * True when signing in with [email] would wipe another participant's data that has not
      * uploaded yet (see [reconcilePendingReauthUser]), so the login screen can ask first.

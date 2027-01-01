@@ -48,6 +48,9 @@ class SettingsFragment : PreferenceFragmentCompat() {
     private var loadingDialog: AlertDialog? = null
     private var errorDialog: AlertDialog? = null
 
+    /** The failure whose error was last shown, from [SettingsUiState.signOutFailures]. */
+    private var shownFailure = 0
+
     private val preferenceChangeListener =
         SharedPreferences.OnSharedPreferenceChangeListener { prefs, key ->
             initSummary(preferenceScreen)
@@ -130,7 +133,10 @@ class SettingsFragment : PreferenceFragmentCompat() {
             closeSignOutDialog()
             state.dialog?.let(::showSignOutDialog)
         }
-        if (state.failedSignOutDeletingData != null && errorDialog == null) {
+        if (state.failedSignOutDeletingData != null && state.signOutFailures != shownFailure) {
+            // A new failure (each has its own count): show its error, replacing any earlier one.
+            errorDialog?.dismiss()
+            shownFailure = state.signOutFailures
             errorDialog = AlertDialog.Builder(requireContext())
                 .setIcon(android.R.drawable.ic_dialog_alert)
                 .setTitle(R.string.logout)
@@ -138,7 +144,12 @@ class SettingsFragment : PreferenceFragmentCompat() {
                 .setPositiveButton(R.string.retry) { _, _ -> viewModel.onRetrySignOut() }
                 .setNegativeButton(R.string.cancel) { _, _ -> viewModel.onSignOutErrorDismissed() }
                 .setOnCancelListener { viewModel.onSignOutErrorDismissed() }
-                .show()
+                .create()
+                .apply {
+                    // However it closes, it is gone: a later failure shows a new one.
+                    setOnDismissListener { if (errorDialog === this) errorDialog = null }
+                    show()
+                }
         } else if (state.failedSignOutDeletingData == null) {
             errorDialog?.dismiss()
             errorDialog = null

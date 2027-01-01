@@ -54,6 +54,7 @@ class SettingsViewModelTest {
     @Before
     fun setUp() {
         coEvery { userRepository.userExists() } returns true
+        coEvery { accountRepository.signOutOfCloud() } returns true
         coEvery { userRepository.getUser() } returns UserEntity(email = "a@b.com")
         // Main shares runTest's scheduler, so the pause before leaving runs in virtual time.
         Dispatchers.setMain(StandardTestDispatcher())
@@ -118,7 +119,7 @@ class SettingsViewModelTest {
         coVerify(exactly = 1) { accountRepository.signOutOfCloud() }
         // Recording stops first; the account is signed out only after the data step.
         assertEquals(listOf("clearRecording", "stopRecording", "cancelWaitingExport", "loggedIn=false"), steps)
-        coVerify(exactly = 1) { accountRepository.signOutKeepingData(user) }
+        coVerify(exactly = 1) { accountRepository.prepareSignOutKeepingData(user) }
         coVerify(exactly = 1) { logRepository.saveLog("MANUAL_LOGOUT_DATA_RETAINED", "") }
         coVerify(exactly = 0) { accountRepository.clearPhone() }
     }
@@ -138,8 +139,26 @@ class SettingsViewModelTest {
         coVerifyOrder {
             accountRepository.clearPhone()
             accountRepository.signOutOfCloud()
+            accountRepository.removeSignedOutUser()
         }
-        coVerify(exactly = 0) { accountRepository.signOutKeepingData(any()) }
+        coVerify(exactly = 0) { accountRepository.prepareSignOutKeepingData(any()) }
+    }
+
+    @Test
+    fun `a failed cloud sign-out keeps the participant and the user row, with Retry`() = runTest {
+        coEvery { accountRepository.signOutOfCloud() } returns false
+        val vm = viewModel()
+
+        vm.effects.test {
+            vm.onLogoutClicked()
+            vm.onDeleteDataChosen()
+            vm.onDeleteConfirmed()
+            advanceUntilIdle()
+            expectNoEvents()
+        }
+        coVerify(exactly = 0) { accountRepository.removeSignedOutUser() }
+        assertEquals(true, vm.state.value.failedSignOutDeletingData)
+        assertTrue("the account change has ended", participantData.beginChange())
     }
 
     @Test
@@ -176,7 +195,8 @@ class SettingsViewModelTest {
 
     @Test
     fun `a failure recording whose data it is keeps the participant signed in`() = runTest {
-        coEvery { accountRepository.signOutKeepingData(any()) } throws IllegalStateException("user delete failed")
+        coEvery { accountRepository.prepareSignOutKeepingData(any()) } throws
+            IllegalStateException("user delete failed")
         val vm = viewModel()
 
         vm.effects.test {
@@ -213,7 +233,7 @@ class SettingsViewModelTest {
         advanceUntilIdle()
 
         assertEquals(false, vm.state.value.failedSignOutDeletingData)
-        coVerify(exactly = 0) { accountRepository.signOutKeepingData(any()) }
+        coVerify(exactly = 0) { accountRepository.prepareSignOutKeepingData(any()) }
         coVerify(exactly = 0) { accountRepository.signOutOfCloud() }
     }
 
@@ -226,7 +246,7 @@ class SettingsViewModelTest {
         vm.onKeepDataChosen()
         advanceUntilIdle()
         assertEquals(false, vm.state.value.failedSignOutDeletingData)
-        coVerify(exactly = 0) { accountRepository.signOutKeepingData(any()) }
+        coVerify(exactly = 0) { accountRepository.prepareSignOutKeepingData(any()) }
 
         // A retry after a step that deleted the row, with the owner recorded: it goes ahead.
         every { accountRepository.hasPendingReauthUser() } returns true
@@ -235,7 +255,7 @@ class SettingsViewModelTest {
             advanceUntilIdle()
             assertEquals(SettingsEffect.SignedOut(deletedData = false), awaitItem())
         }
-        coVerify(exactly = 1) { accountRepository.signOutKeepingData(null) }
+        coVerify(exactly = 1) { accountRepository.prepareSignOutKeepingData(null) }
     }
 
     @Test
@@ -300,7 +320,7 @@ class SettingsViewModelTest {
         advanceUntilIdle()
 
         assertNull(vm.state.value.failedSignOutDeletingData)
-        coVerify(exactly = 1) { accountRepository.signOutKeepingData(any()) }
+        coVerify(exactly = 1) { accountRepository.prepareSignOutKeepingData(any()) }
     }
 
     @Test
@@ -364,7 +384,7 @@ class SettingsViewModelTest {
         runCurrent()
 
         assertEquals(false, vm.state.value.failedSignOutDeletingData)
-        coVerify(exactly = 0) { accountRepository.signOutKeepingData(any()) }
+        coVerify(exactly = 0) { accountRepository.prepareSignOutKeepingData(any()) }
         coVerify(exactly = 0) { accountRepository.signOutOfCloud() }
         verify { logRepository.saveLogInBackground("SIGN_OUT_DATA_STEP_FAILED", "StopTimeout") }
     }
@@ -409,7 +429,7 @@ class SettingsViewModelTest {
 
     @Test
     fun `closing the error leaves the participant signed in and the screen usable`() = runTest {
-        coEvery { accountRepository.signOutKeepingData(any()) } throws IllegalStateException("db")
+        coEvery { accountRepository.prepareSignOutKeepingData(any()) } throws IllegalStateException("db")
         val vm = viewModel()
         vm.onKeepDataChosen()
         advanceUntilIdle()

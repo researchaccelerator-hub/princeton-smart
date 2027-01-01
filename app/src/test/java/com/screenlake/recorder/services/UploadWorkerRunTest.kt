@@ -244,6 +244,7 @@ class UploadWorkerRunTest {
         coEvery { repository.forceSignOutForCredentialExpiry(any()) } coAnswers {
             forcedSignOutStarted.complete(Unit)
             forcedSignOutHeld.await() // Amplify's sign-out has not answered yet
+            true
         }
 
         val run = launch(kotlinx.coroutines.Dispatchers.Default) { worker().doWork() }
@@ -256,6 +257,30 @@ class UploadWorkerRunTest {
     }
 
     @Test
+    fun `a stopped upload run keeps the account change until the forced sign-out has answered`() = runBlocking {
+        every { repository.incrementCredentialFailureCount() } returns
+            ConstantSettings.CREDENTIAL_FAILURE_NOTIFICATION_THRESHOLD
+        coEvery { handler.prepareUploadSession() } returns UploadResult.AUTHENTICATION_FAILURE
+        val held = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val started = kotlinx.coroutines.CompletableDeferred<Unit>()
+        coEvery { repository.forceSignOutForCredentialExpiry(any()) } coAnswers {
+            started.complete(Unit)
+            held.await()
+            true
+        }
+
+        val run = launch(kotlinx.coroutines.Dispatchers.Default) { worker().doWork() }
+        started.await()
+        run.cancel() // WorkManager stops the worker while Amplify's sign-out is pending
+        kotlinx.coroutines.delay(100)
+        assertTrue("still changing while the sign-out is pending", participantData.changing.value)
+
+        held.complete(Unit)
+        run.join()
+        assertFalse("ends once it has answered", participantData.changing.value)
+    }
+
+    @Test
     fun `a forced sign-out runs as an account change once the upload run has left`() = runBlocking {
         every { repository.incrementCredentialFailureCount() } returns
             ConstantSettings.CREDENTIAL_FAILURE_NOTIFICATION_THRESHOLD
@@ -263,6 +288,7 @@ class UploadWorkerRunTest {
         var changingDuringForcedSignOut = false
         coEvery { repository.forceSignOutForCredentialExpiry(any()) } answers {
             changingDuringForcedSignOut = participantData.changing.value
+            true
         }
 
         worker().doWork()

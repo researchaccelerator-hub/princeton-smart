@@ -59,7 +59,12 @@ class AuthRecoveryCoordinator(
             preferences(context).edit().putBoolean(PREF_SHOW_IN_APP, true).apply()
         }
 
-        repository.forceSignOutForCredentialExpiry(user)
+        if (!repository.forceSignOutForCredentialExpiry(user)) {
+            // Still signed in, with nothing removed: no longer pending, so a later upload run
+            // that fails authentication tries again.
+            preferences(context).edit().remove(PREF_PENDING).commit()
+            logRepository.saveLog("AUTH_RECOVERY_SIGN_OUT_FAILED", reason)
+        }
     }
 
     companion object {

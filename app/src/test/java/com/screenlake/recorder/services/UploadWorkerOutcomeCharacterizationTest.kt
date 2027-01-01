@@ -47,7 +47,9 @@ import org.robolectric.annotation.Config
 class UploadWorkerOutcomeCharacterizationTest {
 
     private val context: Context = ApplicationProvider.getApplicationContext()
-    private val repository: AccountRepository = mockk(relaxed = true)
+    private val repository: AccountRepository = mockk(relaxed = true) {
+        coEvery { forceSignOutForCredentialExpiry(any()) } returns true
+    }
     private val userRepository: UserRepository = mockk(relaxed = true)
     private val logRepository: LogRepository = mockk(relaxed = true)
     private val zipRepository: ScreenshotZipRepository = mockk(relaxed = true)

@@ -9,6 +9,7 @@ import com.screenlake.data.database.entity.UserEntity
 import com.screenlake.data.repository.AccountRepository
 import com.screenlake.data.repository.LogRepository
 import com.screenlake.recorder.constants.ConstantSettings
+import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
@@ -32,7 +33,9 @@ import org.robolectric.annotation.Config
 class AuthRecoveryCoordinatorTest {
 
     private val context: Context = ApplicationProvider.getApplicationContext()
-    private val repository = mockk<AccountRepository>(relaxed = true)
+    private val repository = mockk<AccountRepository>(relaxed = true) {
+        coEvery { forceSignOutForCredentialExpiry(any()) } returns true
+    }
     private val logRepository = mockk<LogRepository>(relaxed = true)
     private val user = UserEntity(email = "participant@example.com", emailHash = "1234")
     private val threshold = ConstantSettings.CREDENTIAL_FAILURE_NOTIFICATION_THRESHOLD
@@ -60,6 +63,22 @@ class AuthRecoveryCoordinatorTest {
         assertFalse(AuthRecoveryCoordinator.isPending(context))
         assertNull(notification())
         coVerify(exactly = 0) { repository.forceSignOutForCredentialExpiry(any()) }
+    }
+
+    @Test
+    fun `a failed forced sign-out is not left pending, so a later failure tries again`() = runTest {
+        grantNotifications(true)
+        every { repository.incrementCredentialFailureCount() } returns threshold
+        coEvery { repository.forceSignOutForCredentialExpiry(any()) } returns false andThen true
+        val coordinator = AuthRecoveryCoordinator(context, repository, logRepository)
+
+        fail(coordinator)
+        assertFalse(AuthRecoveryCoordinator.isPending(context))
+        coVerify { logRepository.saveLog("AUTH_RECOVERY_SIGN_OUT_FAILED", any()) }
+
+        fail(coordinator)
+        assertTrue(AuthRecoveryCoordinator.isPending(context))
+        coVerify(exactly = 2) { repository.forceSignOutForCredentialExpiry(user) }
     }
 
     @Test

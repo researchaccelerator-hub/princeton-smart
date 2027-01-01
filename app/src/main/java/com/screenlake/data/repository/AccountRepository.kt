@@ -87,14 +87,20 @@ class AccountRepository @Inject constructor(
         captureState.postInitialRunState()
         captureState.resetCapturedThisRun()
 
-        // The account goes last: if any step above fails, the participant is still fully signed
-        // in, with the user row the home screen needs, and sign-out can be retried.
-        // If a user registers and immediately logsout, this could still be in volatile memory.
+        // The account is left: the sign-out removes it (removeSignedOutUser) only once the cloud
+        // sign-out has succeeded, so a failure anywhere leaves the participant fully signed in,
+        // with the user row the home screen needs, and sign-out can be retried.
+    }
+
+    /**
+     * The last step of a manual sign-out, after the cloud sign-out succeeded: forgets the
+     * in-memory auth, deletes the user row and resets the credential failure count.
+     */
+    suspend fun removeSignedOutUser() {
+        // If a user registers and immediately logs out, this could still be in volatile memory.
         cloudAuthentication.clearUserAuth()
-
         deleteUser()
-
-        logRepository.saveLog(ConstantSettings.LOGGED_OUT)
+        resetCredentialFailureCount()
     }
 
     suspend fun clearPhoneOnUpdate() {
@@ -175,17 +181,19 @@ class AccountRepository @Inject constructor(
      * because that save reads the in-memory CaptureStateRepository.user, not the DB row being deleted
      * here -- if that ever changes, this ordering would need to become dependent instead.
      */
-    suspend fun forceSignOutForCredentialExpiry(currentUser: UserEntity?) {
+    suspend fun forceSignOutForCredentialExpiry(currentUser: UserEntity?): Boolean {
+        // The cloud sign-out comes first: if it fails, nothing here has changed and recovery
+        // tries again on a later upload run.
+        if (!signOutOfCloud()) return false
         recordPendingReauthUser(currentUser)
-        signOutOfCloud()
         // isLoggedOut must be set before isLoggedIn turns false: ScreenRecordFragment only
-        // routes to the login screen when it sees both. Set here too, in case the cloud
-        // sign-out failed.
+        // routes to the login screen when it sees both.
         MainActivity.isLoggedOut.postValue(true)
         MainActivity.isLoggedIn.postValue(false)
         stopActiveRecording()
         deleteUser()
         resetCredentialFailureCount()
+        return true
     }
 
     /**
@@ -193,11 +201,19 @@ class AccountRepository @Inject constructor(
      * returns at once; a sign-out runs this inside its account change (see ParticipantDataGate),
      * so nothing can start under the old account until it is done.
      */
-    suspend fun signOutOfCloud() {
-        credentialStore.clearCredentials()
-        when (val result = authRepository.signOut()) {
-            AuthResult.Success -> MainActivity.isLoggedOut.postValue(true)
-            is AuthResult.Failure -> Timber.e("Sign out error: %s", result.error.javaClass.simpleName)
+    suspend fun signOutOfCloud(): Boolean = when (val result = authRepository.signOut()) {
+        AuthResult.Success -> {
+            // Only once signed out: after a failure the participant is still signed in and
+            // keeps the credentials uploads need.
+            credentialStore.clearCredentials()
+            MainActivity.isLoggedOut.postValue(true)
+            true
+        }
+
+        is AuthResult.Failure -> {
+            Timber.e("Sign out error: %s", result.error.javaClass.simpleName)
+            logRepository.saveLog("SIGN_OUT_FAILED", result.error.javaClass.simpleName)
+            false
         }
     }
 
@@ -209,10 +225,19 @@ class AccountRepository @Inject constructor(
      * (see [reconcilePendingReauthUser]).
      */
     suspend fun signOutKeepingData(currentUser: UserEntity?) {
-        recordPendingReauthUser(currentUser)
-        stopActiveRecording()
+        prepareSignOutKeepingData(currentUser)
         deleteUser()
         resetCredentialFailureCount()
+    }
+
+    /**
+     * The data step of a manual sign-out that keeps the data: records who it belongs to and
+     * stops recording, leaving the user row until the cloud sign-out has succeeded
+     * ([removeSignedOutUser]).
+     */
+    suspend fun prepareSignOutKeepingData(currentUser: UserEntity?) {
+        recordPendingReauthUser(currentUser)
+        stopActiveRecording()
     }
 
     private fun stopActiveRecording() {

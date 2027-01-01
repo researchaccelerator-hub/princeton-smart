@@ -6,7 +6,9 @@ import androidx.test.core.app.ApplicationProvider
 import com.screenlake.data.database.dao.PanelDao
 import com.screenlake.data.database.dao.UserDao
 import com.screenlake.data.database.entity.UserEntity
+import com.screenlake.recorder.authentication.AuthResult
 import com.screenlake.recorder.authentication.CloudAuthentication
+import com.screenlake.recorder.authentication.CredentialStore
 import com.screenlake.recorder.constants.ConstantSettings
 import com.screenlake.recorder.services.ScreenshotService
 import io.mockk.coEvery
@@ -17,6 +19,7 @@ import io.mockk.verify
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -59,6 +62,7 @@ class AccountRepositoryReauthTest {
         panelDao = mockk(relaxed = true)
         cloudAuthentication = mockk(relaxed = true)
 
+        coEvery { authRepository.signOut() } returns AuthResult.Success
         val repo = AccountRepository(
             context = context,
             panelDao = panelDao,
@@ -291,15 +295,47 @@ class AccountRepositoryReauthTest {
     }
 
     @Test
-    fun `clearPhone deletes the user row after the data`() = runBlocking {
+    fun `clearPhone deletes the data but leaves the account for after the cloud sign-out`() = runBlocking {
         val repo = buildRepository()
 
         repo.clearPhone()
 
-        coVerifyOrder {
-            screenshotRepository.deleteAll()
-            packageEventRepository.deleteAll()
-            userDao.deleteUser()
-        }
+        coVerify { screenshotRepository.deleteAll() }
+        coVerify { packageEventRepository.deleteAll() }
+        coVerify(exactly = 0) { userDao.deleteUser() }
+        verify(exactly = 0) { cloudAuthentication.clearUserAuth() }
+
+        repo.removeSignedOutUser()
+        coVerify(exactly = 1) { userDao.deleteUser() }
+        verify(exactly = 1) { cloudAuthentication.clearUserAuth() }
+    }
+
+    @Test
+    fun `a failed cloud sign-out changes nothing`() = runBlocking {
+        val repo = buildRepository()
+        val credentialStore = mockk<CredentialStore>(relaxed = true)
+        val failing = AccountRepository(
+            context = ApplicationProvider.getApplicationContext(),
+            panelDao = panelDao,
+            userDao = userDao,
+            cloudAuthentication = cloudAuthentication,
+            captureState = captureState,
+            logRepository = mockk(relaxed = true),
+            accessibilityEventRepository = accessibilityEventRepository,
+            packageEventRepository = packageEventRepository,
+            sessionRepository = sessionRepository,
+            screenshotRepository = screenshotRepository,
+            screenshotZipRepository = screenshotZipRepository,
+            authRepository = authRepository,
+            credentialStore = credentialStore
+        )
+        coEvery { authRepository.signOut() } returns AuthResult.Failure(IllegalStateException("offline"))
+
+        assertFalse(failing.signOutOfCloud())
+        assertFalse(failing.forceSignOutForCredentialExpiry(outgoingUser("participant@example.com")))
+
+        coVerify(exactly = 0) { userDao.deleteUser() }
+        verify(exactly = 0) { credentialStore.clearCredentials() }
+        assertFalse(repo.hasPendingReauthUser())
     }
 }

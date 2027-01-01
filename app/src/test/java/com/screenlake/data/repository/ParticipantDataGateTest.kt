@@ -79,4 +79,41 @@ class ParticipantDataGateTest {
 
         assertEquals(0, gate.writerCount.value)
     }
+
+    @Test
+    fun `a cancelled caller keeps the change until its block has finished`() = runTest {
+        val gate = ParticipantDataGate()
+        val answer = CompletableDeferred<Unit>()
+        var finished = false
+        val caller = launch {
+            gate.exclusive(ParticipantDataGate.WRITER_WAIT_MS) {
+                answer.await() // the SDK's sign-out callback
+                finished = true
+            }
+        }
+        runCurrent()
+
+        caller.cancel()
+        runCurrent()
+        assertTrue("still changing after the cancel", gate.changing.value)
+        assertFalse(gate.beginChange())
+
+        answer.complete(Unit)
+        runCurrent()
+        assertTrue(finished)
+        assertFalse("the change ends once the block has finished", gate.changing.value)
+    }
+
+    @Test
+    fun `a block that never finishes ends the change after the wait`() = runTest {
+        val gate = ParticipantDataGate()
+        val outcome = async { gate.exclusive(1_000L) { CompletableDeferred<Unit>().await() } }
+        runCurrent()
+        assertTrue(gate.changing.value)
+
+        advanceTimeBy(1_001L)
+        runCurrent()
+        assertEquals(ParticipantDataGate.ChangeOutcome.TimedOut, outcome.await())
+        assertFalse(gate.changing.value)
+    }
 }

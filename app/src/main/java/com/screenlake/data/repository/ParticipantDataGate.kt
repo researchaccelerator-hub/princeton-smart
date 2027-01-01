@@ -2,10 +2,12 @@ package com.screenlake.data.repository
 
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
 /**
@@ -81,17 +83,24 @@ class ParticipantDataGate @Inject constructor() {
     /**
      * Runs [block] as an account change: refused ([ChangeOutcome.Busy]) if another change is in
      * progress, and abandoned ([ChangeOutcome.TimedOut]) if the running writers do not finish in
-     * [timeoutMs].
+     * [timeoutMs]. Once started, [block] runs to its end even if the caller is cancelled (a
+     * worker stopped, say), up to [timeoutMs]: the change ends only after, say, the cloud
+     * sign-out has answered, never while it is still pending.
      */
     suspend fun <T> exclusive(timeoutMs: Long, block: suspend () -> T): ChangeOutcome<T> {
         if (!beginChange()) return ChangeOutcome.Busy
         try {
             if (!awaitWriters(timeoutMs)) return ChangeOutcome.TimedOut
-            return ChangeOutcome.Done(block())
+            val result = withContext(NonCancellable) {
+                withTimeoutOrNull(timeoutMs) { Finished(block()) }
+            }
+            return if (result == null) ChangeOutcome.TimedOut else ChangeOutcome.Done(result.value)
         } finally {
             endChange()
         }
     }
+
+    private class Finished<T>(val value: T)
 
     sealed interface ChangeOutcome<out T> {
         data class Done<T>(val value: T) : ChangeOutcome<T>

@@ -20,6 +20,7 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -30,6 +31,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import timber.log.Timber
 
@@ -198,8 +200,9 @@ class SettingsViewModel @Inject constructor(
             failSignOut(deleteLocalData, "WriterTimeout")
             return
         }
-        // Fail closed: the data steps come before the sign-out, and if one fails the
-        // participant stays signed in. Signing out with the old participant's rows or user row
+        // Fail closed: the data steps come before the sign-out, and the user row goes only
+        // after the cloud sign-out succeeded. If any of them fails the participant stays
+        // signed in, with the user row. Signing out with the old participant's rows or user row
         // left behind could let them be packaged under the next account.
         try {
             if (deleteLocalData) {
@@ -217,8 +220,7 @@ class SettingsViewModel @Inject constructor(
                     }
                     null
                 }
-                accountRepository.signOutKeepingData(user)
-                logRepository.saveLog("MANUAL_LOGOUT_DATA_RETAINED", "")
+                accountRepository.prepareSignOutKeepingData(user)
             }
         } catch (e: CancellationException) {
             throw e
@@ -227,10 +229,39 @@ class SettingsViewModel @Inject constructor(
             failSignOut(deleteLocalData, e.javaClass.simpleName)
             return
         }
-        accountRepository.signOutOfCloud()
-        markLoggedIn(false)
+        // From here the steps run to their end even if the screen goes away, so the account
+        // change ends only once the cloud sign-out has answered (bounded by the same wait).
+        val failure = withContext(NonCancellable) {
+            var reason: String? = "SignOutTimeout"
+            withTimeoutOrNull(ParticipantDataGate.WRITER_WAIT_MS) { reason = finishSignOut(deleteLocalData) }
+            reason
+        }
+        if (failure != null) {
+            failSignOut(deleteLocalData, failure)
+            return
+        }
         delay(SIGN_OUT_PAUSE_MS)
         _effects.send(SettingsEffect.SignedOut(deleteLocalData))
+    }
+
+    /**
+     * Signs out of the cloud account and, only if that worked, removes the user row.
+     *
+     * @return null when signed out, otherwise why the sign-out failed.
+     */
+    private suspend fun finishSignOut(deleteLocalData: Boolean): String? {
+        if (!accountRepository.signOutOfCloud()) return "SignOutFailed"
+        // Logged while the user row is still there, so the entry names the participant.
+        logRepository.saveLog(if (deleteLocalData) ConstantSettings.LOGGED_OUT else "MANUAL_LOGOUT_DATA_RETAINED", "")
+        try {
+            accountRepository.removeSignedOutUser()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            return e.javaClass.simpleName
+        }
+        markLoggedIn(false)
+        return null
     }
 
     internal companion object {

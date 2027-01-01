@@ -3,6 +3,7 @@ package com.screenlake.ui.restricted
 import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.Drawable
 import androidx.test.core.app.ApplicationProvider
+import app.cash.turbine.test
 import com.screenlake.BuildConfig
 import com.screenlake.data.database.dao.RestrictedAppDao
 import com.screenlake.data.database.entity.RestrictedAppPersistentEntity
@@ -19,6 +20,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -146,6 +148,45 @@ class RestrictedAppsViewModelTest {
     }
 
     @Test
+    fun `an earlier save's reading cannot show an older choice while a later one is saving`() {
+        installed("com.a")
+        rows.value = listOf(row("Alpha", "com.a"))
+        val firstSave = CompletableDeferred<Unit>()
+        val secondSave = CompletableDeferred<Unit>()
+        var saves = 0
+        coEvery { dao.updateRestrictedApp(any(), any()) } coAnswers {
+            if (++saves == 1) firstSave.await() else secondSave.await()
+        }
+        val vm = viewModel()
+
+        vm.onAppToggled(vm.state.value.apps.single()) // off
+        vm.onAppToggled(vm.state.value.apps.single()) // back on
+        firstSave.complete(Unit)
+        // The rows as the first save left them arrive while the second is still saving.
+        rows.value = listOf(row("Alpha", "com.a", restricted = true))
+
+        assertFalse(vm.state.value.apps.single().isUserRestricted)
+
+        secondSave.complete(Unit)
+        rows.value = listOf(row("Alpha", "com.a", restricted = false))
+        assertFalse(vm.state.value.apps.single().isUserRestricted)
+    }
+
+    @Test
+    fun `a failed save goes back to the saved value and says so`() = runTest {
+        installed("com.a")
+        rows.value = listOf(row("Alpha", "com.a"))
+        coEvery { dao.updateRestrictedApp(any(), any()) } throws IllegalStateException("db")
+        val vm = viewModel()
+
+        vm.effects.test {
+            vm.onAppToggled(vm.state.value.apps.single())
+            assertEquals(RestrictedAppsEffect.SaveFailed, awaitItem())
+        }
+        assertFalse(vm.state.value.apps.single().isUserRestricted)
+    }
+
+    @Test
     fun `saved changes are shown and icons are looked up once`() {
         installed("com.a")
         rows.value = listOf(row("Alpha", "com.a"))
@@ -166,6 +207,6 @@ class RestrictedAppsViewModelTest {
 
         vm.onAppToggled(vm.state.value.apps.single())
 
-        assertTrue(vm.state.value.apps.single().isUserRestricted)
+        assertFalse(vm.state.value.apps.single().isUserRestricted)
     }
 }

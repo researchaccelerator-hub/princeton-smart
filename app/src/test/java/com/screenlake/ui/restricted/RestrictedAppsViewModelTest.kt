@@ -195,6 +195,29 @@ class RestrictedAppsViewModelTest {
     }
 
     @Test
+    fun `saves that finish before any new reading are not ended by a reading from before them`() {
+        installed("com.a")
+        rows.value = listOf(row("Alpha", "com.a"))
+        val vm = viewModel()
+
+        // On, then off again: both saves finish while the last reading still shows the first
+        // value (off), which equals the latest choice but was taken before the writes.
+        vm.onAppToggled(vm.state.value.apps.single())
+        vm.onAppToggled(vm.state.value.apps.single())
+        assertFalse(vm.state.value.apps.single().isUserRestricted)
+
+        // The first write's reading (on) arrives late: the latest choice still shows.
+        rows.value = listOf(row("Alpha", "com.a", restricted = true))
+        assertFalse(vm.state.value.apps.single().isUserRestricted)
+
+        // The second write's reading shows it, and ends it.
+        rows.value = listOf(row("Alpha", "com.a", restricted = false))
+        assertFalse(vm.state.value.apps.single().isUserRestricted)
+        rows.value = listOf(row("Alpha", "com.a", restricted = true))
+        assertTrue("shown as read once the choice is confirmed", vm.state.value.apps.single().isUserRestricted)
+    }
+
+    @Test
     fun `a failed save goes back to the saved value and says so`() = runTest {
         installed("com.a")
         rows.value = listOf(row("Alpha", "com.a"))

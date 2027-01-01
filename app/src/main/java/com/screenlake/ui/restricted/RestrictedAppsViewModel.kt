@@ -56,16 +56,24 @@ class RestrictedAppsViewModel @Inject constructor(
     /** The saved rows, as last read. */
     private var saved: List<RestrictedApp>? = null
 
-    /** A choice not yet seen in the saved rows; [saved] once its write has returned. */
-    private data class PendingChoice(val restricted: Boolean, val requestId: Long, val saved: Boolean = false)
+    /**
+     * A choice not yet seen in the saved rows. [savedAfterReading] is set when its write returns:
+     * the number of readings of the rows begun by then.
+     */
+    private data class PendingChoice(val restricted: Boolean, val requestId: Long, val savedAfterReading: Long? = null)
 
     /**
      * Choices not yet seen in the saved rows, by package. They are shown over the saved rows, so
-     * an older reading of the rows cannot show an older choice. An entry goes when a reading
-     * shows its saved value, or when its save fails. Used on the main thread only.
+     * an older reading of the rows cannot show an older choice. An entry goes when its save fails,
+     * or, once its write has returned, when a reading begun after that shows its value: matching
+     * the value alone could be a reading taken before the write. Used on the main thread only.
      */
     private val pending = mutableMapOf<String, PendingChoice>()
     private var nextRequestId = 0L
+
+    /** Readings of the saved rows begun so far, and the one [saved] comes from. */
+    private var readingsBegun = 0L
+    private var savedReading = 0L
 
     /** Icons by package, loaded once: looking them up is slow. Guarded by itself. */
     private val icons = mutableMapOf<String, Drawable?>()
@@ -83,7 +91,9 @@ class RestrictedAppsViewModel @Inject constructor(
             // collectLatest: a newer reading cancels the mapping of an older one still loading
             // icons, so an older reading can never land after a newer one.
             repository.allApps.collectLatest { rows ->
+                val reading = ++readingsBegun
                 saved = withContext(ioDispatcher) { rowsToShow(rows) }
+                savedReading = reading
                 dropConfirmedChoices()
                 publish()
             }
@@ -117,7 +127,11 @@ class RestrictedAppsViewModel @Inject constructor(
             if (latest != null) {
                 // A failed choice goes, so the saved value shows again. A saved one stays until a
                 // reading of the rows shows it.
-                if (savedOk) pending[packageName] = latest.copy(saved = true) else pending.remove(packageName)
+                if (savedOk) {
+                    pending[packageName] = latest.copy(savedAfterReading = readingsBegun)
+                } else {
+                    pending.remove(packageName)
+                }
             }
             dropConfirmedChoices()
             publish()
@@ -125,11 +139,13 @@ class RestrictedAppsViewModel @Inject constructor(
         }
     }
 
-    /** Drops saved choices that the rows as last read already show. */
+    /** Drops saved choices shown by the rows as last read, when that reading began after the write. */
     private fun dropConfirmedChoices() {
         val rows = saved ?: return
         pending.entries.removeAll { (packageName, choice) ->
-            choice.saved && rows.any { it.packageName == packageName && it.isUserRestricted == choice.restricted }
+            val savedAfter = choice.savedAfterReading ?: return@removeAll false
+            savedReading > savedAfter &&
+                rows.any { it.packageName == packageName && it.isUserRestricted == choice.restricted }
         }
     }
 

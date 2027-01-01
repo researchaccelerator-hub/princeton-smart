@@ -35,6 +35,28 @@ class UploadFailureClassifierTest {
     }
 
     @Test
+    fun `a network failure wrapped in a setup-looking type is retried, not treated as setup`() {
+        val errors = listOf(
+            IllegalStateException("request failed", UnknownHostException("s3.amazonaws.com")),
+            AwsConfigurationException("could not load the session", java.io.IOException("connection reset")),
+            IllegalArgumentException("bad response", java.net.SocketTimeoutException("read timed out")),
+            IllegalStateException("engine", aws.smithy.kotlin.runtime.http.HttpException("connect failed"))
+        )
+        errors.forEach {
+            assertTrue(it.toString(), UploadFailureClassifier.isNetworkFailure(it))
+            assertFalse(it.toString(), UploadFailureClassifier.isConfigurationFailure(it))
+        }
+    }
+
+    @Test
+    fun `a server error wrapped in a setup-looking type is retried`() {
+        val error = IllegalStateException("wrapped", service("SlowDown", 503, ServiceException.ErrorType.Server))
+
+        assertTrue(UploadFailureClassifier.isServerFailure(error))
+        assertFalse(UploadFailureClassifier.isConfigurationFailure(error))
+    }
+
+    @Test
     fun `a missing or invalid configuration is a configuration failure, never an authentication one`() {
         val errors = listOf(
             AwsConfigurationException("Upload session was not prepared"),

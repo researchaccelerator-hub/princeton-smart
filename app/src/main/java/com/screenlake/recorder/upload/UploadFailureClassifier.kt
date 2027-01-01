@@ -1,6 +1,7 @@
 package com.screenlake.recorder.upload
 
 import aws.smithy.kotlin.runtime.ServiceException
+import aws.smithy.kotlin.runtime.http.HttpException
 import aws.smithy.kotlin.runtime.http.response.HttpResponse
 import com.amplifyframework.auth.cognito.exceptions.service.LimitExceededException
 import com.amplifyframework.auth.cognito.exceptions.service.TooManyRequestsException
@@ -38,9 +39,14 @@ object UploadFailureClassifier {
      * The app's own setup is at fault, not the participant's credentials: a missing or invalid
      * Amplify or bucket configuration, Amplify not configured, or an SDK client that could not be
      * built (IllegalState/IllegalArgument). It never counts toward a forced sign-out. A real
-     * authentication signal elsewhere in the chain still wins, since that is not a setup problem.
+     * authentication signal elsewhere in the chain still wins, since that is not a setup problem,
+     * and so does a network or server signal, which is retried: the SDK wraps a dropped
+     * connection in generic types, so an IllegalStateException around an UnknownHostException is
+     * a network failure, not a setup one. Only when the chain has neither is it setup.
      */
     fun isConfigurationFailure(error: Throwable): Boolean = !isAuthenticationFailure(error) &&
+        !isNetworkFailure(error) &&
+        !isServerFailure(error) &&
         causes(error).any {
             it is AwsConfigurationException ||
                 it is ConfigurationException ||
@@ -51,8 +57,12 @@ object UploadFailureClassifier {
                 it is IllegalArgumentException
         }
 
-    /** A network problem anywhere in the cause chain: retry later, credentials are not at fault. */
-    fun isNetworkFailure(error: Throwable): Boolean = causes(error).any { it is IOException }
+    /**
+     * A network problem anywhere in the cause chain: retry later, credentials are not at fault.
+     * IOException covers UnknownHostException and SocketTimeoutException; the SDK's HTTP engine
+     * reports connection failures as its own HttpException.
+     */
+    fun isNetworkFailure(error: Throwable): Boolean = causes(error).any { it is IOException || it is HttpException }
 
     /** AWS rejected the identity, or Amplify has no usable session: refresh or sign in again. */
     fun isAuthenticationFailure(error: Throwable): Boolean = causes(error).any {

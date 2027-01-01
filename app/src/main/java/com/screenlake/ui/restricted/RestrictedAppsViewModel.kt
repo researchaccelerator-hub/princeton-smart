@@ -18,6 +18,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -55,17 +56,18 @@ class RestrictedAppsViewModel @Inject constructor(
     /** The saved rows, as last read. */
     private var saved: List<RestrictedApp>? = null
 
-    /** A choice being saved. */
-    private data class PendingChoice(val restricted: Boolean, val requestId: Long)
+    /** A choice not yet seen in the saved rows; [saved] once its write has returned. */
+    private data class PendingChoice(val restricted: Boolean, val requestId: Long, val saved: Boolean = false)
 
     /**
-     * Choices still being saved, by package. They are shown over the saved rows, so a slower
-     * reading of the rows cannot show an older choice. Used on the main thread only.
+     * Choices not yet seen in the saved rows, by package. They are shown over the saved rows, so
+     * an older reading of the rows cannot show an older choice. An entry goes when a reading
+     * shows its saved value, or when its save fails. Used on the main thread only.
      */
     private val pending = mutableMapOf<String, PendingChoice>()
     private var nextRequestId = 0L
 
-    /** Icons by package, loaded once: looking them up is slow. */
+    /** Icons by package, loaded once: looking them up is slow. Guarded by itself. */
     private val icons = mutableMapOf<String, Drawable?>()
 
     init {
@@ -78,8 +80,11 @@ class RestrictedAppsViewModel @Inject constructor(
             } catch (e: Exception) {
                 Timber.tag(TAG).w(e, "Could not add newly installed apps to the list")
             }
-            repository.allApps.collect { rows ->
+            // collectLatest: a newer reading cancels the mapping of an older one still loading
+            // icons, so an older reading can never land after a newer one.
+            repository.allApps.collectLatest { rows ->
                 saved = withContext(ioDispatcher) { rowsToShow(rows) }
+                dropConfirmedChoices()
                 publish()
             }
         }
@@ -106,19 +111,29 @@ class RestrictedAppsViewModel @Inject constructor(
                 Timber.tag(TAG).e(e, "Could not save the app's restriction")
                 false
             }
-            if (savedOk) {
-                // It is on disk now, whether or not the saved rows have been read again yet.
-                saved = saved?.map { if (it.packageName == packageName) toggled else it }
+            // Only the latest choice for the app counts; an earlier one finishing must not uncover
+            // an older value while a later one is still being saved.
+            val latest = pending[packageName]?.takeIf { it.requestId == requestId }
+            if (latest != null) {
+                // A failed choice goes, so the saved value shows again. A saved one stays until a
+                // reading of the rows shows it.
+                if (savedOk) pending[packageName] = latest.copy(saved = true) else pending.remove(packageName)
             }
-            // Only the latest choice for the app ends its pending state; an earlier one finishing
-            // must not uncover an older value while a later one is still being saved.
-            if (pending[packageName]?.requestId == requestId) pending.remove(packageName)
+            dropConfirmedChoices()
             publish()
             if (!savedOk) _effects.send(RestrictedAppsEffect.SaveFailed)
         }
     }
 
-    /** Shows the saved rows, with the choices still being saved over them. */
+    /** Drops saved choices that the rows as last read already show. */
+    private fun dropConfirmedChoices() {
+        val rows = saved ?: return
+        pending.entries.removeAll { (packageName, choice) ->
+            choice.saved && rows.any { it.packageName == packageName && it.isUserRestricted == choice.restricted }
+        }
+    }
+
+    /** Shows the saved rows, with the choices not yet seen in them over them. */
     private fun publish() {
         val rows = saved ?: return
         _state.value = RestrictedAppsUiState(
@@ -137,7 +152,8 @@ class RestrictedAppsViewModel @Inject constructor(
         .filter { it.packageName != BuildConfig.APPLICATION_ID }
         .mapNotNull { row ->
             val packageName = row.packageName
-            val icon = icons.getOrPut(packageName) { appIcons.icon(packageName) } ?: return@mapNotNull null
+            val icon = synchronized(icons) { icons.getOrPut(packageName) { appIcons.icon(packageName) } }
+                ?: return@mapNotNull null
             RestrictedApp(
                 packageName,
                 name = row.appName,

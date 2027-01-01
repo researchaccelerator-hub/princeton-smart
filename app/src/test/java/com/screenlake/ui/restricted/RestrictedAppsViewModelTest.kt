@@ -173,6 +173,28 @@ class RestrictedAppsViewModelTest {
     }
 
     @Test
+    fun `a saved choice stays shown until a reading of the rows shows it`() {
+        installed("com.a")
+        rows.value = listOf(row("Alpha", "com.a"))
+        val vm = viewModel()
+
+        vm.onAppToggled(vm.state.value.apps.single())
+        // The save has returned; an older reading of the rows still arrives afterwards.
+        // (A new timestamp, so it is a new emission: the id is not part of a row's equality.)
+        rows.value = listOf(
+            RestrictedAppPersistentEntity("Alpha", "com.a", false, timestamp = "older").apply {
+                id = "com.a".hashCode()
+            }
+        )
+        assertTrue(vm.state.value.apps.single().isUserRestricted)
+
+        // A reading that shows the choice ends it; later readings are shown as they are.
+        rows.value = listOf(row("Alpha", "com.a", restricted = true))
+        rows.value = listOf(row("Alpha", "com.a", restricted = false))
+        assertFalse(vm.state.value.apps.single().isUserRestricted)
+    }
+
+    @Test
     fun `a failed save goes back to the saved value and says so`() = runTest {
         installed("com.a")
         rows.value = listOf(row("Alpha", "com.a"))

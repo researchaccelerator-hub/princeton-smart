@@ -30,7 +30,12 @@ class RestrictedAppAdapter(private val onItemClicked: (RestrictedApp) -> Unit) :
             holder.bindHeaderName(current.packageName)
         } else if (holder is WordViewHolder) {
             holder.bind(current)
-            holder.binding.checkBox.setOnClickListener { onItemClicked(current) }
+            holder.binding.checkBox.setOnClickListener {
+                // The switch has already flipped itself. Put it back to the bound value, so what
+                // it shows only ever comes from the submitted list (a rejected change reverts).
+                holder.binding.checkBox.isChecked = !current.isUserRestricted
+                onItemClicked(current)
+            }
         }
     }
 

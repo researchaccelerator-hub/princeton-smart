@@ -168,8 +168,10 @@ class StatsViewModel @Inject constructor(
      * OCR requested or upload work queued or running, followed for as long as the screen's
      * ViewModel lives and independent of the stats queries, so a tap can be refused before
      * the screen's state has loaded. A second request would clear the running upload's log.
+     * Null until the first reading: an upload already running is not known yet, so a tap then
+     * is refused too (the first reading comes quickly).
      */
-    private val workBusy = MutableStateFlow(false)
+    private val workBusy = MutableStateFlow<Boolean?>(null)
 
     init {
         viewModelScope.launch {
@@ -184,7 +186,9 @@ class StatsViewModel @Inject constructor(
 
     fun onUploadClicked() {
         // Checked and set at once, so two quick taps (even before the state has loaded) ask once.
-        if (workBusy.value || state.value.uploadBusy || !uploadTapped.compareAndSet(expect = false, update = true)) {
+        if (workBusy.value != false || state.value.uploadBusy ||
+            !uploadTapped.compareAndSet(expect = false, update = true)
+        ) {
             return
         }
         // If the work it asked for never shows as busy (it failed to queue, or ran and finished

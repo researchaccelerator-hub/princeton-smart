@@ -59,7 +59,9 @@ class StatsViewModelTest {
         val busy = MutableStateFlow(false)
         var scans = 0
         var labelLookups = 0
-        override val uploadWorkBusy = busy
+        var uploadWorkBusyOverride: kotlinx.coroutines.flow.Flow<Boolean>? = null
+        override val uploadWorkBusy: kotlinx.coroutines.flow.Flow<Boolean>
+            get() = uploadWorkBusyOverride ?: busy
         override suspend fun countFiles(): FileCounts {
             scans++
             return FileCounts(images = scans, zips = 0)
@@ -197,6 +199,21 @@ class StatsViewModelTest {
         vm.onUploadClicked()
         assertEquals(1, zipsQueued)
         assertTrue(vm.state.value.uploadBusy)
+    }
+
+    @Test
+    fun `a tap before the first reading of the upload work is refused`() = runTest {
+        captureState.setRunning(false)
+        // WorkManager has not answered yet, so an upload already running is not known.
+        sources.uploadWorkBusyOverride = kotlinx.coroutines.flow.flow { awaitCancellation() }
+        val vm = viewModel()
+        show(vm)
+
+        vm.effects.test {
+            vm.onUploadClicked()
+            expectNoEvents()
+        }
+        assertEquals(0, zipsQueued)
     }
 
     @Test

@@ -22,6 +22,8 @@ import com.screenlake.recorder.authentication.CredentialStore
 import com.screenlake.recorder.authentication.EncryptedCredentialsStore
 import com.screenlake.recorder.upload.S3UploadGateway
 import com.screenlake.recorder.upload.UploadGateway
+import com.screenlake.recorder.utilities.AndroidPermissionChecks
+import com.screenlake.recorder.utilities.PermissionChecks
 import dagger.Binds
 import dagger.Module
 import dagger.hilt.InstallIn
@@ -34,6 +36,9 @@ internal abstract class RepositoryModule {
 
     @Binds
     abstract fun bindLogRepository(impl: RoomLogRepository): LogRepository
+
+    @Binds
+    abstract fun bindPermissionChecks(impl: AndroidPermissionChecks): PermissionChecks
 
     @Binds
     abstract fun bindAccessibilityEventRepository(impl: RoomAccessibilityEventRepository): AccessibilityEventRepository

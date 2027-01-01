@@ -98,7 +98,7 @@
         <error line="10" column="1" source="standard:no-wildcard-imports" />
     </file>
     <file name="src/main/java/com/screenlake/ui/fragments/onboarding/UsageAccessSelectFragment.kt">
-        <error line="75" column="121" source="standard:max-line-length" />
+        <error line="84" column="121" source="standard:max-line-length" />
     </file>
     <file name="src/test/java/com/screenlake/data/repository/AccountRepositoryReauthTest.kt">
         <error line="249" column="121" source="standard:max-line-length" />

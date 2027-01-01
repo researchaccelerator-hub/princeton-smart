@@ -178,6 +178,18 @@ class RestrictedAppsViewModelTest {
     }
 
     @Test
+    fun `an app with no icon is looked up once, not on every reading`() {
+        installed("com.a")
+        rows.value = listOf(row("Alpha", "com.a"), row("Gone", "com.gone"))
+        val vm = viewModel()
+
+        rows.value = listOf(row("Alpha", "com.a", restricted = true), row("Gone", "com.gone"))
+
+        assertEquals(listOf("Alpha"), vm.state.value.names)
+        assertEquals(2, appIcons.lookups)
+    }
+
+    @Test
     fun `a failed save does not crash the screen`() {
         installed("com.a")
         rows.value = listOf(row("Alpha", "com.a"))

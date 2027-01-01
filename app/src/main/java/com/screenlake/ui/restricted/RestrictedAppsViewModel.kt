@@ -61,7 +61,7 @@ class RestrictedAppsViewModel @Inject constructor(
     /** Packages whose toggle is being saved: their switches are off until it finishes. Main thread only. */
     private val saving = mutableSetOf<String>()
 
-    /** Icons by package, loaded once: looking them up is slow. Guarded by itself. */
+    /** Icons by package, null for none, loaded once: looking them up is slow. Guarded by itself. */
     private val icons = mutableMapOf<String, Drawable?>()
 
     init {
@@ -129,8 +129,7 @@ class RestrictedAppsViewModel @Inject constructor(
         .filter { it.packageName != BuildConfig.APPLICATION_ID }
         .mapNotNull { row ->
             val packageName = row.packageName
-            val icon = synchronized(icons) { icons.getOrPut(packageName) { appIcons.icon(packageName) } }
-                ?: return@mapNotNull null
+            val icon = iconFor(packageName) ?: return@mapNotNull null
             RestrictedApp(
                 packageName,
                 name = row.appName,
@@ -143,6 +142,18 @@ class RestrictedAppsViewModel @Inject constructor(
         }
         .distinctBy { it.iconDrawable }
         .sortedBy { it.name }
+
+    /**
+     * The app's icon, looked up once per screen. A missing one (an uninstalled app) is kept too,
+     * so it is not looked up again on every reading of the rows.
+     */
+    private fun iconFor(packageName: String): Drawable? = synchronized(icons) {
+        if (icons.containsKey(packageName)) {
+            icons[packageName]
+        } else {
+            appIcons.icon(packageName).also { icons[packageName] = it }
+        }
+    }
 
     private companion object {
         const val TAG = "RestrictedAppsViewModel"

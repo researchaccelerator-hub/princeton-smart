@@ -15,8 +15,10 @@ import com.screenlake.recorder.authentication.CloudAuthentication
 import com.screenlake.recorder.authentication.CloudSessionCheck
 import com.screenlake.recorder.authentication.CredentialStore
 import com.screenlake.recorder.constants.ConstantSettings
+import com.screenlake.recorder.services.ExportWork
 import com.screenlake.recorder.services.RecordingState
 import com.screenlake.recorder.services.ScreenshotService
+import com.screenlake.recorder.services.ZipFileWorker
 import java.io.File
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -152,7 +154,32 @@ class AccountRepository @Inject constructor(
     suspend fun resolveSignOutPhase(): Boolean {
         if (signOutPhase(context) == SignOutPhase.NONE && !participantData.changing.value) return true
         val outcome = participantData.exclusive(ParticipantDataGate.WRITER_WAIT_MS) { settleSignOutPhase() }
+        requeueExportsIfStillSignedIn()
         return (outcome as? ParticipantDataGate.ChangeOutcome.Done)?.value == true
+    }
+
+    /** Set when a sign-out turned out not to have happened: see [requeueExportsIfStillSignedIn]. */
+    @Volatile
+    private var exportsToRequeue = false
+
+    /**
+     * An unconfirmed sign-out cancelled the on-demand zip and upload waiting at the time; settled
+     * as still signed in, they are asked for again. After the account change has ended, or they
+     * would be refused.
+     */
+    private fun requeueExportsIfStillSignedIn() {
+        if (!exportsToRequeue) return
+        exportsToRequeue = false
+        try {
+            requeueExports()
+        } catch (e: Exception) {
+            Timber.w(e, "Could not queue the exports again")
+        }
+    }
+
+    @VisibleForTesting
+    internal var requeueExports: () -> Unit = {
+        ExportWork.requeue(context, setOf(ZipFileWorker.ZIP_ON_DEMAND_WORK))
     }
 
     /**
@@ -168,6 +195,7 @@ class AccountRepository @Inject constructor(
                 AccountEntry.SIGN_OUT_UNFINISHED
             }
         }
+        requeueExportsIfStillSignedIn()
         return (outcome as? ParticipantDataGate.ChangeOutcome.Done)?.value ?: AccountEntry.SIGN_OUT_IN_PROGRESS
     }
 
@@ -184,7 +212,7 @@ class AccountRepository @Inject constructor(
                 logRepository.saveLog("SIGN_OUT_RESOLVED", "still signed in")
                 // Settled only once NONE is saved: not saved, it stays SIGNING_OUT (held in
                 // memory) and the caller sees the sign-out as unfinished.
-                setSignOutPhase(context, SignOutPhase.NONE)
+                setSignOutPhase(context, SignOutPhase.NONE).also { settled -> if (settled) exportsToRequeue = true }
             }
 
             false -> {

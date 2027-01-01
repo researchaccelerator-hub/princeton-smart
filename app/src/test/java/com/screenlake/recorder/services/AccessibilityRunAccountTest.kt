@@ -14,8 +14,10 @@ class AccessibilityRunAccountTest {
     private val gate = ParticipantDataGate()
     private var stored: UserEntity? = UserEntity(email = "participant@example.com")
     private var lookups = 0
+    private var lookupFails = false
     private val account = AccessibilityRunAccount(gate) {
         lookups++
+        if (lookupFails) throw IllegalStateException("disk")
         stored
     }
 
@@ -60,6 +62,18 @@ class AccessibilityRunAccountTest {
         gate.endChange()
         account.start(queued)
 
+        assertFalse(account.readyForPass())
+        assertTrue(account.readyForPass())
+    }
+
+    @Test
+    fun `a failed participant read idles the run, which reads again on the next pass`() = runTest {
+        lookupFails = true
+        account.start(gate.generation())
+        assertNull(account.user)
+        assertFalse(account.readyForPass())
+
+        lookupFails = false
         assertFalse(account.readyForPass())
         assertTrue(account.readyForPass())
     }

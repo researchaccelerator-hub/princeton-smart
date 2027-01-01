@@ -187,4 +187,18 @@ class RoomAccessibilityEventRepositoryTest {
 
         coVerify(exactly = 1) { accessibilityEventDao.save(match<AccessibilityEventEntity> { it.user == "hash-a" }) }
     }
+
+    @Test
+    fun `a database failure loses the event, not the process, and releases the write`() = runTest {
+        val repo = buildRepository(this)
+        coEvery { accessibilityEventDao.save(any<AccessibilityEventEntity>()) } throws IllegalStateException("disk")
+        coEvery { userDao.getUserOrNull() } throws IllegalStateException("disk")
+
+        // An exception reaching the test scope would fail this test, as it would end the app.
+        repo.save(AccessibilityEventEntity(eventType = "SCREEN_TEXT", eventTime = 1L))
+        repo.saveForParticipant { sessionStart(it) }
+        advanceUntilIdle()
+
+        assertEquals(0, participantData.writerCount.value)
+    }
 }

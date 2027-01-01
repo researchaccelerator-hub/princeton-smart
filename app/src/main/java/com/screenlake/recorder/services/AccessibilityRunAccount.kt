@@ -2,6 +2,8 @@ package com.screenlake.recorder.services
 
 import com.screenlake.data.database.entity.UserEntity
 import com.screenlake.data.repository.ParticipantDataGate
+import kotlinx.coroutines.CancellationException
+import timber.log.Timber
 
 /**
  * What a run of TouchAccessibilityService's loop knows about the account: the participant, and
@@ -23,7 +25,7 @@ internal class AccessibilityRunAccount(
     /** Reads the participant for a run queued under [queuedGeneration]. */
     suspend fun start(queuedGeneration: Long) {
         generation = queuedGeneration
-        user = lookUpUser()
+        user = readUser()
     }
 
     /**
@@ -34,7 +36,18 @@ internal class AccessibilityRunAccount(
     suspend fun readyForPass(): Boolean {
         if (gate.generation() == generation && user != null) return true
         generation = gate.generation()
-        user = lookUpUser()
+        user = readUser()
         return false
+    }
+
+    // A failed read counts as no participant: the run idles and reads again on the next pass,
+    // instead of ending until the next screen-state change.
+    private suspend fun readUser(): UserEntity? = try {
+        lookUpUser()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        Timber.w(e, "Could not read the participant")
+        null
     }
 }

@@ -6,12 +6,15 @@ import com.screenlake.data.database.dao.UserDao
 import com.screenlake.data.database.entity.AccessibilityEventEntity
 import com.screenlake.di.ApplicationScope
 import com.screenlake.di.IoDispatcher
+import com.screenlake.recorder.utilities.record
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
+import timber.log.Timber
 
 /**
  * Accessibility events waiting to be zipped and uploaded, and whether the accessibility service
@@ -73,7 +76,7 @@ class RoomAccessibilityEventRepository @Inject constructor(
     override fun save(event: AccessibilityEventEntity, expectedGeneration: Long?) {
         if (!participantData.tryEnter(expectedGeneration)) return
         // On completion, so the count is released even if the job is cancelled before it starts.
-        appScope.launch(ioDispatcher) { accessibilityEventDao.save(event) }
+        appScope.launch(ioDispatcher) { dropOnFailure { accessibilityEventDao.save(event) } }
             .invokeOnCompletion { participantData.exit() }
     }
 
@@ -83,9 +86,26 @@ class RoomAccessibilityEventRepository @Inject constructor(
     ) {
         if (!participantData.tryEnter(expectedGeneration)) return
         appScope.launch(ioDispatcher) {
-            val participant = captureState.signedInUser ?: userDao.getUserOrNull() ?: return@launch
-            accessibilityEventDao.save(build(participant.emailHash))
+            dropOnFailure {
+                val participant = captureState.signedInUser ?: userDao.getUserOrNull() ?: return@dropOnFailure
+                accessibilityEventDao.save(build(participant.emailHash))
+            }
         }.invokeOnCompletion { participantData.exit() }
+    }
+
+    /**
+     * A database failure loses this one event instead of reaching the application scope, which
+     * has no handler and would end the process.
+     */
+    private suspend fun dropOnFailure(write: suspend () -> Unit) {
+        try {
+            write()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Timber.w(e, "Could not save an accessibility event")
+            e.record()
+        }
     }
 
     override fun saveAll(events: List<AccessibilityEventEntity>) {

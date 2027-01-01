@@ -62,6 +62,7 @@ class AccountRepositoryReauthTest {
     private val captureState = CaptureStateRepository()
 
     private val logRepository = mockk<LogRepository>(relaxed = true)
+    private var requeues = 0
 
     @After
     fun forgetPhaseInMemory() {
@@ -96,7 +97,7 @@ class AccountRepositoryReauthTest {
             credentialStore = mockk(relaxed = true),
             cloudSession = cloudSession,
             participantData = participantData
-        )
+        ).also { it.requeueExports = { requeues++ } }
         return repo
     }
 
@@ -688,6 +689,32 @@ class AccountRepositoryReauthTest {
         assertTrue(repo.removeSignedOutUserOrMarkPending())
 
         assertNull(captureState.signedInUser)
+    }
+
+    @Test
+    fun `a sign-out settled as still signed in asks again for the exports it cancelled`() = runBlocking {
+        val repo = buildRepository()
+        coEvery { authRepository.signOut() } throws IllegalStateException("killed")
+        runCatching { repo.signOutOfCloud() }
+        coEvery { cloudSession.isSignedIn() } returns true
+        var changingWhenRequeued: Boolean? = null
+        repo.requeueExports = { changingWhenRequeued = participantData.changing.value }
+
+        assertTrue(repo.resolveSignOutPhase())
+
+        assertEquals("queued after the account change ended", false, changingWhenRequeued)
+    }
+
+    @Test
+    fun `a sign-out settled as signed out does not ask for exports again`() = runBlocking {
+        val repo = buildRepository()
+        coEvery { authRepository.signOut() } throws IllegalStateException("killed")
+        runCatching { repo.signOutOfCloud() }
+        coEvery { cloudSession.isSignedIn() } returns false
+
+        assertTrue(repo.resolveSignOutPhase())
+
+        assertEquals(0, requeues)
     }
 }
 

@@ -50,6 +50,7 @@ class AccountRepositoryReauthTest {
     private lateinit var cloudAuthentication: CloudAuthentication
     private val authRepository = mockk<com.screenlake.recorder.authentication.AuthRepository>(relaxed = true)
     private val cloudSession = mockk<CloudSessionCheck>()
+    private val participantData = ParticipantDataGate()
 
     private val captureState = CaptureStateRepository()
 
@@ -79,7 +80,8 @@ class AccountRepositoryReauthTest {
             screenshotZipRepository = screenshotZipRepository,
             authRepository = authRepository,
             credentialStore = mockk(relaxed = true),
-            cloudSession = cloudSession
+            cloudSession = cloudSession,
+            participantData = participantData
         )
         return repo
     }
@@ -261,18 +263,17 @@ class AccountRepositoryReauthTest {
     }
 
     @Test
-    fun `signing out and keeping data deletes the user but not the data, and the same user gets their invite code back`() =
-        runTest {
-            val repo = buildRepository()
-            repo.signOutKeepingData(outgoingUser("participant@example.com", emailHash = "4321"))
+    fun `keeping data deletes the user but not the data, and the same user gets their invite code back`() = runTest {
+        val repo = buildRepository()
+        repo.signOutKeepingData(outgoingUser("participant@example.com", emailHash = "4321"))
 
-            coVerify { userDao.deleteUser() }
-            coVerify(exactly = 0) { screenshotRepository.deleteAll() }
+        coVerify { userDao.deleteUser() }
+        coVerify(exactly = 0) { screenshotRepository.deleteAll() }
 
-            val returning = bareLoggedInUser("participant@example.com")
-            repo.reconcilePendingReauthUser(returning)
-            assertEquals("4321", returning.emailHash)
-        }
+        val returning = bareLoggedInUser("participant@example.com")
+        repo.reconcilePendingReauthUser(returning)
+        assertEquals("4321", returning.emailHash)
+    }
 
     @Test
     fun `the login screen is warned only when a different account would wipe pending data`() = runTest {
@@ -331,7 +332,8 @@ class AccountRepositoryReauthTest {
             screenshotZipRepository = screenshotZipRepository,
             authRepository = authRepository,
             credentialStore = credentialStore,
-            cloudSession = cloudSession
+            cloudSession = cloudSession,
+            participantData = participantData
         )
         coEvery { authRepository.signOut() } returns AuthResult.Failure(IllegalStateException("offline"))
 
@@ -418,6 +420,91 @@ class AccountRepositoryReauthTest {
         assertTrue(repo.hasPendingReauthUser())
 
         repo.clearPhone()
+
+        assertFalse(repo.hasPendingReauthUser())
+    }
+
+    @Test
+    fun `an unfinished sign-out is not settled while another sign-out holds the gate`() = runBlocking {
+        val repo = buildRepository()
+        coEvery { userDao.deleteUser() } throws IllegalStateException("db") andThen Unit
+        assertTrue(repo.signOutOfCloud())
+        assertFalse(repo.removeSignedOutUserOrMarkPending())
+        coVerify(exactly = 1) { userDao.deleteUser() }
+
+        participantData.beginChange() // a forced sign-out is running
+        assertFalse(repo.resolveSignOutPhase())
+        coVerify(exactly = 1) { userDao.deleteUser() }
+
+        participantData.endChange()
+        assertTrue(repo.resolveSignOutPhase())
+        coVerify(exactly = 2) { userDao.deleteUser() }
+    }
+
+    @Test
+    fun `a login's account step runs as an account change, never alongside a sign-out`() = runBlocking {
+        val repo = buildRepository()
+        var ran = false
+        var changingWhileRunning = false
+
+        participantData.beginChange()
+        assertEquals(AccountEntry.SIGN_OUT_IN_PROGRESS, repo.enterAccount { ran = true })
+        assertFalse(ran)
+        participantData.endChange()
+
+        assertEquals(
+            AccountEntry.ENTERED,
+            repo.enterAccount {
+                ran = true
+                changingWhileRunning = participantData.changing.value
+            }
+        )
+        assertTrue(ran)
+        assertTrue(changingWhileRunning)
+        assertFalse(participantData.changing.value)
+    }
+
+    @Test
+    fun `a login waits for an unfinished sign-out, and is refused while it cannot finish`() = runBlocking {
+        val repo = buildRepository()
+        coEvery { authRepository.signOut() } throws IllegalStateException("killed")
+        runCatching { repo.signOutOfCloud() }
+        coEvery { cloudSession.isSignedIn() } returns null
+        var ran = false
+
+        assertEquals(AccountEntry.SIGN_OUT_UNFINISHED, repo.enterAccount { ran = true })
+        assertFalse(ran)
+    }
+
+    @Test
+    fun `the forced sign-out records the owner before asking the cloud, and a kill keeps it for the next start`() =
+        runBlocking {
+            val repo = buildRepository()
+            val context: Context = ApplicationProvider.getApplicationContext()
+            var ownerRecordedFirst = false
+            coEvery { authRepository.signOut() } coAnswers {
+                ownerRecordedFirst = repo.hasPendingReauthUser()
+                throw IllegalStateException("killed")
+            }
+
+            runCatching { repo.forceSignOutForCredentialExpiry(outgoingUser("participant@example.com")) }
+            assertTrue(ownerRecordedFirst)
+            assertEquals(SignOutPhase.SIGNING_OUT, AccountRepository.signOutPhase(context))
+
+            // The next start finds the session signed out and finishes: the owner is kept for
+            // the reconnect, and the user row removed.
+            coEvery { cloudSession.isSignedIn() } returns false
+            assertTrue(repo.resolveSignOutPhase())
+            assertTrue(repo.hasPendingReauthUser())
+            coVerify(exactly = 1) { userDao.deleteUser() }
+        }
+
+    @Test
+    fun `a confirmed cloud sign-out failure clears the owner marker it recorded`() = runBlocking {
+        val repo = buildRepository()
+        coEvery { authRepository.signOut() } returns AuthResult.Failure(IllegalStateException("offline"))
+
+        assertFalse(repo.forceSignOutForCredentialExpiry(outgoingUser("participant@example.com")))
 
         assertFalse(repo.hasPendingReauthUser())
     }

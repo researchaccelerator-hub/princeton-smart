@@ -5,6 +5,7 @@ import androidx.annotation.StringRes
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.screenlake.R
+import com.screenlake.data.repository.AccountEntry
 import com.screenlake.data.repository.AccountRepository
 import com.screenlake.data.repository.AmplifyRepository
 import com.screenlake.recorder.authentication.AuthRepository
@@ -103,16 +104,24 @@ class RegisterPasswordViewModel @Inject constructor(
         }
         _state.update { it.copy(nextLabel = R.string.loading, passwordError = null, confirmationError = null) }
         viewModelScope.launch {
-            // The last sign-out must be settled first: no new account while its user row is
-            // still there.
-            if (!accountRepository.resolveSignOutPhase()) {
+            // Runs as an account change: never alongside a sign-out, and only once the last one
+            // is settled (no new account while its user row is still there).
+            var signUp: AuthResult? = null
+            val entry = accountRepository.enterAccount {
+                signUp =
+                    authRepository.signUp(amplifyRepository.email, password)
+            }
+            val refusal = when (entry) {
+                AccountEntry.ENTERED -> null
+                AccountEntry.SIGN_OUT_IN_PROGRESS -> R.string.sign_out_in_progress
+                AccountEntry.SIGN_OUT_UNFINISHED -> R.string.sign_out_cleanup_failed
+            }
+            if (refusal != null) {
                 _state.update { it.copy(nextLabel = R.string.next) }
-                _effects.send(
-                    RegisterPasswordEffect.ShowSignUpError(context.getString(R.string.sign_out_cleanup_failed))
-                )
+                _effects.send(RegisterPasswordEffect.ShowSignUpError(context.getString(refusal)))
                 return@launch
             }
-            when (val result = authRepository.signUp(amplifyRepository.email, password)) {
+            when (val result = checkNotNull(signUp)) {
                 AuthResult.Success -> {
                     _state.update { it.copy(nextLabel = R.string.next) }
                     _effects.send(RegisterPasswordEffect.OpenConfirmEmail)

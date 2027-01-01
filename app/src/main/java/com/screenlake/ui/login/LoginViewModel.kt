@@ -8,6 +8,7 @@ import com.google.firebase.crashlytics.FirebaseCrashlytics
 import com.screenlake.MainActivity
 import com.screenlake.R
 import com.screenlake.data.database.entity.UserEntity
+import com.screenlake.data.repository.AccountEntry
 import com.screenlake.data.repository.AccountRepository
 import com.screenlake.data.repository.AmplifyRepository
 import com.screenlake.data.repository.LogRepository
@@ -184,14 +185,21 @@ class LoginViewModel @Inject constructor(
             // A registration's setup still running in the background must not overwrite this
             // login's credentials: let it finish, or stop it.
             registrationSetup.finishOrStop()
-            // The last sign-out must be settled first: its user row is still there until then,
-            // and no other account may sign in on top of it.
-            if (!accountRepository.resolveSignOutPhase()) {
-                showIdle()
-                _effects.send(LoginEffect.ShowMessage(R.string.sign_out_cleanup_failed))
-                return@guarded
+            // Runs as an account change: never alongside a sign-out, and only once the last one
+            // is settled (its user row is still there until then).
+            when (accountRepository.enterAccount { signIn(email, password) }) {
+                AccountEntry.ENTERED -> Unit
+
+                AccountEntry.SIGN_OUT_IN_PROGRESS -> {
+                    showIdle()
+                    _effects.send(LoginEffect.ShowMessage(R.string.sign_out_in_progress))
+                }
+
+                AccountEntry.SIGN_OUT_UNFINISHED -> {
+                    showIdle()
+                    _effects.send(LoginEffect.ShowMessage(R.string.sign_out_cleanup_failed))
+                }
             }
-            signIn(email, password)
         }
     }
 

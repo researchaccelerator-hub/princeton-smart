@@ -7,6 +7,7 @@ import app.cash.turbine.test
 import com.screenlake.MainActivity
 import com.screenlake.R
 import com.screenlake.data.database.entity.UserEntity
+import com.screenlake.data.repository.AccountEntry
 import com.screenlake.data.repository.AccountRepository
 import com.screenlake.data.repository.AmplifyRepository
 import com.screenlake.data.repository.LogRepository
@@ -57,7 +58,10 @@ class LoginViewModelTest {
     private val credentialStore = mockk<CredentialStore>(relaxed = true)
     private val cloudAuthentication = mockk<CloudAuthentication>(relaxed = true)
     private val accountRepository = mockk<AccountRepository>(relaxed = true) {
-        coEvery { resolveSignOutPhase() } returns true
+        coEvery { enterAccount(any()) } coAnswers {
+            firstArg<suspend () -> Unit>().invoke()
+            AccountEntry.ENTERED
+        }
     }
     private val userRepository = mockk<UserRepository>(relaxed = true)
     private val logRepository = mockk<LogRepository>(relaxed = true)
@@ -111,9 +115,22 @@ class LoginViewModelTest {
     private val registrationSetup = RegistrationSetup()
 
     @Test
+    fun `no login while a sign-out is in progress`() = runTest {
+        signInReturns(SignInResult.Done("done"))
+        coEvery { accountRepository.enterAccount(any()) } returns AccountEntry.SIGN_OUT_IN_PROGRESS
+        val vm = viewModel()
+
+        vm.effects.test {
+            vm.onLoginClicked("a@b.com", "pw")
+            assertEquals(LoginEffect.ShowMessage(R.string.sign_out_in_progress), awaitItem())
+        }
+        coVerify(exactly = 0) { authRepository.signIn(any(), any()) }
+    }
+
+    @Test
     fun `no login while the last sign-out is unfinished`() = runTest {
         signInReturns(SignInResult.Done("done"))
-        coEvery { accountRepository.resolveSignOutPhase() } returns false
+        coEvery { accountRepository.enterAccount(any()) } returns AccountEntry.SIGN_OUT_UNFINISHED
         val vm = viewModel()
 
         vm.effects.test {

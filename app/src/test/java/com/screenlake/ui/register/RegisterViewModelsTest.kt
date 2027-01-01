@@ -5,6 +5,7 @@ import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import app.cash.turbine.test
 import com.screenlake.R
+import com.screenlake.data.repository.AccountEntry
 import com.screenlake.data.repository.AccountRepository
 import com.screenlake.data.repository.AmplifyRepository
 import com.screenlake.recorder.authentication.AuthRepository
@@ -41,7 +42,10 @@ class RegisterViewModelsTest {
     private val authRepository = mockk<AuthRepository>()
     private val amplifyRepository = mockk<AmplifyRepository>()
     private val accountRepository = mockk<AccountRepository> {
-        coEvery { resolveSignOutPhase() } returns true
+        coEvery { enterAccount(any()) } coAnswers {
+            firstArg<suspend () -> Unit>().invoke()
+            AccountEntry.ENTERED
+        }
     }
     private var heldEmail = ""
     private var heldPassword = ""
@@ -207,9 +211,9 @@ class RegisterViewModelsTest {
     }
 
     @Test
-    fun `no account is created while the last sign-out is unfinished`() = runTest {
+    fun `no account is created while a sign-out is in progress`() = runTest {
         heldEmail = "a@b.com"
-        coEvery { accountRepository.resolveSignOutPhase() } returns false
+        coEvery { accountRepository.enterAccount(any()) } returns AccountEntry.SIGN_OUT_IN_PROGRESS
         val vm = passwordViewModel()
 
         vm.effects.test {

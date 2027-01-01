@@ -43,7 +43,8 @@ class AccountRepository @Inject constructor(
     private val screenshotZipRepository: ScreenshotZipRepository,
     private val authRepository: AuthRepository,
     private val credentialStore: CredentialStore,
-    private val cloudSession: CloudSessionCheck
+    private val cloudSession: CloudSessionCheck,
+    private val participantData: ParticipantDataGate
 ) {
 
     private val framesPerSecondConst: Double = ScreenshotService.framesPerSecondConst
@@ -127,9 +128,35 @@ class AccountRepository @Inject constructor(
      *   goes on to the cleanup, still signed in ends the sign-out as if it failed.
      * - [SignOutPhase.CLEANUP_PENDING]: retries removing the signed-out user.
      *
+     * Runs as an account change (inside the gate), so never alongside a live sign-out: while one
+     * is in progress it is left to that sign-out, and this returns false.
+     *
      * @return true when no sign-out is left unfinished.
      */
-    suspend fun resolveSignOutPhase(): Boolean = when (signOutPhase(context)) {
+    suspend fun resolveSignOutPhase(): Boolean {
+        if (signOutPhase(context) == SignOutPhase.NONE && !participantData.changing.value) return true
+        val outcome = participantData.exclusive(ParticipantDataGate.WRITER_WAIT_MS) { settleSignOutPhase() }
+        return (outcome as? ParticipantDataGate.ChangeOutcome.Done)?.value == true
+    }
+
+    /**
+     * Runs a login's or registration's account step as an account change, once any unfinished
+     * sign-out is settled: never alongside a sign-out (a forced one from an upload run, say).
+     */
+    suspend fun enterAccount(block: suspend () -> Unit): AccountEntry {
+        val outcome = participantData.exclusive(ParticipantDataGate.WRITER_WAIT_MS) {
+            if (settleSignOutPhase()) {
+                block()
+                AccountEntry.ENTERED
+            } else {
+                AccountEntry.SIGN_OUT_UNFINISHED
+            }
+        }
+        return (outcome as? ParticipantDataGate.ChangeOutcome.Done)?.value ?: AccountEntry.SIGN_OUT_IN_PROGRESS
+    }
+
+    /** Settles the phase; runs only inside an account change. */
+    private suspend fun settleSignOutPhase(): Boolean = when (signOutPhase(context)) {
         SignOutPhase.NONE -> true
 
         SignOutPhase.SIGNING_OUT -> when (cloudSession.isSignedIn()) {
@@ -241,10 +268,12 @@ class AccountRepository @Inject constructor(
      * here -- if that ever changes, this ordering would need to become dependent instead.
      */
     suspend fun forceSignOutForCredentialExpiry(currentUser: UserEntity?): Boolean {
-        // The cloud sign-out comes first: if it fails, nothing here has changed and recovery
+        // Whose data it is, committed before the cloud is asked: a kill at any point after the
+        // cloud sign-out still finds the owner when the next start finishes the sign-out.
+        recordPendingReauthUser(currentUser)
+        // The cloud sign-out comes next: if it fails, nothing is left changed and recovery
         // tries again on a later upload run.
         if (!signOutOfCloud()) return false
-        recordPendingReauthUser(currentUser)
         // isLoggedOut must be set before isLoggedIn turns false: ScreenRecordFragment only
         // routes to the login screen when it sees both.
         MainActivity.isLoggedOut.postValue(true)
@@ -274,7 +303,9 @@ class AccountRepository @Inject constructor(
             }
 
             is AuthResult.Failure -> {
-                // Still signed in, with the user row and credentials: no sign-out in progress.
+                // Still signed in, with the user row and credentials: no sign-out in progress, and
+                // no owner marker (recorded before the cloud was asked) left to outlive it.
+                clearPendingReauthMarkers(context.getSharedPreferences(CREDENTIAL_RECOVERY_PREFS, Context.MODE_PRIVATE))
                 setSignOutPhase(context, SignOutPhase.NONE)
                 Timber.e("Sign out error: %s", result.error.javaClass.simpleName)
                 logRepository.saveLog("SIGN_OUT_FAILED", result.error.javaClass.simpleName)
@@ -394,7 +425,7 @@ class AccountRepository @Inject constructor(
             .putString(PENDING_REAUTH_TENANT_NAME_KEY, user.tenantName)
             .putString(PENDING_REAUTH_PANEL_ID_KEY, user.panelId)
             .putString(PENDING_REAUTH_PANEL_NAME_KEY, user.panelName)
-            .apply()
+            .commit()
     }
 
     private fun clearPendingReauthMarkers(prefs: SharedPreferences) {
@@ -477,4 +508,15 @@ enum class SignOutPhase {
 
     /** Signed out of the cloud; the signed-out user is still to be removed from the phone. */
     CLEANUP_PENDING
+}
+
+/** Whether a login's or registration's account step ran ([AccountRepository.enterAccount]). */
+enum class AccountEntry {
+    ENTERED,
+
+    /** A sign-out is in progress (a forced one, say): try again shortly. */
+    SIGN_OUT_IN_PROGRESS,
+
+    /** The last sign-out could not be finished yet: nothing else may start until it is. */
+    SIGN_OUT_UNFINISHED
 }

@@ -20,7 +20,12 @@ import io.mockk.every
 import io.mockk.mockk
 import io.mockk.slot
 import io.mockk.verify
+import io.mockk.verifyOrder
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.Executors
+import kotlin.coroutines.CoroutineContext
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -265,6 +270,52 @@ class AmplifyAuthRepositoryTest {
         delay(200)
 
         verify(exactly = 0) { auth.signIn("second@b.com", any(), any(), any(), any()) }
+    }
+
+    /**
+     * Runs jobs on one thread, but holds back the first one dispatched until the next arrives and
+     * runs that one first: the worst order a real dispatcher could pick.
+     */
+    private class SwapFirstTwoDispatcher : CoroutineDispatcher() {
+        val executor: ExecutorService = Executors.newSingleThreadExecutor()
+        private var held: Runnable? = null
+        private var swapped = false
+
+        override fun dispatch(context: CoroutineContext, block: Runnable) = synchronized(this) {
+            when {
+                swapped -> executor.execute(block)
+
+                held == null -> held = block
+
+                else -> {
+                    swapped = true
+                    executor.execute(block)
+                    executor.execute(held!!)
+                    held = null
+                }
+            }
+        }
+    }
+
+    @Test
+    fun `a sign-in asked for after a logout runs after it, whichever job is dispatched first`() = runBlocking {
+        val dispatcher = SwapFirstTwoDispatcher()
+        val repository = AmplifyAuthRepository(auth, CoroutineScope(SupervisorJob() + dispatcher))
+        signOutAnswers(AWSCognitoAuthSignOutResult.CompleteSignOut)
+        signInAnswers(AuthSignInStep.DONE)
+
+        // The logout's job is dispatched first but held back; the sign-in's job runs first.
+        val logout = async(Dispatchers.Default) { repository.signOut() }
+        delay(100)
+        val signIn = async(Dispatchers.Default) { repository.signIn("a@b.com", "pw") }
+
+        logout.await()
+        assertTrue(signIn.await() is SignInResult.Done)
+        verifyOrder {
+            auth.signOut(any<Consumer<AuthSignOutResult>>())
+            auth.signIn("a@b.com", "pw", any(), any(), any())
+        }
+        dispatcher.executor.shutdown()
     }
 
     @Test

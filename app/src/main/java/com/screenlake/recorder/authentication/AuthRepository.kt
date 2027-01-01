@@ -19,9 +19,10 @@ import javax.inject.Singleton
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.coroutines.resume
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.suspendCancellableCoroutine
-import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import timber.log.Timber
 
@@ -83,10 +84,13 @@ class AmplifyAuthRepository @Inject constructor(
 ) : AuthRepository {
 
     /**
-     * Sign-in (with its retry) and sign-out never run at the same time, so a sign-out cannot
-     * finish in the middle of a sign-in that then signs the old participant back in.
+     * Sign-in (with its retry) and sign-out run one at a time, in the order they were asked for,
+     * so a sign-out cannot finish in the middle of a sign-in that then signs the old participant
+     * back in, and a sign-in asked for after a sign-out always runs after it. [sessionTail] is the
+     * last operation queued; each new one waits for it. Guarded by [queueLock].
      */
-    private val sessionMutex = Mutex()
+    private var sessionTail: Job? = null
+    private val queueLock = Any()
 
     /**
      * Bumped as soon as a sign-out is asked for. A sign-in started before that (a silent re-login
@@ -178,24 +182,33 @@ class AmplifyAuthRepository @Inject constructor(
     }
 
     /**
-     * Runs [block] holding [sessionMutex], as a job of the app's scope that ends only when the
+     * Runs [block] in its turn in the session queue (see [sessionTail]), as a job of the app's scope that ends only when the
      * SDK calls in it have answered. A caller that times out or is cancelled only stops waiting:
-     * the lock stays held until Amplify is done, so a sign-out or another sign-in never overlaps
+     * the next operation waits until Amplify is done, so a sign-out or another sign-in never overlaps
      * a sign-in still running in the SDK. Amplify's own network timeouts bound how long that is.
      *
-     * With [skipIfAbandoned], a job whose caller stopped waiting before the lock was free does
-     * nothing once it gets it, so an abandoned sign-in never runs later with stale credentials.
-     * Once it holds the lock and has started, it runs to the end.
+     * The place in the queue is taken when this is called, before anything is dispatched, so the
+     * order cannot depend on which job the dispatcher runs first.
+     *
+     * With [skipIfAbandoned], a job whose caller stopped waiting before its turn does nothing when
+     * its turn comes, so an abandoned sign-in never runs later with stale credentials. Once it has
+     * started, it runs to the end.
      */
     private suspend fun <T> underSessionLock(skipIfAbandoned: Boolean, block: suspend () -> T): T {
         val abandoned = AtomicBoolean(false)
-        val job = appScope.async {
-            sessionMutex.withLock {
+        val job = synchronized(queueLock) {
+            val previous = sessionTail
+            appScope.async(start = CoroutineStart.LAZY) {
+                // Ends however the previous operation ended, failed or cancelled included.
+                previous?.join()
                 if (skipIfAbandoned && abandoned.get()) {
-                    log("The caller stopped waiting before the session lock was free; skipping")
+                    log("The caller stopped waiting before its turn in the session queue; skipping")
                     throw CancellationException("Abandoned before it started")
                 }
                 block()
+            }.also {
+                sessionTail = it
+                it.start()
             }
         }
         try {

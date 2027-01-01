@@ -82,7 +82,9 @@ class RoomSessionRepository @Inject constructor(
         currentSession.panelId = UserEntity.PANEL_ID
         currentSession.fps = CaptureSettings.sessionFps(
             ResearchConfig.SCREENSHOTS_ENABLED,
-            SCREENSHOT_MAPPING[framesPerSecondConst]!!
+            checkNotNull(SCREENSHOT_MAPPING[framesPerSecondConst]) {
+                "No screenshot interval for $framesPerSecondConst fps in SCREENSHOT_MAPPING"
+            }
         )
         if (currentSession.sessionId.isNullOrEmpty()) {
             currentSession.sessionId = captureState.sessionId

@@ -26,4 +26,12 @@ class ScreenshotIntervalTest {
     fun `capture uses the active preset's interval`() {
         assertEquals(ResearchConfig.ACTIVE_PRESET.intervalMs, ScreenshotService.SCREENSHOT_INTERVAL_MS)
     }
+
+    @Test
+    fun `every preset's fps has an interval in SCREENSHOT_MAPPING`() {
+        // The session build fails fast without one (SessionRepository.buildCurrentSession).
+        DataCollectionPreset.values().forEach { preset ->
+            assertEquals(preset.name, preset.intervalMs, ConstantSettings.SCREENSHOT_MAPPING[preset.fps])
+        }
+    }
 }

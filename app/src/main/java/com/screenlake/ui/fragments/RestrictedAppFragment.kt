@@ -26,7 +26,7 @@ class RestrictedAppFragment : Fragment() {
 
     private val viewModel: RestrictedAppsViewModel by viewModels()
     private var _binding: FragmentRestrictedAppsBinding? = null
-    private val binding get() = _binding!!
+    private val binding get() = checkNotNull(_binding) { "View binding used outside onCreateView..onDestroyView" }
     private val adapter = RestrictedAppAdapter { app -> viewModel.onAppToggled(app) }
 
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View {

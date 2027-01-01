@@ -30,7 +30,7 @@ class UsageAccessSelectFragment : Fragment() {
 
     private val viewModel: UsageAccessViewModel by viewModels()
     private var _binding: FragmentUsuageAccessSelectBinding? = null
-    private val binding get() = _binding!!
+    private val binding get() = checkNotNull(_binding) { "View binding used outside onCreateView..onDestroyView" }
 
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View {
         _binding = FragmentUsuageAccessSelectBinding.inflate(inflater, container, false)

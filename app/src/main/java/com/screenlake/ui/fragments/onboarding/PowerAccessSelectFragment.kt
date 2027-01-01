@@ -30,7 +30,7 @@ class PowerAccessSelectFragment : Fragment() {
 
     private val viewModel: PowerAccessViewModel by viewModels()
     private var _binding: FragmentPowerAccessSelectBinding? = null
-    private val binding get() = _binding!!
+    private val binding get() = checkNotNull(_binding) { "View binding used outside onCreateView..onDestroyView" }
 
     private val batteryOptimizationLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()

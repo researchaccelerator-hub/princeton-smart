@@ -14,6 +14,7 @@ import java.security.MessageDigest
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -107,7 +108,9 @@ class CloudAuthentication @Inject constructor(
     fun signOut(isLoggedOut: MutableLiveData<Boolean>) {
         credentialStore.clearCredentials()
         uploadGateway.clearUploadSession()
-        appScope.launch {
+        // Undispatched: the logout takes its place in the session queue (and moves the sign-out
+        // count) before this returns, so a login asked for afterwards is queued after it.
+        appScope.launch(start = CoroutineStart.UNDISPATCHED) {
             val result = try {
                 authRepository.signOut()
             } finally {

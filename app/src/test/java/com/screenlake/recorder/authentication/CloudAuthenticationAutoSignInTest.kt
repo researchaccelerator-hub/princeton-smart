@@ -72,4 +72,22 @@ class CloudAuthenticationAutoSignInTest {
 
         verify(exactly = 0) { auth.signIn(any(), any(), any(), any(), any()) }
     }
+
+    @Test
+    fun `signOut takes its place in the session queue before it returns`() {
+        val repository = AmplifyAuthRepository(
+            mockk<com.amplifyframework.auth.AuthCategoryBehavior>(relaxed = true),
+            CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        )
+        every { credentialStore.clearCredentials() } returns Unit
+        // An app scope that has not run anything yet: only an undispatched start reaches the queue.
+        val appScope = CoroutineScope(kotlinx.coroutines.test.StandardTestDispatcher())
+        val cloud = CloudAuthentication(amplifyRepository, credentialStore, repository, mockk(relaxed = true), appScope)
+        val before = repository.currentSignOutGeneration()
+
+        cloud.signOut(androidx.lifecycle.MutableLiveData())
+
+        // A login asked for now sees the new count and is queued after the logout.
+        org.junit.Assert.assertEquals(before + 1, repository.currentSignOutGeneration())
+    }
 }

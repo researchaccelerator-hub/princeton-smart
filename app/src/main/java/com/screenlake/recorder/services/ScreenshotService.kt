@@ -263,6 +263,24 @@ class ScreenshotService :
     // The running Stop, so a second Stop can wait for it instead of saving the session again.
     private var stopJob: Job? = null
 
+    /** A Stop was requested and no start has come since: no new OCR work starts. */
+    @Volatile
+    private var stopRequested = false
+
+    /**
+     * Launches a capture writer in [coroutineScope], counted in
+     * [CaptureStateRepository.captureIdle] from now until it ends, cancelled included.
+     */
+    private fun trackedCaptureWrite(
+        context: kotlin.coroutines.CoroutineContext = kotlin.coroutines.EmptyCoroutineContext,
+        block: suspend CoroutineScope.() -> Unit
+    ): Job {
+        captureState.beginCaptureWrite()
+        return coroutineScope.launch(context, block = block).also { job ->
+            job.invokeOnCompletion { captureState.endCaptureWrite() }
+        }
+    }
+
     // Makes "mark recording expected" (a start) and "clear it" (a Stop) mutually exclusive, with a
     // counter that tells a start whether a Stop has happened since it began.
     private val expectationLock = Any()
@@ -285,6 +303,7 @@ class ScreenshotService :
     override fun onCreate() {
         super.onCreate()
         RecordingState.serviceAliveInProcess = true
+        captureState.onCaptureServiceCreated()
         try {
             createNotificationChannel()
             startForeground()
@@ -842,6 +861,7 @@ class ScreenshotService :
             stopGeneration++
             RecordingState.markStoppedIntentionally(this)
         }
+        stopRequested = true
         // A stopped study needs no screen sharing consent.
         clearMediaProjectionRequest(this)
         cancelProjectionStoppedNotification()
@@ -861,7 +881,7 @@ class ScreenshotService :
 
         val saveGate = CompletableDeferred<Unit>()
         stopSaveGate = saveGate
-        stopJob = coroutineScope.launch {
+        stopJob = trackedCaptureWrite {
             try {
                 // Stop capture first and let every row it was writing land, so the
                 // segmentation below runs once over the final rows. Segmenting again
@@ -887,9 +907,6 @@ class ScreenshotService :
                 saveSessionSegmentsInBackground()
             } finally {
                 saveGate.complete(Unit)
-                // The stopped session and segments are written (or failed): a sign-out waiting
-                // for this Stop can now deal with the data.
-                captureState.markStopFinished()
             }
             // With the service gone nothing else runs OCR, and screenshots only
             // become exportable after it, so finish it before ending the service.
@@ -924,6 +941,8 @@ class ScreenshotService :
      * join the saved session or count the stopped time in it.
      */
     private fun startNewSessionIfStopped() {
+        // A start after a Stop: OCR may run again.
+        stopRequested = false
         if (captureState.stoppedSessionId == null) return
         captureState.setStoppedSessionId(null)
         captureState.startNewSessionId()
@@ -1487,11 +1506,12 @@ class ScreenshotService :
         // After a Stop the session is already saved with USER_STOP. Saving again would add a
         // second row for the same sessionId, because session rows use generated keys.
         if (!sessionSavedByUserStop) {
+            captureState.beginCaptureWrite()
             appScope.launch(ioDispatcher) {
                 saveSessionSegmentsInBackground()
                 sessionRepository.buildCurrentSession(framesPerSecondConst, "SERVICE_DESTROYED")
                 sessionRepository.saveSession(sessionRepository.currentSession)
-            }
+            }.invokeOnCompletion { captureState.endCaptureWrite() }
         }
 
         stopCapturing()
@@ -1505,6 +1525,8 @@ class ScreenshotService :
             }
             Timber.e(e, "Error cancelling coroutine scope")
         }
+        // Its writers each end on their own; the service no longer counts as running.
+        captureState.onCaptureServiceDestroyed()
 
         super.onDestroy()
     }
@@ -1858,7 +1880,13 @@ class ScreenshotService :
                 Timber.tag(TAG).d("OCR is already running; ignoring duplicate request.")
                 return
             }
-            ocrJob = coroutineScope.launch(Dispatchers.IO) {
+            // After a Stop only the Stop's own drain runs: new OCR work would write while the
+            // recording is being ended (and, on a sign-out, while its data is being dealt with).
+            if (stopRequested && !drain) {
+                Timber.tag(TAG).d("A Stop was requested; not starting OCR.")
+                return
+            }
+            ocrJob = trackedCaptureWrite(Dispatchers.IO) {
                 val manualRequest = captureState.isOcrRequested == true
                 val bypassGates = manualRequest || drain
                 var processedAny = false

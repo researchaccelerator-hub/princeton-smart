@@ -15,6 +15,7 @@ import com.screenlake.recorder.constants.ConstantSettings
 import com.screenlake.recorder.constants.ConstantSettings.SCREENSHOT_MAPPING
 import com.screenlake.recorder.services.RecordingState
 import com.screenlake.recorder.services.ScreenshotService
+import com.screenlake.ui.register.RegistrationSetup
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
@@ -60,6 +61,14 @@ sealed interface SettingsEffect {
 }
 
 /**
+ * Whether the screen should show [state]'s sign-out error now: the current failure whenever no
+ * dialog shows it (after the view is recreated, say), or a new failure (each has its own count),
+ * replacing an earlier dialog.
+ */
+fun shouldShowSignOutError(state: SettingsUiState, dialogShowing: Boolean, shownFailure: Int): Boolean =
+    state.failedSignOutDeletingData != null && (!dialogShowing || state.signOutFailures != shownFailure)
+
+/**
  * The settings screen (AC-1557 step 5.1): sign-out, with its dialogs, and passing changed settings
  * to the capture service. The preferences themselves are stored by the preference screen.
  */
@@ -70,7 +79,8 @@ class SettingsViewModel @Inject constructor(
     private val accountRepository: AccountRepository,
     private val userRepository: UserRepository,
     private val logRepository: LogRepository,
-    private val captureState: CaptureStateRepository
+    private val captureState: CaptureStateRepository,
+    private val registrationSetup: RegistrationSetup
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(SettingsUiState())
@@ -84,8 +94,7 @@ class SettingsViewModel @Inject constructor(
     internal var markLoggedIn: (Boolean) -> Unit = { MainActivity.isLoggedIn.postValue(it) }
     internal var clearRecordingState: () -> Unit = { RecordingState.clearForSignOut(context) }
 
-    /** Sends a Stop to a running service; true if one was sent. */
-    internal var stopRecordingIfRunning: () -> Boolean = {
+    internal var stopRecordingIfRunning: () -> Unit = {
         // Only reach a service that is running. A Stop ends the service, and startService() on a
         // stopped one would create it again just to stop it, saving an empty session and trying a
         // foreground start without screen sharing consent. clearForSignOut covers that case.
@@ -95,9 +104,6 @@ class SettingsViewModel @Inject constructor(
                     .setAction(ConstantSettings.ACTION_STOP_SERVICE)
                     .putExtra(ScreenshotService.EXTRA_SIGN_OUT, true)
             )
-            true
-        } else {
-            false
         }
     }
 
@@ -154,18 +160,19 @@ class SettingsViewModel @Inject constructor(
         _state.value = SettingsUiState(signingOut = true, signOutFailures = _state.value.signOutFailures)
         viewModelScope.launch {
             // Recording stops first, so nothing new is captured while the data is dealt with.
+            // A registration's setup still running (it signs in and saves the new participant's
+            // credentials) must finish or be stopped first, or it could write after this
+            // sign-out and sign the participant back in.
+            registrationSetup.finishOrStop()
             clearRecordingState()
-            // The Stop writes the final session and segments asynchronously: wait for them, or
-            // they could land after the data step and leave this participant's rows behind.
-            val stopsBefore = captureState.stopsFinished.value
-            if (stopRecordingIfRunning()) {
-                val stopped = withTimeoutOrNull(STOP_WAIT_MS) {
-                    captureState.stopsFinished.first { it > stopsBefore }
-                }
-                if (stopped == null) {
-                    failSignOut(deleteLocalData, "StopTimeout")
-                    return@launch
-                }
+            stopRecordingIfRunning()
+            // The Stop, OCR and the final session save write asynchronously: wait until nothing
+            // of the recording can write, or their rows could land after the data step and stay
+            // behind. Covers a Stop joined to an earlier one and OCR already running.
+            val idle = withTimeoutOrNull(STOP_WAIT_MS) { captureState.captureIdle.first { it } }
+            if (idle == null) {
+                failSignOut(deleteLocalData, "StopTimeout")
+                return@launch
             }
             // Fail closed: the data steps come before the sign-out, and if one fails the
             // participant stays signed in. Signing out with the old participant's rows or user row
@@ -207,7 +214,7 @@ class SettingsViewModel @Inject constructor(
         const val TAG = "SettingsViewModel"
         const val SIGN_OUT_PAUSE_MS = 2_000L
 
-        /** How long sign-out waits for the recording's Stop to finish its writes. */
+        /** How long sign-out waits for the recording to stop and its writers to finish. */
         const val STOP_WAIT_MS = 10_000L
     }
 }

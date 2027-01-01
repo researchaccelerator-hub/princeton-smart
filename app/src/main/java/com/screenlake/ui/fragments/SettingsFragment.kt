@@ -31,6 +31,7 @@ import com.screenlake.ui.settings.SettingsEffect
 import com.screenlake.ui.settings.SettingsUiState
 import com.screenlake.ui.settings.SettingsViewModel
 import com.screenlake.ui.settings.SignOutDialog
+import com.screenlake.ui.settings.shouldShowSignOutError
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.launch
 import timber.log.Timber
@@ -133,8 +134,7 @@ class SettingsFragment : PreferenceFragmentCompat() {
             closeSignOutDialog()
             state.dialog?.let(::showSignOutDialog)
         }
-        if (state.failedSignOutDeletingData != null && state.signOutFailures != shownFailure) {
-            // A new failure (each has its own count): show its error, replacing any earlier one.
+        if (shouldShowSignOutError(state, dialogShowing = errorDialog != null, shownFailure = shownFailure)) {
             errorDialog?.dismiss()
             shownFailure = state.signOutFailures
             errorDialog = AlertDialog.Builder(requireContext())
@@ -226,6 +226,7 @@ class SettingsFragment : PreferenceFragmentCompat() {
         loadingDialog = null
         errorDialog?.dismiss()
         errorDialog = null
+        shownFailure = 0
         super.onDestroyView()
     }
 

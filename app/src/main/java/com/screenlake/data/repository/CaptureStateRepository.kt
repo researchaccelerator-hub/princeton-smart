@@ -204,16 +204,31 @@ class CaptureStateRepository @Inject constructor() {
      * Id of the session a Stop saved as USER_STOP. While set, the next capture start must begin a
      * new session instead of adding rows to the one that was saved. Cleared when it does.
      */
-    private val _stopsFinished = MutableStateFlow(0L)
+    private val captureWritersLock = Any()
+    private var captureServiceAlive = false
+    private var activeCaptureWriters = 0
+    private val _captureIdle = MutableStateFlow(true)
 
     /**
-     * Counts Stops whose final writes (the stopped session and its segments) are done, so a
-     * sign-out can wait for them before it deletes or hands over the data.
+     * True when nothing of the recording can still write capture data: the recording service is
+     * not running and none of its writers (OCR, the Stop's saves, the final session save) is
+     * active. A sign-out waits for this before it deletes or hands over the data. Owned by
+     * ScreenshotService.
      */
-    val stopsFinished: StateFlow<Long> = _stopsFinished.asStateFlow()
+    val captureIdle: StateFlow<Boolean> = _captureIdle.asStateFlow()
 
-    fun markStopFinished() {
-        _stopsFinished.update { it + 1 }
+    fun onCaptureServiceCreated() = updateCaptureWriters { captureServiceAlive = true }
+
+    fun onCaptureServiceDestroyed() = updateCaptureWriters { captureServiceAlive = false }
+
+    /** A capture writer starts; pair with [endCaptureWrite] however it ends. */
+    fun beginCaptureWrite() = updateCaptureWriters { activeCaptureWriters++ }
+
+    fun endCaptureWrite() = updateCaptureWriters { activeCaptureWriters = (activeCaptureWriters - 1).coerceAtLeast(0) }
+
+    private fun updateCaptureWriters(change: () -> Unit) = synchronized(captureWritersLock) {
+        change()
+        _captureIdle.value = !captureServiceAlive && activeCaptureWriters == 0
     }
 
     @Volatile

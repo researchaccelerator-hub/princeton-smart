@@ -10,12 +10,14 @@ import com.screenlake.data.repository.CaptureStateRepository
 import com.screenlake.data.repository.LogRepository
 import com.screenlake.data.repository.UserRepository
 import com.screenlake.recorder.authentication.CloudAuthentication
+import com.screenlake.ui.register.RegistrationSetup
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.coVerifyOrder
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
@@ -48,9 +50,7 @@ class SettingsViewModelTest {
     private val userRepository = mockk<UserRepository>(relaxed = true)
     private val logRepository = mockk<LogRepository>(relaxed = true)
     private val captureState = CaptureStateRepository()
-
-    /** Whether a recording service is running, so sign-out sends it a Stop and waits. */
-    private var recording = false
+    private val registrationSetup = RegistrationSetup()
     private val isLoggedOut = MutableLiveData<Boolean>()
     private val steps = mutableListOf<String>()
 
@@ -73,15 +73,13 @@ class SettingsViewModelTest {
         accountRepository,
         userRepository,
         logRepository,
-        captureState
+        captureState,
+        registrationSetup
     ).apply {
         isLoggedOut = { this@SettingsViewModelTest.isLoggedOut }
         markLoggedIn = { steps += "loggedIn=$it" }
         clearRecordingState = { steps += "clearRecording" }
-        stopRecordingIfRunning = {
-            steps += "stopRecording"
-            recording
-        }
+        stopRecordingIfRunning = { steps += "stopRecording" }
     }
 
     @Test
@@ -258,8 +256,8 @@ class SettingsViewModelTest {
     }
 
     @Test
-    fun `the data step waits for a running recording's Stop to finish its writes`() = runTest {
-        recording = true
+    fun `the data step waits until the recording service has stopped`() = runTest {
+        captureState.onCaptureServiceCreated()
         val vm = viewModel()
 
         vm.effects.test {
@@ -267,7 +265,7 @@ class SettingsViewModelTest {
             advanceTimeBy(5_000)
             coVerify(exactly = 0) { accountRepository.clearPhone() }
 
-            captureState.markStopFinished()
+            captureState.onCaptureServiceDestroyed()
             advanceUntilIdle()
             coVerify(exactly = 1) { accountRepository.clearPhone() }
             assertEquals(SettingsEffect.SignedOut(deletedData = true), awaitItem())
@@ -275,8 +273,40 @@ class SettingsViewModelTest {
     }
 
     @Test
-    fun `a Stop that does not finish in time fails the sign-out closed, with no cleanup`() = runTest {
-        recording = true
+    fun `OCR still writing after the service is gone delays the data step`() = runTest {
+        captureState.onCaptureServiceCreated()
+        captureState.beginCaptureWrite() // OCR
+        captureState.onCaptureServiceDestroyed()
+        val vm = viewModel()
+
+        vm.onDeleteConfirmed()
+        advanceTimeBy(5_000)
+        coVerify(exactly = 0) { accountRepository.clearPhone() }
+
+        captureState.endCaptureWrite()
+        advanceUntilIdle()
+        coVerify(exactly = 1) { accountRepository.clearPhone() }
+    }
+
+    @Test
+    fun `a Stop joined to an earlier one completes without a timeout`() = runTest {
+        // Two Stops, one service: idle comes once, when it is gone, whichever Stop saved.
+        captureState.onCaptureServiceCreated()
+        captureState.beginCaptureWrite() // the first Stop's save
+        val vm = viewModel()
+
+        vm.onKeepDataChosen()
+        captureState.endCaptureWrite()
+        captureState.onCaptureServiceDestroyed()
+        advanceUntilIdle()
+
+        assertNull(vm.state.value.failedSignOutDeletingData)
+        coVerify(exactly = 1) { accountRepository.signOutKeepingData(any()) }
+    }
+
+    @Test
+    fun `a recording that does not stop in time fails the sign-out closed, with no cleanup`() = runTest {
+        captureState.onCaptureServiceCreated()
         val vm = viewModel()
 
         vm.onKeepDataChosen()
@@ -287,6 +317,44 @@ class SettingsViewModelTest {
         coVerify(exactly = 0) { accountRepository.signOutKeepingData(any()) }
         verify(exactly = 0) { cloudAuthentication.signOut(any()) }
         verify { logRepository.saveLogInBackground("SIGN_OUT_DATA_STEP_FAILED", "StopTimeout") }
+    }
+
+    @Test
+    fun `the error shows again on a recreated view, and once per failure on the same view`() {
+        val failed = SettingsUiState(failedSignOutDeletingData = true, signOutFailures = 1)
+
+        // Shown on this view: not again for the same failure.
+        assertFalse(shouldShowSignOutError(failed, dialogShowing = true, shownFailure = 1))
+        // A new view (no dialog, even though this failure was shown on the old one): shown again.
+        assertTrue(shouldShowSignOutError(failed, dialogShowing = false, shownFailure = 1))
+        // A new failure replaces the dialog.
+        assertTrue(shouldShowSignOutError(failed.copy(signOutFailures = 2), dialogShowing = true, shownFailure = 1))
+        // No failure: nothing.
+        assertFalse(shouldShowSignOutError(SettingsUiState(), dialogShowing = false, shownFailure = 0))
+    }
+
+    @Test
+    fun `sign-out waits for a registration's setup held before its credential write`() = runTest {
+        val release = CompletableDeferred<Unit>()
+        registrationSetup.launch(backgroundScope) {
+            release.await()
+            steps += "setupSavedCredentials"
+        }
+        val vm = viewModel()
+
+        vm.effects.test {
+            vm.onDeleteConfirmed()
+            advanceTimeBy(5_000)
+            coVerify(exactly = 0) { accountRepository.clearPhone() }
+            verify(exactly = 0) { cloudAuthentication.signOut(any()) }
+
+            release.complete(Unit)
+            advanceUntilIdle()
+            assertEquals(SettingsEffect.SignedOut(deletedData = true), awaitItem())
+        }
+        // The setup's write came first; the sign-out, after it, is the last word.
+        assertEquals("setupSavedCredentials", steps.first())
+        coVerify(exactly = 1) { accountRepository.clearPhone() }
     }
 
     @Test

@@ -268,15 +268,19 @@ class ScreenshotService :
     private var stopRequested = false
 
     /**
-     * Launches a capture writer in [coroutineScope], counted in
-     * [CaptureStateRepository.captureIdle] from now until it ends, cancelled included.
+     * Launches something that writes capture data (screenshot, marker, session or segment rows,
+     * OCR, the capture loop itself) in [scope], counted in [CaptureStateRepository.captureIdle]
+     * from now until it ends, cancelled included. Every such write the service launches goes
+     * through here, including those on the app scope that outlive the service. Log rows do not:
+     * they are not research data and a sign-out does not delete them.
      */
     private fun trackedCaptureWrite(
         context: kotlin.coroutines.CoroutineContext = kotlin.coroutines.EmptyCoroutineContext,
+        scope: CoroutineScope = coroutineScope,
         block: suspend CoroutineScope.() -> Unit
     ): Job {
         captureState.beginCaptureWrite()
-        return coroutineScope.launch(context, block = block).also { job ->
+        return scope.launch(context, block = block).also { job ->
             job.invokeOnCompletion { captureState.endCaptureWrite() }
         }
     }
@@ -1021,7 +1025,9 @@ class ScreenshotService :
         }
     }
 
-    private fun launchCaptureLoop(): Job = coroutineScope.launch {
+    // Counted until it has unwound after a cancel, so a destroy does not look idle while a
+    // screenshot is still being taken.
+    private fun launchCaptureLoop(): Job = trackedCaptureWrite {
         while (isActive) {
             try {
                 screenshotJob = launch(errorHandler) {
@@ -1324,7 +1330,7 @@ class ScreenshotService :
 
             try {
                 // Tracked so a Stop can wait for the row before it segments and runs OCR.
-                val insert = appScope.launch(ioDispatcher) {
+                val insert = trackedCaptureWrite(ioDispatcher, scope = appScope) {
                     withTimeout(3000) {
                         screenCollectorSvc.add(screenshotData)
                     }
@@ -1506,12 +1512,11 @@ class ScreenshotService :
         // After a Stop the session is already saved with USER_STOP. Saving again would add a
         // second row for the same sessionId, because session rows use generated keys.
         if (!sessionSavedByUserStop) {
-            captureState.beginCaptureWrite()
-            appScope.launch(ioDispatcher) {
+            trackedCaptureWrite(ioDispatcher, scope = appScope) {
                 saveSessionSegmentsInBackground()
                 sessionRepository.buildCurrentSession(framesPerSecondConst, "SERVICE_DESTROYED")
                 sessionRepository.saveSession(sessionRepository.currentSession)
-            }.invokeOnCompletion { captureState.endCaptureWrite() }
+            }
         }
 
         stopCapturing()
@@ -1543,7 +1548,7 @@ class ScreenshotService :
         if (!RecordingState.isExpected(this)) return
         val markerSessionId = captureState.sessionId
         val eventTime = Instant.now()
-        val job = coroutineScope.launch(Dispatchers.IO) {
+        val job = trackedCaptureWrite(Dispatchers.IO) {
             try {
                 val appInfo = withContext(Dispatchers.Default) {
                     getForegroundTaskPackageName(this@ScreenshotService)
@@ -1668,7 +1673,7 @@ class ScreenshotService :
 
         // Segments are built at the start of beginOcr() (AC-1043), not here, so a screen-off
         // does not build them twice.
-        coroutineScope.launch(Dispatchers.IO) {
+        trackedCaptureWrite(Dispatchers.IO) {
             sessionRepository.buildCurrentSession(framesPerSecondConst, reason)
             sessionRepository.saveSession(sessionRepository.currentSession)
             captureState.startNewSessionId()

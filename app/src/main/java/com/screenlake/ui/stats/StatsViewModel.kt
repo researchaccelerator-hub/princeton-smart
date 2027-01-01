@@ -2,7 +2,6 @@ package com.screenlake.ui.stats
 
 import android.content.Context
 import androidx.lifecycle.ViewModel
-import androidx.lifecycle.asFlow
 import androidx.lifecycle.viewModelScope
 import com.screenlake.data.model.AppStat
 import com.screenlake.data.model.ScreenshotCounts
@@ -143,8 +142,7 @@ class StatsViewModel @Inject constructor(
             .let { busy -> combine(busy, uploadTapped) { b, tapped -> b || tapped } }
     }
 
-    private val hasUploadLog = WorkerProgressManager.progressUpdates.asFlow().map { !it.isNullOrBlank() }
-        .onStart { emit(false) }
+    private val hasUploadLog = WorkerProgressManager.progressUpdates.map { it.isNotBlank() }
 
     val state: StateFlow<StatsUiState> = combine(
         combine(stats, byApp, captureState.status) { s, apps, status -> Triple(s.counts, apps, status) },

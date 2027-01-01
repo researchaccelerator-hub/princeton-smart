@@ -57,7 +57,7 @@ class ScreenshotStatsFragment : Fragment() {
         }
         binding.btnUploadData.setOnClickListener { viewModel.onUploadClicked() }
         binding.tvViewUploadProgress.setOnClickListener {
-            showUploadProgressDialog(WorkerProgressManager.progressUpdates.value.orEmpty())
+            showUploadProgressDialog(WorkerProgressManager.progressUpdates.value)
         }
 
         viewLifecycleOwner.lifecycleScope.launch {
@@ -125,13 +125,18 @@ class ScreenshotStatsFragment : Fragment() {
         val logsTextView = dialogBinding.tvUploadLogs
         logsTextView.isVerticalScrollBarEnabled = true
         logsTextView.text = logs
-        WorkerProgressManager.progressUpdates.observe(viewLifecycleOwner) { logString ->
-            updateLogDisplay(logsTextView, logString)
+        // Follows the log while the dialog is open and the screen started; each dialog's
+        // collection ends with it (an observer used to stay for the view's whole life).
+        val following = viewLifecycleOwner.lifecycleScope.launch {
+            viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                WorkerProgressManager.progressUpdates.collect { updateLogDisplay(logsTextView, it) }
+            }
         }
         AlertDialog.Builder(requireContext())
             .setTitle(R.string.upload_progress_title)
             .setView(dialogBinding.root)
             .setPositiveButton(R.string.common_ok_uppercase, null)
+            .setOnDismissListener { following.cancel() }
             .show()
     }
 

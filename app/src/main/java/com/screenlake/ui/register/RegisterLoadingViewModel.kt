@@ -12,7 +12,7 @@ import com.screenlake.data.repository.AccountRepository
 import com.screenlake.data.repository.AmplifyRepository
 import com.screenlake.data.repository.UserRepository
 import com.screenlake.di.ApplicationScope
-import com.screenlake.recorder.authentication.CloudAuthentication
+import com.screenlake.recorder.authentication.AuthRepository
 import com.screenlake.recorder.authentication.CredentialStore
 import com.screenlake.recorder.utilities.BaseUtility
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -34,7 +34,7 @@ sealed interface RegisterLoadingEffect {
 
 /**
  * The screen shown while a new account is set up (AC-1557 step 5.1): saves the participant and
- * their credentials, signs them in, then opens the info screen once, when setup finishes or after
+ * their credentials, signs them in (awaited), then opens the info screen once, when setup finishes or after
  * [TIMEOUT_MS], whichever comes first.
  */
 @HiltViewModel
@@ -44,7 +44,7 @@ class RegisterLoadingViewModel @Inject constructor(
     private val userRepository: UserRepository,
     private val accountRepository: AccountRepository,
     private val credentialStore: CredentialStore,
-    private val cloudAuthentication: CloudAuthentication,
+    private val authRepository: AuthRepository,
     @ApplicationScope private val appScope: CoroutineScope,
     private val registrationSetup: RegistrationSetup
 ) : ViewModel() {
@@ -114,8 +114,12 @@ class RegisterLoadingViewModel @Inject constructor(
         PreferenceManager.getDefaultSharedPreferences(context).edit {
             putBoolean(context.getString(R.string.limit_data_usage), true)
         }
-        user.email?.let { credentialStore.storeCredentials(it, password) }
-        cloudAuthentication.autoSignIn()
+        val email = user.email ?: return
+        credentialStore.storeCredentials(email, password)
+        // Awaited here, not fired off (as CloudAuthentication.autoSignIn does), so the setup job
+        // that a later login waits for (RegistrationSetup) includes the sign-in.
+        val result = authRepository.signIn(email, password)
+        Timber.tag(TAG).d("Sign-in after registration: %s", result.javaClass.simpleName)
     }
 
     private suspend fun openInfo() {

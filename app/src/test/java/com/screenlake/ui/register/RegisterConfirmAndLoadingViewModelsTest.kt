@@ -13,8 +13,8 @@ import com.screenlake.data.repository.AmplifyRepository
 import com.screenlake.data.repository.UserRepository
 import com.screenlake.recorder.authentication.AuthRepository
 import com.screenlake.recorder.authentication.AuthResult
-import com.screenlake.recorder.authentication.CloudAuthentication
 import com.screenlake.recorder.authentication.CredentialStore
+import com.screenlake.recorder.authentication.SignInResult
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
@@ -26,6 +26,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
@@ -58,7 +59,7 @@ class RegisterConfirmAndLoadingViewModelsTest {
     private val userRepository = mockk<UserRepository>(relaxed = true)
     private val accountRepository = mockk<AccountRepository>(relaxed = true)
     private val credentialStore = mockk<CredentialStore>(relaxed = true)
-    private val cloudAuthentication = mockk<CloudAuthentication>(relaxed = true)
+    private val registrationSetup = RegistrationSetup()
     private var heldEmail = "new@b.com"
 
     /** The app's scope; it outlives the loading screen's ViewModel. */
@@ -69,6 +70,7 @@ class RegisterConfirmAndLoadingViewModelsTest {
         // Main shares runTest's scheduler, so the screens' delays run in virtual time.
         Dispatchers.setMain(StandardTestDispatcher())
         every { amplifyRepository.email } answers { heldEmail }
+        coEvery { authRepository.signIn(any(), any()) } returns SignInResult.Done("done")
         every { amplifyRepository.email = any() } answers { heldEmail = firstArg() }
         every { amplifyRepository.code } returns "123456"
         every { amplifyRepository.password } returns "Abcdef1!"
@@ -94,9 +96,9 @@ class RegisterConfirmAndLoadingViewModelsTest {
         userRepository,
         accountRepository,
         credentialStore,
-        cloudAuthentication,
+        authRepository,
         appScope,
-        RegistrationSetup()
+        registrationSetup
     ).apply { deviceUser = { email, code -> UserEntity(email = email, emailHash = code) } }
 
     // Confirm email
@@ -183,7 +185,7 @@ class RegisterConfirmAndLoadingViewModelsTest {
             userRepository.insertUser(match { it.email == "new@b.com" && it.emailHash == "123456" })
         }
         verify(exactly = 1) { credentialStore.storeCredentials("new@b.com", "Abcdef1!") }
-        verify(exactly = 1) { cloudAuthentication.autoSignIn() }
+        coVerify(exactly = 1) { authRepository.signIn("new@b.com", "Abcdef1!") }
         assertTrue(
             PreferenceManager.getDefaultSharedPreferences(
                 context
@@ -234,8 +236,29 @@ class RegisterConfirmAndLoadingViewModelsTest {
         advanceUntilIdle()
 
         verify(exactly = 1) { credentialStore.storeCredentials("new@b.com", "Abcdef1!") }
-        verify(exactly = 1) { cloudAuthentication.autoSignIn() }
+        coVerify(exactly = 1) { authRepository.signIn("new@b.com", "Abcdef1!") }
         app.cancel()
+    }
+
+    @Test
+    fun `a login after registration waits for setup's sign-in to finish`() = runTest {
+        val signIn = CompletableDeferred<SignInResult>()
+        coEvery { authRepository.signIn("new@b.com", any()) } coAnswers { signIn.await() }
+        val vm = loadingViewModel()
+        vm.start()
+        advanceTimeBy(10_001)
+        runCurrent()
+        coVerify(exactly = 1) { authRepository.signIn("new@b.com", "Abcdef1!") }
+
+        // The participant goes back and logs in while setup's sign-in is still running.
+        val login = launch { registrationSetup.finishOrStop() }
+        advanceTimeBy(5_000)
+        assertFalse(login.isCompleted)
+
+        signIn.complete(SignInResult.Done("done"))
+        runCurrent()
+        advanceUntilIdle()
+        assertTrue(login.isCompleted)
     }
 
     @Test
@@ -250,6 +273,9 @@ class RegisterConfirmAndLoadingViewModelsTest {
             assertEquals(RegisterLoadingEffect.OpenInfo, awaitItem())
 
             insert.complete(Unit)
+            // Setup runs in the background scope: runCurrent resumes it (advanceUntilIdle alone
+            // would not), so it reaches its own OpenInfo, which must not be sent again.
+            runCurrent()
             advanceUntilIdle()
             expectNoEvents()
         }

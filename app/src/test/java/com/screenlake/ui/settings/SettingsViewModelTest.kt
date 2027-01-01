@@ -25,6 +25,7 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -106,7 +107,8 @@ class SettingsViewModelTest {
             assertEquals(SettingsEffect.SignedOut(deletedData = false), awaitItem())
         }
         verify(exactly = 1) { cloudAuthentication.signOut(isLoggedOut) }
-        assertEquals(listOf("loggedIn=false", "clearRecording", "stopRecording"), steps)
+        // Recording stops first; the account is signed out only after the data step.
+        assertEquals(listOf("clearRecording", "stopRecording", "loggedIn=false"), steps)
         coVerify(exactly = 1) { accountRepository.signOutKeepingData(user) }
         coVerify(exactly = 1) { logRepository.saveLog("MANUAL_LOGOUT_DATA_RETAINED", "") }
         coVerify(exactly = 0) { accountRepository.clearPhone() }
@@ -123,9 +125,10 @@ class SettingsViewModelTest {
             advanceUntilIdle()
             assertEquals(SettingsEffect.SignedOut(deletedData = true), awaitItem())
         }
+        // Fail closed: the data goes before the sign-out.
         coVerifyOrder {
-            cloudAuthentication.signOut(isLoggedOut)
             accountRepository.clearPhone()
+            cloudAuthentication.signOut(isLoggedOut)
         }
         coVerify(exactly = 0) { accountRepository.signOutKeepingData(any()) }
     }
@@ -145,16 +148,65 @@ class SettingsViewModelTest {
     }
 
     @Test
-    fun `a failure clearing the data still leaves the signed-in screens`() = runTest {
-        coEvery { accountRepository.clearPhone() } throws IllegalStateException("disk")
+    fun `a failure deleting the data keeps the participant signed in, with Retry`() = runTest {
+        coEvery { accountRepository.clearPhone() } throws IllegalStateException("screenshot delete failed")
         val vm = viewModel()
 
         vm.effects.test {
             vm.onDeleteConfirmed()
             advanceUntilIdle()
+            expectNoEvents()
+        }
+        assertEquals(true, vm.state.value.failedSignOutDeletingData)
+        assertFalse(vm.state.value.signingOut)
+        verify(exactly = 0) { cloudAuthentication.signOut(any()) }
+        assertFalse("still marked logged in", "loggedIn=false" in steps)
+        // The exception type only, no message.
+        verify { logRepository.saveLogInBackground("SIGN_OUT_DATA_STEP_FAILED", "IllegalStateException") }
+    }
+
+    @Test
+    fun `a failure recording whose data it is keeps the participant signed in`() = runTest {
+        coEvery { accountRepository.signOutKeepingData(any()) } throws IllegalStateException("user delete failed")
+        val vm = viewModel()
+
+        vm.effects.test {
+            vm.onKeepDataChosen()
+            advanceUntilIdle()
+            expectNoEvents()
+        }
+        assertEquals(false, vm.state.value.failedSignOutDeletingData)
+        verify(exactly = 0) { cloudAuthentication.signOut(any()) }
+    }
+
+    @Test
+    fun `Retry runs the same sign-out again, and it can then finish`() = runTest {
+        coEvery { accountRepository.clearPhone() } throws IllegalStateException("disk") andThen Unit
+        val vm = viewModel()
+
+        vm.effects.test {
+            vm.onDeleteConfirmed()
+            advanceUntilIdle()
+            vm.onRetrySignOut()
+            advanceUntilIdle()
             assertEquals(SettingsEffect.SignedOut(deletedData = true), awaitItem())
         }
-        verify { logRepository.saveLogInBackground("Exception", any()) }
+        assertNull(vm.state.value.failedSignOutDeletingData)
+        verify(exactly = 1) { cloudAuthentication.signOut(isLoggedOut) }
+    }
+
+    @Test
+    fun `closing the error leaves the participant signed in and the screen usable`() = runTest {
+        coEvery { accountRepository.signOutKeepingData(any()) } throws IllegalStateException("db")
+        val vm = viewModel()
+        vm.onKeepDataChosen()
+        advanceUntilIdle()
+
+        vm.onSignOutErrorDismissed()
+        vm.onLogoutClicked()
+
+        assertNull(vm.state.value.failedSignOutDeletingData)
+        assertEquals(SignOutDialog.CHOICE, vm.state.value.dialog)
     }
 
     @Test

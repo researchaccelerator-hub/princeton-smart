@@ -42,7 +42,12 @@ enum class SignOutDialog {
 data class SettingsUiState(
     val dialog: SignOutDialog? = null,
     /** Signing out: a loading dialog shows and the choice cannot be made again. */
-    val signingOut: Boolean = false
+    val signingOut: Boolean = false,
+    /**
+     * A data step of the sign-out failed, so the participant is still signed in. The error shows
+     * with Retry; the value is whether the failed sign-out was deleting the data.
+     */
+    val failedSignOutDeletingData: Boolean? = null
 )
 
 sealed interface SettingsEffect {
@@ -101,6 +106,17 @@ class SettingsViewModel @Inject constructor(
 
     fun onDeleteConfirmed() = signOut(deleteLocalData = true)
 
+    /** Retry after a failed sign-out, with the same choice. */
+    fun onRetrySignOut() {
+        val deleting = _state.value.failedSignOutDeletingData ?: return
+        signOut(deleting)
+    }
+
+    /** The failed sign-out's error was closed without retrying: the participant stays signed in. */
+    fun onSignOutErrorDismissed() {
+        _state.update { it.copy(failedSignOutDeletingData = null) }
+    }
+
     /** [dialog] was closed without a choice (Cancel, Back or a tap outside). */
     fun onDialogDismissed(dialog: SignOutDialog) {
         _state.update { if (it.dialog == dialog) it.copy(dialog = null) else it }
@@ -118,10 +134,12 @@ class SettingsViewModel @Inject constructor(
         if (_state.value.signingOut) return
         _state.value = SettingsUiState(signingOut = true)
         viewModelScope.launch {
-            cloudAuthentication.signOut(isLoggedOut())
-            markLoggedIn(false)
+            // Recording stops first, so nothing new is captured while the data is dealt with.
             clearRecordingState()
             stopRecordingIfRunning()
+            // Fail closed: the data steps come before the sign-out, and if one fails the
+            // participant stays signed in. Signing out with the old participant's rows or user row
+            // left behind could let them be packaged under the next account.
             try {
                 if (deleteLocalData) {
                     accountRepository.clearPhone()
@@ -134,10 +152,14 @@ class SettingsViewModel @Inject constructor(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                // The participant is already signed out; leave the signed-in screens anyway.
-                Timber.tag(TAG).e(e, "Sign-out's data step failed")
-                logRepository.saveLogInBackground("Exception", e.stackTraceToString())
+                // The exception type only: its message could name files or the participant.
+                Timber.tag(TAG).e("Sign-out's data step failed (%s); still signed in", e.javaClass.simpleName)
+                logRepository.saveLogInBackground("SIGN_OUT_DATA_STEP_FAILED", e.javaClass.simpleName)
+                _state.value = SettingsUiState(failedSignOutDeletingData = deleteLocalData)
+                return@launch
             }
+            cloudAuthentication.signOut(isLoggedOut())
+            markLoggedIn(false)
             delay(SIGN_OUT_PAUSE_MS)
             _effects.send(SettingsEffect.SignedOut(deleteLocalData))
         }

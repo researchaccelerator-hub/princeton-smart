@@ -46,6 +46,7 @@ class SettingsFragment : PreferenceFragmentCompat() {
     private var signOutDialog: AlertDialog? = null
     private var shownDialog: SignOutDialog? = null
     private var loadingDialog: AlertDialog? = null
+    private var errorDialog: AlertDialog? = null
 
     private val preferenceChangeListener =
         SharedPreferences.OnSharedPreferenceChangeListener { prefs, key ->
@@ -129,6 +130,23 @@ class SettingsFragment : PreferenceFragmentCompat() {
             closeSignOutDialog()
             state.dialog?.let(::showSignOutDialog)
         }
+        if (state.failedSignOutDeletingData != null && errorDialog == null) {
+            errorDialog = AlertDialog.Builder(requireContext())
+                .setIcon(android.R.drawable.ic_dialog_alert)
+                .setTitle(R.string.logout)
+                .setMessage(R.string.sign_out_failed)
+                .setPositiveButton(R.string.retry) { _, _ -> viewModel.onRetrySignOut() }
+                .setNegativeButton(R.string.cancel) { _, _ -> viewModel.onSignOutErrorDismissed() }
+                .setOnCancelListener { viewModel.onSignOutErrorDismissed() }
+                .show()
+        } else if (state.failedSignOutDeletingData == null) {
+            errorDialog?.dismiss()
+            errorDialog = null
+        }
+        if (!state.signingOut) {
+            loadingDialog?.dismiss()
+            loadingDialog = null
+        }
         if (state.signingOut && loadingDialog == null) {
             loadingDialog = AlertDialog.Builder(requireContext())
                 .setView(layoutInflater.inflate(R.layout.loading, null))
@@ -195,6 +213,8 @@ class SettingsFragment : PreferenceFragmentCompat() {
         closeSignOutDialog()
         loadingDialog?.dismiss()
         loadingDialog = null
+        errorDialog?.dismiss()
+        errorDialog = null
         super.onDestroyView()
     }
 

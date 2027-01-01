@@ -24,7 +24,9 @@ data class RestrictedApp(
     var isAuthRestricted: Boolean = false,
     var iconDrawable: Drawable? = null,
     var isHeader: Boolean? = false,
-    var id: Int? = null
+    var id: Int? = null,
+    /** Screen only: the app's toggle is being saved, so its switch is disabled. */
+    var isSaving: Boolean = false
 ) {
     constructor() : this(
         "",

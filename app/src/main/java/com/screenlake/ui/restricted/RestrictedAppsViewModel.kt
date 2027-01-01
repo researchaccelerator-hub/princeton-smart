@@ -27,8 +27,10 @@ import timber.log.Timber
 /** What the restricted apps screen shows. */
 data class RestrictedAppsUiState(
     val loading: Boolean = true,
-    /** Installed apps, by name; a checked box means the app is recorded. */
-    val apps: List<RestrictedApp> = emptyList()
+    /** Installed apps, by name, as saved; a checked box means the app is recorded. */
+    val apps: List<RestrictedApp> = emptyList(),
+    /** Apps whose toggle is being saved; their switches are disabled meanwhile. */
+    val savingPackages: Set<String> = emptySet()
 )
 
 sealed interface RestrictedAppsEffect {
@@ -38,7 +40,7 @@ sealed interface RestrictedAppsEffect {
 
 /**
  * The restricted apps screen (AC-1557 step 5.1): the installed apps, each with a switch for whether
- * it is recorded. The list follows the saved rows, so it stays right after each toggle.
+ * it is recorded. The list shows only the saved rows; a switch is disabled while its toggle saves.
  */
 @HiltViewModel
 class RestrictedAppsViewModel @Inject constructor(
@@ -56,24 +58,8 @@ class RestrictedAppsViewModel @Inject constructor(
     /** The saved rows, as last read. */
     private var saved: List<RestrictedApp>? = null
 
-    /**
-     * A choice not yet seen in the saved rows. [savedAfterReading] is set when its write returns:
-     * the number of readings of the rows begun by then.
-     */
-    private data class PendingChoice(val restricted: Boolean, val requestId: Long, val savedAfterReading: Long? = null)
-
-    /**
-     * Choices not yet seen in the saved rows, by package. They are shown over the saved rows, so
-     * an older reading of the rows cannot show an older choice. An entry goes when its save fails,
-     * or, once its write has returned, when a reading begun after that shows its value: matching
-     * the value alone could be a reading taken before the write. Used on the main thread only.
-     */
-    private val pending = mutableMapOf<String, PendingChoice>()
-    private var nextRequestId = 0L
-
-    /** Readings of the saved rows begun so far, and the one [saved] comes from. */
-    private var readingsBegun = 0L
-    private var savedReading = 0L
+    /** Packages whose toggle is being saved: their switches are off until it finishes. Main thread only. */
+    private val saving = mutableSetOf<String>()
 
     /** Icons by package, loaded once: looking them up is slow. Guarded by itself. */
     private val icons = mutableMapOf<String, Drawable?>()
@@ -91,25 +77,22 @@ class RestrictedAppsViewModel @Inject constructor(
             // collectLatest: a newer reading cancels the mapping of an older one still loading
             // icons, so an older reading can never land after a newer one.
             repository.allApps.collectLatest { rows ->
-                val reading = ++readingsBegun
                 saved = withContext(ioDispatcher) { rowsToShow(rows) }
-                savedReading = reading
-                dropConfirmedChoices()
                 publish()
             }
         }
     }
 
     /**
-     * Switches whether [app] is recorded. The screen changes at once; the saved row, and from it the
-     * capture filter, follow in order (see [RestrictedAppRepository.saveUserRestriction]).
+     * Switches whether [app] is recorded. The switch shows only the saved value: it is disabled
+     * while the save runs (a local write, so briefly) and the saved row then shows the change.
      */
     fun onAppToggled(app: RestrictedApp) {
         val packageName = app.packageName ?: return
-        val current = _state.value.apps.firstOrNull { it.packageName == packageName } ?: return
+        if (packageName in saving) return
+        val current = saved?.firstOrNull { it.packageName == packageName } ?: return
         val toggled = current.copy(isUserRestricted = !current.isUserRestricted)
-        val requestId = nextRequestId++
-        pending[packageName] = PendingChoice(toggled.isUserRestricted, requestId)
+        saving += packageName
         publish()
         viewModelScope.launch {
             val savedOk = try {
@@ -120,43 +103,21 @@ class RestrictedAppsViewModel @Inject constructor(
             } catch (e: Exception) {
                 Timber.tag(TAG).e(e, "Could not save the app's restriction")
                 false
+            } finally {
+                saving -= packageName
             }
-            // Only the latest choice for the app counts; an earlier one finishing must not uncover
-            // an older value while a later one is still being saved.
-            val latest = pending[packageName]?.takeIf { it.requestId == requestId }
-            if (latest != null) {
-                // A failed choice goes, so the saved value shows again. A saved one stays until a
-                // reading of the rows shows it.
-                if (savedOk) {
-                    pending[packageName] = latest.copy(savedAfterReading = readingsBegun)
-                } else {
-                    pending.remove(packageName)
-                }
-            }
-            dropConfirmedChoices()
             publish()
             if (!savedOk) _effects.send(RestrictedAppsEffect.SaveFailed)
         }
     }
 
-    /** Drops saved choices shown by the rows as last read, when that reading began after the write. */
-    private fun dropConfirmedChoices() {
-        val rows = saved ?: return
-        pending.entries.removeAll { (packageName, choice) ->
-            val savedAfter = choice.savedAfterReading ?: return@removeAll false
-            savedReading > savedAfter &&
-                rows.any { it.packageName == packageName && it.isUserRestricted == choice.restricted }
-        }
-    }
-
-    /** Shows the saved rows, with the choices not yet seen in them over them. */
+    /** Shows the saved rows, with the switches being saved disabled. */
     private fun publish() {
         val rows = saved ?: return
         _state.value = RestrictedAppsUiState(
             loading = false,
-            apps = rows.map { app ->
-                pending[app.packageName]?.let { app.copy(isUserRestricted = it.restricted) } ?: app
-            }
+            apps = rows.map { app -> if (app.packageName in saving) app.copy(isSaving = true) else app },
+            savingPackages = saving.toSet()
         )
     }
 

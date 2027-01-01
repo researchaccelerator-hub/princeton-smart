@@ -114,7 +114,7 @@ class RestrictedAppsViewModelTest {
     }
 
     @Test
-    fun `a toggle shows at once and saves a copy with the switched restriction`() {
+    fun `a toggle saves a copy with the switched restriction, and the saved row drives the switch`() {
         installed("com.a")
         rows.value = listOf(row("Alpha", "com.a", restricted = false, id = 7))
         val vm = viewModel()
@@ -122,99 +122,32 @@ class RestrictedAppsViewModelTest {
 
         vm.onAppToggled(shown)
 
-        assertTrue(vm.state.value.apps.single().isUserRestricted)
-        assertFalse("the shown row is not changed in place", shown.isUserRestricted)
         coVerify(exactly = 1) { dao.updateRestrictedApp(7, true) }
-    }
-
-    @Test
-    fun `two quick toggles save in order and end where the participant left them`() {
-        installed("com.a")
-        rows.value = listOf(row("Alpha", "com.a"))
-        val firstSave = CompletableDeferred<Unit>()
-        val saved = mutableListOf<Boolean>()
-        coEvery { dao.updateRestrictedApp(any(), any()) } coAnswers {
-            saved += secondArg<Boolean>()
-            if (saved.size == 1) firstSave.await()
-        }
-        val vm = viewModel()
-
-        vm.onAppToggled(vm.state.value.apps.single())
-        vm.onAppToggled(vm.state.value.apps.single())
-        firstSave.complete(Unit)
-
+        assertFalse("the shown row is not changed in place", shown.isUserRestricted)
+        // Nothing optimistic: the switch shows the saved value until a reading shows the change.
         assertFalse(vm.state.value.apps.single().isUserRestricted)
-        assertEquals(listOf(true, false), saved)
-    }
-
-    @Test
-    fun `an earlier save's reading cannot show an older choice while a later one is saving`() {
-        installed("com.a")
-        rows.value = listOf(row("Alpha", "com.a"))
-        val firstSave = CompletableDeferred<Unit>()
-        val secondSave = CompletableDeferred<Unit>()
-        var saves = 0
-        coEvery { dao.updateRestrictedApp(any(), any()) } coAnswers {
-            if (++saves == 1) firstSave.await() else secondSave.await()
-        }
-        val vm = viewModel()
-
-        vm.onAppToggled(vm.state.value.apps.single()) // off
-        vm.onAppToggled(vm.state.value.apps.single()) // back on
-        firstSave.complete(Unit)
-        // The rows as the first save left them arrive while the second is still saving.
-        rows.value = listOf(row("Alpha", "com.a", restricted = true))
-
-        assertFalse(vm.state.value.apps.single().isUserRestricted)
-
-        secondSave.complete(Unit)
-        rows.value = listOf(row("Alpha", "com.a", restricted = false))
-        assertFalse(vm.state.value.apps.single().isUserRestricted)
-    }
-
-    @Test
-    fun `a saved choice stays shown until a reading of the rows shows it`() {
-        installed("com.a")
-        rows.value = listOf(row("Alpha", "com.a"))
-        val vm = viewModel()
-
-        vm.onAppToggled(vm.state.value.apps.single())
-        // The save has returned; an older reading of the rows still arrives afterwards.
-        // (A new timestamp, so it is a new emission: the id is not part of a row's equality.)
-        rows.value = listOf(
-            RestrictedAppPersistentEntity("Alpha", "com.a", false, timestamp = "older").apply {
-                id = "com.a".hashCode()
-            }
-        )
+        rows.value = listOf(row("Alpha", "com.a", restricted = true, id = 7))
         assertTrue(vm.state.value.apps.single().isUserRestricted)
-
-        // A reading that shows the choice ends it; later readings are shown as they are.
-        rows.value = listOf(row("Alpha", "com.a", restricted = true))
-        rows.value = listOf(row("Alpha", "com.a", restricted = false))
-        assertFalse(vm.state.value.apps.single().isUserRestricted)
     }
 
     @Test
-    fun `saves that finish before any new reading are not ended by a reading from before them`() {
-        installed("com.a")
-        rows.value = listOf(row("Alpha", "com.a"))
+    fun `the switch is disabled while its save runs, and taps meanwhile are ignored`() {
+        installed("com.a", "com.b")
+        rows.value = listOf(row("Alpha", "com.a"), row("Beta", "com.b"))
+        val save = CompletableDeferred<Unit>()
+        coEvery { dao.updateRestrictedApp(any(), any()) } coAnswers { save.await() }
         val vm = viewModel()
 
-        // On, then off again: both saves finish while the last reading still shows the first
-        // value (off), which equals the latest choice but was taken before the writes.
-        vm.onAppToggled(vm.state.value.apps.single())
-        vm.onAppToggled(vm.state.value.apps.single())
-        assertFalse(vm.state.value.apps.single().isUserRestricted)
+        vm.onAppToggled(vm.state.value.apps.first())
+        assertEquals(setOf("com.a"), vm.state.value.savingPackages)
+        assertTrue(vm.state.value.apps.first().isSaving)
+        assertFalse("other apps stay usable", vm.state.value.apps.last().isSaving)
+        vm.onAppToggled(vm.state.value.apps.first())
+        coVerify(exactly = 1) { dao.updateRestrictedApp(any(), any()) }
 
-        // The first write's reading (on) arrives late: the latest choice still shows.
-        rows.value = listOf(row("Alpha", "com.a", restricted = true))
-        assertFalse(vm.state.value.apps.single().isUserRestricted)
-
-        // The second write's reading shows it, and ends it.
-        rows.value = listOf(row("Alpha", "com.a", restricted = false))
-        assertFalse(vm.state.value.apps.single().isUserRestricted)
-        rows.value = listOf(row("Alpha", "com.a", restricted = true))
-        assertTrue("shown as read once the choice is confirmed", vm.state.value.apps.single().isUserRestricted)
+        save.complete(Unit)
+        assertEquals(emptySet<String>(), vm.state.value.savingPackages)
+        assertFalse(vm.state.value.apps.first().isSaving)
     }
 
     @Test
@@ -229,6 +162,7 @@ class RestrictedAppsViewModelTest {
             assertEquals(RestrictedAppsEffect.SaveFailed, awaitItem())
         }
         assertFalse(vm.state.value.apps.single().isUserRestricted)
+        assertFalse("usable again", vm.state.value.apps.single().isSaving)
     }
 
     @Test

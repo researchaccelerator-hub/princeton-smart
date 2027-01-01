@@ -28,12 +28,12 @@ class TrackingManager @Inject constructor(
         }
     }
 
-    // Handle the accessibility event
-    fun handleAccessibilityNode(event: AccessibilityNodeInfo) {
+    // Handle the screen's node tree; [generation] as in EventHandler.handleEvent.
+    fun handleAccessibilityNode(event: AccessibilityNodeInfo, generation: Long? = null) {
         // Iterate through each event handler and pass the event
         for (handler in eventHandlers) {
             if (handler.canHandleEvent(event)) {
-                handler.handleEvent(event)
+                handler.handleEvent(event, generation)
             }
         }
     }

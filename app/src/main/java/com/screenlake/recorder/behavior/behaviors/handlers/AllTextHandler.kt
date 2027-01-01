@@ -43,11 +43,11 @@ class AllTextHandler @Inject constructor(
 
     override fun canHandleEvent(event: AccessibilityNodeInfo): Boolean = true
 
-    override fun handleEvent(event: AccessibilityNodeInfo) {
-        extractTextFromRoot(event)
+    override fun handleEvent(event: AccessibilityNodeInfo, generation: Long?) {
+        extractTextFromRoot(event, generation)
     }
 
-    private fun extractTextFromRoot(rootNode: AccessibilityNodeInfo?) {
+    private fun extractTextFromRoot(rootNode: AccessibilityNodeInfo?, generation: Long?) {
         Timber.tag("AccessibilityEvent").d("Getting screen components.")
 
         if (rootNode != null) {
@@ -67,10 +67,10 @@ class AllTextHandler @Inject constructor(
             val maxRight = Math.abs(rect.right)
 
             var resultText = mutableListOf<String>()
-            traverseNode(rootNode, result, resultText, maxBot, maxRight)
+            traverseNode(rootNode, result, resultText, maxBot, maxRight, generation)
             rootNode.recycle()
 
-            handleScreenText(result, resultText, packageName, currentTime)
+            handleScreenText(result, resultText, packageName, currentTime, generation)
         }
     }
 
@@ -78,7 +78,8 @@ class AllTextHandler @Inject constructor(
         result: MutableList<AccessibilityEventEntity>,
         resultText: MutableList<String>,
         packageName: String,
-        currentTime: Long
+        currentTime: Long,
+        generation: Long?
     ) {
         val joinedText = resultText.joinToString()
 
@@ -93,7 +94,8 @@ class AllTextHandler @Inject constructor(
                     eventTime = currentTime,
                     eventType = "SCREEN_TEXT",
                     accessibilitySessionId = TouchAccessibilityService.appAccessibilitySessionId
-                )
+                ),
+                generation
             )
         }
     }
@@ -103,7 +105,8 @@ class AllTextHandler @Inject constructor(
         result: MutableList<AccessibilityEventEntity>,
         resultText: MutableList<String>,
         maxBot: Int,
-        maxRight: Int
+        maxRight: Int,
+        generation: Long?
     ) {
         if (node.childCount == 0) {
             // Leaf node, retrieve text
@@ -125,7 +128,8 @@ class AllTextHandler @Inject constructor(
                                 packageName = node.packageName.toString(),
                                 accessibilitySessionId = TouchAccessibilityService.appAccessibilitySessionId,
                                 appIntervalId = TouchAccessibilityService.appIntervalId
-                            )
+                            ),
+                            generation
                         )
                         TouchAccessibilityService.prevUrl = currentUrl
                     }
@@ -166,14 +170,14 @@ class AllTextHandler @Inject constructor(
                 val childNode = node.getChild(i)
                 childNode ?: return
 
-                traverseNode(childNode, result, resultText, maxBot, maxRight)
+                traverseNode(childNode, result, resultText, maxBot, maxRight, generation)
                 childNode.recycle()
             }
         }
     }
 
-    fun save(accessibilityEvent: AccessibilityEventEntity) {
-        accessibilityEventRepository.save(accessibilityEvent)
+    fun save(accessibilityEvent: AccessibilityEventEntity, generation: Long? = null) {
+        accessibilityEventRepository.save(accessibilityEvent, generation)
     }
 
     suspend fun save(accessibilityEvents: List<AccessibilityEventEntity>) {

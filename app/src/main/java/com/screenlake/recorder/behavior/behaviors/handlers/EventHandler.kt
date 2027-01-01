@@ -9,7 +9,11 @@ interface EventHandler {
     fun handleEvent(event: AccessibilityEventEntity) {
     }
 
-    fun handleEvent(event: AccessibilityNodeInfo) {
+    /**
+     * [generation]: the participant-data gate's generation when the caller's pass began (see
+     * ParticipantDataGate.generation); writes are dropped if an account change has begun since.
+     */
+    fun handleEvent(event: AccessibilityNodeInfo, generation: Long? = null) {
     }
 
     fun canHandleEvent(event: AccessibilityNodeInfo): Boolean = false

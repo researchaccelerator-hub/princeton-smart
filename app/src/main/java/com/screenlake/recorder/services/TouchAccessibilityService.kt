@@ -342,7 +342,7 @@ class TouchAccessibilityService : AccessibilityService() {
             // Process the active root node if available
             rootInActiveWindow?.let { rootNode ->
                 Timber.d("Processing Accessibility Node at ${TimeUtility.getCurrentTimestamp()}")
-                trackingManager.handleAccessibilityNode(rootNode)
+                trackingManager.handleAccessibilityNode(rootNode, generation)
             }
         }
     }

@@ -12,9 +12,11 @@ import com.amplifyframework.auth.options.AuthSignUpOptions
 import com.amplifyframework.auth.result.AuthSignOutResult
 import com.amplifyframework.auth.result.step.AuthSignInStep
 import com.screenlake.di.ApplicationScope
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlin.coroutines.cancellation.CancellationException
 import kotlin.coroutines.resume
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.async
@@ -110,7 +112,7 @@ class AmplifyAuthRepository @Inject constructor(
 
     override suspend fun signIn(email: String, password: String): SignInResult {
         val generation = signOutGeneration.get()
-        return underSessionLock {
+        return underSessionLock(skipIfAbandoned = true) {
             if (signOutGeneration.get() != generation) return@underSessionLock signedOutMeanwhile()
             val result = signInOnce(email, password)
             if (result !is SignInResult.Failure || result.error !is SignedInException) return@underSessionLock result
@@ -171,7 +173,8 @@ class AmplifyAuthRepository @Inject constructor(
      */
     override suspend fun signOut(): AuthResult {
         signOutGeneration.incrementAndGet()
-        return underSessionLock { signOutLocked() }
+        // A sign-out is carried out even if its caller stops waiting: the participant asked for it.
+        return underSessionLock(skipIfAbandoned = false) { signOutLocked() }
     }
 
     /**
@@ -179,9 +182,29 @@ class AmplifyAuthRepository @Inject constructor(
      * SDK calls in it have answered. A caller that times out or is cancelled only stops waiting:
      * the lock stays held until Amplify is done, so a sign-out or another sign-in never overlaps
      * a sign-in still running in the SDK. Amplify's own network timeouts bound how long that is.
+     *
+     * With [skipIfAbandoned], a job whose caller stopped waiting before the lock was free does
+     * nothing once it gets it, so an abandoned sign-in never runs later with stale credentials.
+     * Once it holds the lock and has started, it runs to the end.
      */
-    private suspend fun <T> underSessionLock(block: suspend () -> T): T =
-        appScope.async { sessionMutex.withLock { block() } }.await()
+    private suspend fun <T> underSessionLock(skipIfAbandoned: Boolean, block: suspend () -> T): T {
+        val abandoned = AtomicBoolean(false)
+        val job = appScope.async {
+            sessionMutex.withLock {
+                if (skipIfAbandoned && abandoned.get()) {
+                    log("The caller stopped waiting before the session lock was free; skipping")
+                    throw CancellationException("Abandoned before it started")
+                }
+                block()
+            }
+        }
+        try {
+            return job.await()
+        } catch (e: CancellationException) {
+            abandoned.set(true)
+            throw e
+        }
+    }
 
     private suspend fun signOutLocked(): AuthResult = when (val result = signOutResult()) {
         is AWSCognitoAuthSignOutResult.FailedSignOut -> AuthResult.Failure(result.exception)

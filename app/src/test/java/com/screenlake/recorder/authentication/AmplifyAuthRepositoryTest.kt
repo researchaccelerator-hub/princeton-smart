@@ -243,6 +243,31 @@ class AmplifyAuthRepositoryTest {
     }
 
     @Test
+    fun `a sign-in whose caller gave up while it waited for the lock never runs`() = runBlocking {
+        // The first sign-in holds the lock: Amplify has not answered it yet.
+        val firstCallback = CompletableDeferred<Consumer<AuthSignInResult>>()
+        every { auth.signIn("first@b.com", any(), any(), any(), any()) } answers { firstCallback.complete(arg(3)) }
+        every { auth.signIn("second@b.com", any(), any(), any(), any()) } answers {
+            error("the abandoned sign-in must not reach Amplify")
+        }
+        val first = async(Dispatchers.Default) { repository.signIn("first@b.com", "pw") }
+        val answerFirst = firstCallback.await()
+
+        // A second sign-in queues behind it, and its caller gives up.
+        val second = async(Dispatchers.Default) { repository.signIn("second@b.com", "old-pw") }
+        delay(100)
+        second.cancel()
+
+        val done = mockk<AuthNextSignInStep>(relaxed = true)
+        every { done.signInStep } returns AuthSignInStep.DONE
+        answerFirst.accept(mockk<AuthSignInResult> { every { nextStep } returns done })
+        assertTrue(first.await() is SignInResult.Done)
+        delay(200)
+
+        verify(exactly = 0) { auth.signIn("second@b.com", any(), any(), any(), any()) }
+    }
+
+    @Test
     fun `a sign-in asked for after a logout waits for it and then goes ahead`() = runBlocking {
         val logoutHeld = CompletableDeferred<Consumer<AuthSignOutResult>>()
         every { auth.signOut(any<Consumer<AuthSignOutResult>>()) } answers { logoutHeld.complete(firstArg()) }

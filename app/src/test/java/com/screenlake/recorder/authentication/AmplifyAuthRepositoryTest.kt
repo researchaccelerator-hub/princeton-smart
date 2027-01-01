@@ -21,11 +21,16 @@ import io.mockk.mockk
 import io.mockk.slot
 import io.mockk.verify
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -34,7 +39,7 @@ import org.junit.Test
 class AmplifyAuthRepositoryTest {
 
     private val auth = mockk<AuthCategoryBehavior>()
-    private val repository = AmplifyAuthRepository(auth)
+    private val repository = AmplifyAuthRepository(auth, CoroutineScope(SupervisorJob() + Dispatchers.Default))
 
     private fun signInAnswers(step: AuthSignInStep) {
         val nextStep = mockk<AuthNextSignInStep>(relaxed = true)
@@ -203,6 +208,38 @@ class AmplifyAuthRepositoryTest {
         // One attempt (refused for the open session), no retry, then the logout's own sign-out.
         verify(exactly = 1) { auth.signIn(any(), any(), any(), any(), any()) }
         assertEquals(2, signOuts)
+    }
+
+    @Test
+    fun `a sign-in the caller gave up on still holds off a logout until Amplify answers`() = runBlocking {
+        // Amplify's sign-in callback is held past the caller's timeout.
+        val signInCallback = CompletableDeferred<Consumer<AuthSignInResult>>()
+        every { auth.signIn(any(), any(), any(), any(), any()) } answers { signInCallback.complete(arg(3)) }
+        var signedOutAfterSignIn = false
+        var signInAnswered = false
+        every { auth.signOut(any<Consumer<AuthSignOutResult>>()) } answers {
+            signedOutAfterSignIn = signInAnswered
+            firstArg<Consumer<AuthSignOutResult>>().accept(AWSCognitoAuthSignOutResult.CompleteSignOut)
+        }
+
+        // The caller (silent re-login) times out and reports UNAVAILABLE.
+        val timedOut = withTimeoutOrNull(200) { repository.signIn("a@b.com", "pw") }
+        assertNull(timedOut)
+        val answer = signInCallback.await()
+
+        val logout = async(Dispatchers.Default) { repository.signOut() }
+        delay(200)
+        assertFalse("the logout must wait for the sign-in still running in Amplify", logout.isCompleted)
+        verify(exactly = 0) { auth.signOut(any<Consumer<AuthSignOutResult>>()) }
+
+        signInAnswered = true
+        val done = mockk<AuthNextSignInStep>(relaxed = true)
+        every { done.signInStep } returns AuthSignInStep.DONE
+        answer.accept(mockk<AuthSignInResult> { every { nextStep } returns done })
+
+        assertSame(AuthResult.Success, logout.await())
+        // The late sign-in finished first, and the logout then signed it out.
+        assertTrue(signedOutAfterSignIn)
     }
 
     @Test

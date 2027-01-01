@@ -11,10 +11,13 @@ import com.amplifyframework.auth.cognito.result.AWSCognitoAuthSignOutResult
 import com.amplifyframework.auth.options.AuthSignUpOptions
 import com.amplifyframework.auth.result.AuthSignOutResult
 import com.amplifyframework.auth.result.step.AuthSignInStep
+import com.screenlake.di.ApplicationScope
 import java.util.concurrent.atomic.AtomicLong
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.coroutines.resume
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.async
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -72,7 +75,10 @@ interface AuthRepository {
 
 /** [AuthRepository] on Amplify 2.x's callback API. */
 @Singleton
-class AmplifyAuthRepository @Inject constructor(private val auth: AuthCategoryBehavior) : AuthRepository {
+class AmplifyAuthRepository @Inject constructor(
+    private val auth: AuthCategoryBehavior,
+    @ApplicationScope private val appScope: CoroutineScope
+) : AuthRepository {
 
     /**
      * Sign-in (with its retry) and sign-out never run at the same time, so a sign-out cannot
@@ -104,15 +110,15 @@ class AmplifyAuthRepository @Inject constructor(private val auth: AuthCategoryBe
 
     override suspend fun signIn(email: String, password: String): SignInResult {
         val generation = signOutGeneration.get()
-        return sessionMutex.withLock {
-            if (signOutGeneration.get() != generation) return@withLock signedOutMeanwhile()
+        return underSessionLock {
+            if (signOutGeneration.get() != generation) return@underSessionLock signedOutMeanwhile()
             val result = signInOnce(email, password)
-            if (result !is SignInResult.Failure || result.error !is SignedInException) return@withLock result
+            if (result !is SignInResult.Failure || result.error !is SignedInException) return@underSessionLock result
             // Amplify 2.x refuses a sign-in while a session is open (Amplify 1.x replaced it). That
             // session is stale, or the caller would not be signing in, so close it on the phone.
             log("A session is already open; signing it out locally first")
-            if (signOutResult() is AWSCognitoAuthSignOutResult.FailedSignOut) return@withLock result
-            if (signOutGeneration.get() != generation) return@withLock signedOutMeanwhile()
+            if (signOutResult() is AWSCognitoAuthSignOutResult.FailedSignOut) return@underSessionLock result
+            if (signOutGeneration.get() != generation) return@underSessionLock signedOutMeanwhile()
             signInOnce(email, password)
         }
     }
@@ -165,8 +171,17 @@ class AmplifyAuthRepository @Inject constructor(private val auth: AuthCategoryBe
      */
     override suspend fun signOut(): AuthResult {
         signOutGeneration.incrementAndGet()
-        return sessionMutex.withLock { signOutLocked() }
+        return underSessionLock { signOutLocked() }
     }
+
+    /**
+     * Runs [block] holding [sessionMutex], as a job of the app's scope that ends only when the
+     * SDK calls in it have answered. A caller that times out or is cancelled only stops waiting:
+     * the lock stays held until Amplify is done, so a sign-out or another sign-in never overlaps
+     * a sign-in still running in the SDK. Amplify's own network timeouts bound how long that is.
+     */
+    private suspend fun <T> underSessionLock(block: suspend () -> T): T =
+        appScope.async { sessionMutex.withLock { block() } }.await()
 
     private suspend fun signOutLocked(): AuthResult = when (val result = signOutResult()) {
         is AWSCognitoAuthSignOutResult.FailedSignOut -> AuthResult.Failure(result.exception)

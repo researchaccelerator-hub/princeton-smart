@@ -2,9 +2,11 @@ package com.screenlake.ui.restricted
 
 import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.Drawable
+import androidx.test.core.app.ApplicationProvider
 import com.screenlake.BuildConfig
+import com.screenlake.data.database.dao.RestrictedAppDao
 import com.screenlake.data.database.entity.RestrictedAppPersistentEntity
-import com.screenlake.data.model.RestrictedApp
+import com.screenlake.data.repository.CaptureStateRepository
 import com.screenlake.data.repository.RestrictedAppRepository
 import com.screenlake.recorder.utilities.AppIcons
 import io.mockk.coEvery
@@ -34,7 +36,19 @@ import org.robolectric.annotation.Config
 class RestrictedAppsViewModelTest {
 
     private val rows = MutableStateFlow<List<RestrictedAppPersistentEntity>>(emptyList())
-    private val repository = mockk<RestrictedAppRepository>(relaxed = true)
+
+    // A real repository over a mocked DAO: mocking the final repository class itself was
+    // unreliable across the Robolectric suite.
+    private val dao = mockk<RestrictedAppDao>(relaxed = true) {
+        // Read when the repository is built.
+        every { getAllRestrictedAppsFlow() } returns rows
+    }
+    private val repository = RestrictedAppRepository(
+        ApplicationProvider.getApplicationContext(),
+        dao,
+        CaptureStateRepository(),
+        UnconfinedTestDispatcher()
+    )
     private val icons = mutableMapOf<String, Drawable?>()
     private val appIcons = object : AppIcons {
         var lookups = 0
@@ -47,7 +61,6 @@ class RestrictedAppsViewModelTest {
     @Before
     fun setUp() {
         Dispatchers.setMain(UnconfinedTestDispatcher())
-        every { repository.allApps } returns rows
     }
 
     @After
@@ -83,12 +96,13 @@ class RestrictedAppsViewModelTest {
     @Test
     fun `newly installed apps are added before the list is read`() {
         viewModel()
-        coVerify(exactly = 1) { repository.insertRestrictedApps() }
+        // Robolectric reports this test app as installed.
+        coVerify(atLeast = 1) { dao.insertRestrictedApp(any()) }
     }
 
     @Test
     fun `a failure adding new apps still shows the saved list`() {
-        coEvery { repository.insertRestrictedApps() } throws IllegalStateException("db")
+        coEvery { dao.insertRestrictedApp(any()) } throws IllegalStateException("db")
         installed("com.a")
         val vm = viewModel()
 
@@ -101,8 +115,6 @@ class RestrictedAppsViewModelTest {
     fun `a toggle shows at once and saves a copy with the switched restriction`() {
         installed("com.a")
         rows.value = listOf(row("Alpha", "com.a", restricted = false, id = 7))
-        val saved = mutableListOf<RestrictedApp>()
-        coEvery { repository.saveUserRestriction(capture(saved)) } returns Unit
         val vm = viewModel()
         val shown = vm.state.value.apps.single()
 
@@ -110,8 +122,7 @@ class RestrictedAppsViewModelTest {
 
         assertTrue(vm.state.value.apps.single().isUserRestricted)
         assertFalse("the shown row is not changed in place", shown.isUserRestricted)
-        assertEquals(7, saved.single().id)
-        assertTrue(saved.single().isUserRestricted)
+        coVerify(exactly = 1) { dao.updateRestrictedApp(7, true) }
     }
 
     @Test
@@ -120,8 +131,8 @@ class RestrictedAppsViewModelTest {
         rows.value = listOf(row("Alpha", "com.a"))
         val firstSave = CompletableDeferred<Unit>()
         val saved = mutableListOf<Boolean>()
-        coEvery { repository.saveUserRestriction(any()) } coAnswers {
-            saved += firstArg<RestrictedApp>().isUserRestricted
+        coEvery { dao.updateRestrictedApp(any(), any()) } coAnswers {
+            saved += secondArg<Boolean>()
             if (saved.size == 1) firstSave.await()
         }
         val vm = viewModel()
@@ -150,7 +161,7 @@ class RestrictedAppsViewModelTest {
     fun `a failed save does not crash the screen`() {
         installed("com.a")
         rows.value = listOf(row("Alpha", "com.a"))
-        coEvery { repository.saveUserRestriction(any()) } throws IllegalStateException("db")
+        coEvery { dao.updateRestrictedApp(any(), any()) } throws IllegalStateException("db")
         val vm = viewModel()
 
         vm.onAppToggled(vm.state.value.apps.single())

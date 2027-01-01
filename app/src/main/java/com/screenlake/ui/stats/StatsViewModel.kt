@@ -164,7 +164,18 @@ class StatsViewModel @Inject constructor(
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), StatsUiState())
 
+    /**
+     * OCR requested or upload work queued or running, followed for as long as the screen's
+     * ViewModel lives and independent of the stats queries, so a tap can be refused before
+     * the screen's state has loaded. A second request would clear the running upload's log.
+     */
+    private val workBusy = MutableStateFlow(false)
+
     init {
+        viewModelScope.launch {
+            combine(captureState.ocrRequested, sources.uploadWorkBusy) { ocr, work -> ocr == true || work }
+                .collect { workBusy.value = it }
+        }
         viewModelScope.launch {
             // Loaded before the switch can be used, so a tap during a slow load is not overwritten.
             batteryOptimizationDisabled.value = settingsRepository.isBatteryOptimizationDisabled()
@@ -173,7 +184,9 @@ class StatsViewModel @Inject constructor(
 
     fun onUploadClicked() {
         // Checked and set at once, so two quick taps (even before the state has loaded) ask once.
-        if (state.value.uploadBusy || !uploadTapped.compareAndSet(expect = false, update = true)) return
+        if (workBusy.value || state.value.uploadBusy || !uploadTapped.compareAndSet(expect = false, update = true)) {
+            return
+        }
         // If the work it asked for never shows as busy (it failed to queue, or ran and finished
         // between readings), the button is usable again after a while.
         tapTimeout?.cancel()

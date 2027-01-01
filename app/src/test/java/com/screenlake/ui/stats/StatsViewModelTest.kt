@@ -18,6 +18,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
@@ -196,6 +197,24 @@ class StatsViewModelTest {
         vm.onUploadClicked()
         assertEquals(1, zipsQueued)
         assertTrue(vm.state.value.uploadBusy)
+    }
+
+    @Test
+    fun `a tap while upload work runs is refused even before the stats have loaded`() = runTest {
+        captureState.setRunning(false)
+        // The stats query has not answered yet, so the screen's state has not loaded.
+        every { screenshotRepository.observeStats() } returns kotlinx.coroutines.flow.flow { awaitCancellation() }
+        sources.busy.value = true
+        val vm = viewModel()
+        show(vm)
+
+        vm.effects.test {
+            vm.onUploadClicked()
+            // Refused before anything runs: nothing queued, no message, and (from the same early
+            // return) the running upload's log is not cleared.
+            expectNoEvents()
+        }
+        assertEquals(0, zipsQueued)
     }
 
     @Test

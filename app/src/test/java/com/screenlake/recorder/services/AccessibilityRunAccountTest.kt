@@ -15,7 +15,8 @@ class AccessibilityRunAccountTest {
     private var stored: UserEntity? = UserEntity(email = "participant@example.com")
     private var lookups = 0
     private var lookupFails = false
-    private val account = AccessibilityRunAccount(gate) {
+    private var inMemory: UserEntity? = null
+    private val account = AccessibilityRunAccount(gate, current = { inMemory }) {
         lookups++
         if (lookupFails) throw IllegalStateException("disk")
         stored
@@ -76,5 +77,28 @@ class AccessibilityRunAccountTest {
         lookupFails = false
         assertFalse(account.readyForPass())
         assertTrue(account.readyForPass())
+    }
+
+    @Test
+    fun `an invite code entered mid-run is on the next pass's participant`() = runTest {
+        account.start(gate.generation())
+        assertNull(account.user?.emailHash)
+
+        // Entering an invite code updates the same account's row and the in-memory user, and
+        // does not move the generation.
+        inMemory = UserEntity(email = "participant@example.com", emailHash = "INVITE1")
+
+        assertTrue(account.readyForPass())
+        assertEquals("INVITE1", account.user?.emailHash)
+        assertEquals(1, lookups)
+    }
+
+    @Test
+    fun `another account's in-memory user is never taken without an account change`() = runTest {
+        account.start(gate.generation())
+        inMemory = UserEntity(email = "someone-else@example.com", emailHash = "OTHER")
+
+        assertTrue(account.readyForPass())
+        assertEquals("participant@example.com", account.user?.email)
     }
 }

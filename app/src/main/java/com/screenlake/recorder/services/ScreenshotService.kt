@@ -1568,7 +1568,18 @@ class ScreenshotService :
         // second row for the same sessionId, because session rows use generated keys.
         if (!sessionSavedByUserStop && !refusedColdStart) {
             trackedCaptureWrite(ioDispatcher, scope = appScope) {
-                saveSessionThenSegments("SERVICE_DESTROYED") { stopSessionPersisted = true }
+                // On the application scope, which has no handler: a failure here (the database
+                // still unavailable after a failed Stop save) would end the process. Reported as
+                // a non-fatal only, since a database log would fail the same way; the rows stay
+                // for a later run.
+                try {
+                    saveSessionThenSegments("SERVICE_DESTROYED") { stopSessionPersisted = true }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Timber.e(e, "Could not save the session on destroy")
+                    e.record()
+                }
             }
         }
 

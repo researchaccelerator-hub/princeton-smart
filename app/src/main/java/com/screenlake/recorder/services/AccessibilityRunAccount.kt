@@ -13,6 +13,11 @@ import timber.log.Timber
  */
 internal class AccessibilityRunAccount(
     private val gate: ParticipantDataGate,
+    /**
+     * The participant as last set in memory (CaptureStateRepository.signedInUser): cheap, read
+     * every pass to pick up changes that are not account changes, such as an invite code.
+     */
+    private val current: () -> UserEntity? = { null },
     private val lookUpUser: suspend () -> UserEntity?
 ) {
     /** The generation this run's writes are made under (see [ParticipantDataGate.generation]). */
@@ -34,7 +39,12 @@ internal class AccessibilityRunAccount(
      * read is seen on the next pass), and the pass writes nothing.
      */
     suspend fun readyForPass(): Boolean {
-        if (gate.generation() == generation && user != null) return true
+        if (gate.generation() == generation && user != null) {
+            // Same account, so only its details can have changed (an invite code entered does
+            // not move the generation). Another account's row is never taken here.
+            current()?.takeIf { it.email == user?.email }?.let { user = it }
+            return true
+        }
         generation = gate.generation()
         user = readUser()
         return false

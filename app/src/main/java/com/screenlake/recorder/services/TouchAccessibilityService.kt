@@ -261,7 +261,10 @@ class TouchAccessibilityService : AccessibilityService() {
 
     @RequiresApi(Build.VERSION_CODES.R)
     private suspend fun startAccessibilityService(queuedGeneration: Long) {
-        val account = AccessibilityRunAccount(participantData) { userRepository.getUserOrNull() }
+        val account =
+            AccessibilityRunAccount(participantData, current = {
+                captureState.signedInUser
+            }) { userRepository.getUserOrNull() }
         account.start(queuedGeneration)
         user = account.user
         // No participant signed in (after a sign-out): no session to start. The loop idles until

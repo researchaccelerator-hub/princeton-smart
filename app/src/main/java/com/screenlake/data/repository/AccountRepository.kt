@@ -114,6 +114,11 @@ class AccountRepository @Inject constructor(
      */
     suspend fun removeSignedOutUserOrMarkPending(): Boolean {
         setSignOutPhase(context, SignOutPhase.CLEANUP_PENDING)
+        // Signed out of the cloud: shown as signed out, and any recording still alive (a forced
+        // sign-out cut short before it stopped one, or a retry after a restart) is told to stop.
+        // Otherwise the wait below could never succeed and each retry would time out.
+        markLoggedOut()
+        stopActiveRecording()
         // The recording's own writes (the Stop, OCR, the final session save) are not counted by
         // the gate: they must be finished first, or their rows could land after the removal.
         // Still busy: left pending, and the next start (or login) finishes it.
@@ -176,6 +181,9 @@ class AccountRepository @Inject constructor(
             Timber.w(e, "Could not queue the exports again")
         }
     }
+
+    @VisibleForTesting
+    internal var markLoggedOut: () -> Unit = { MainActivity.isLoggedIn.postValue(false) }
 
     @VisibleForTesting
     internal var requeueExports: () -> Unit = {
@@ -335,8 +343,7 @@ class AccountRepository @Inject constructor(
         // routes to the login screen when it sees both.
         MainActivity.isLoggedOut.postValue(true)
         MainActivity.isLoggedIn.postValue(false)
-        stopActiveRecording()
-        // Signed out from here on. The removal waits for the recording to stop writing; if it
+        // Signed out from here on. The removal stops the recording first. The removal waits for the recording to stop writing; if it
         // cannot finish now (still busy, or it fails), the sign-out stays CLEANUP_PENDING and the
         // next start finishes it.
         removeSignedOutUserOrMarkPending()

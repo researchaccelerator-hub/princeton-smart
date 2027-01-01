@@ -716,6 +716,27 @@ class AccountRepositoryReauthTest {
 
         assertEquals(0, requeues)
     }
+
+    @Test
+    fun `a pending cleanup retried after a restart stops a recording that is still alive`() = runTest {
+        val repo = buildRepository()
+        val context: Application = ApplicationProvider.getApplicationContext()
+        var markedLoggedOut = 0
+        repo.markLoggedOut = { markedLoggedOut++ }
+        captureState.onCaptureServiceCreated()
+        assertTrue(repo.forceSignOutForCredentialExpiry(outgoingUser("participant@example.com")))
+        assertEquals(SignOutPhase.CLEANUP_PENDING, AccountRepository.signOutPhase(context))
+        // As if the forced sign-out had been cut short before it stopped the recording: the
+        // service is alive, and nothing has been sent to it.
+        RecordingState.serviceAliveInProcess = true
+        while (shadowOf(context).nextStartedService != null) Unit
+        markedLoggedOut = 0
+
+        assertFalse(repo.resolveSignOutPhase())
+
+        assertEquals(ConstantSettings.ACTION_STOP_SERVICE, shadowOf(context).nextStartedService?.action)
+        assertEquals(1, markedLoggedOut)
+    }
 }
 
 /** A context whose SharedPreferences commits fail (and save nothing) when [fails] matches a value put. */

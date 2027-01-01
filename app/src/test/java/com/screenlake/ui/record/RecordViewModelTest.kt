@@ -19,6 +19,7 @@ import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
@@ -200,21 +201,35 @@ class RecordViewModelTest {
             assertEquals(RecordEffect.AskForUsageAccess, awaitItem())
             expectNoEvents()
         }
-        assertTrue("the consent gate stays free", captureState.tryStartProjectionPrompt())
     }
 
     @Test
-    fun `holding record asks for screen sharing once, with the gate taken`() = runTest {
+    fun `holding record asks for screen sharing, and the gate lets one dialog open`() = runTest {
         coEvery { userRepository.getUser() } returns userWithCode("1234")
         val vm = viewModel()
 
         vm.effects.test {
             vm.onRecordHeld(showingStop = false)
             assertEquals(RecordEffect.AskForScreenCapture, awaitItem())
-            // A second hold while the dialog is open asks for nothing more.
-            vm.onRecordHeld(showingStop = false)
-            expectNoEvents()
         }
+        // The screen takes the gate right before it opens the dialog; a second one cannot.
+        assertTrue(vm.claimScreenCaptureGate())
+        assertFalse(vm.claimScreenCaptureGate())
+        vm.onScreenCaptureUnavailable()
+        assertTrue(vm.claimScreenCaptureGate())
+    }
+
+    @Test
+    fun `leaving the screen during the user lookup leaves the consent gate free`() = runTest {
+        val lookup = CompletableDeferred<UserEntity>()
+        coEvery { userRepository.getUser() } coAnswers { lookup.await() }
+        val vm = viewModel()
+
+        vm.onRecordHeld(showingStop = false)
+        // The participant has left; the lookup answers with no screen collecting.
+        lookup.complete(userWithCode("1234"))
+
+        assertTrue("MainActivity or a later record screen can still ask", captureState.tryStartProjectionPrompt())
     }
 
     @Test

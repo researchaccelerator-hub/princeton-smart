@@ -246,11 +246,19 @@ class ScreenRecordFragment : Fragment(R.layout.fragment_screen_record) {
         subscribeToObservers()
     }
 
-    /** Opens the system's screen sharing consent dialog; the ViewModel has taken the gate. */
+    /**
+     * Opens the system's screen sharing consent dialog. Runs in the started screen's effect
+     * collector, and takes the shared gate only here, right before the launch, so a request made
+     * while the participant left the screen holds nothing. The result or a failed launch releases it.
+     */
     private fun launchScreenCapture() {
         val mediaProjectionManager = requireContext().getSystemService(
             Context.MEDIA_PROJECTION_SERVICE
         ) as MediaProjectionManager
+        if (!viewModel.claimScreenCaptureGate()) {
+            Timber.d("Screen capture consent dialog already open")
+            return
+        }
         mediaProjectionCallback?.onMediaProjectionRequested()
         try {
             startMediaProjection.launch(mediaProjectionManager.createScreenCaptureIntent())

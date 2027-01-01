@@ -52,7 +52,10 @@ sealed interface RecordEffect {
     /** Usage access is missing: explain and offer the system setting. */
     data object AskForUsageAccess : RecordEffect
 
-    /** Open the system's screen sharing consent dialog (the gate is already taken). */
+    /**
+     * Open the system's screen sharing consent dialog. The screen takes the consent gate itself,
+     * right before it opens the dialog, so a request it never acts on holds nothing.
+     */
     data object AskForScreenCapture : RecordEffect
 
     /** Choose how long to pause. */
@@ -151,10 +154,14 @@ class RecordViewModel @Inject constructor(
             _effects.send(RecordEffect.Message(R.string.accessibility_only_service_started))
             return
         }
-        // Shares MainActivity's gate, so only one consent dialog can be open.
-        if (!captureState.tryStartProjectionPrompt()) return
         _effects.send(RecordEffect.AskForScreenCapture)
     }
+
+    /**
+     * Takes the consent gate shared with MainActivity, so only one consent dialog can be open.
+     * False if one already is. Released by the result, or by [onScreenCaptureUnavailable].
+     */
+    fun claimScreenCaptureGate(): Boolean = captureState.tryStartProjectionPrompt()
 
     /** The consent dialog could not be opened: release the gate. */
     fun onScreenCaptureUnavailable() = captureState.endProjectionPrompt()

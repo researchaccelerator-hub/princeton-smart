@@ -4,6 +4,7 @@ import com.amplifyframework.auth.AuthCategoryBehavior
 import com.amplifyframework.auth.AuthException
 import com.amplifyframework.auth.AuthUserAttributeKey
 import com.amplifyframework.auth.cognito.exceptions.invalidstate.SignedInException
+import com.amplifyframework.auth.cognito.exceptions.service.PasswordResetRequiredException
 import com.amplifyframework.auth.cognito.exceptions.service.UserNotConfirmedException
 import com.amplifyframework.auth.cognito.options.AWSCognitoAuthSignInOptions
 import com.amplifyframework.auth.cognito.options.AuthFlowType
@@ -33,12 +34,19 @@ sealed interface AuthResult {
     data class Failure(val error: Exception) : AuthResult
 }
 
+/** Cognito asked for a sign-in step the app has no screen for (MFA, a new password and so on). */
+class UnsupportedSignInStepException(val step: AuthSignInStep) :
+    Exception("Sign-in needs a step the app does not handle: $step")
+
 /** The outcome of a sign-in. Only [Done] signs the participant in; the app handles no other next step. */
 sealed interface SignInResult {
     /** Signed in. [nextStep] describes Cognito's answer, for the log. */
     data class Done(val nextStep: String) : SignInResult
 
-    /** Cognito asked for another step (MFA, new password and so on). [nextStep] describes it, for the log. */
+    /**
+     * Cognito asked for another step. No longer returned by [AuthRepository.signIn], which turns
+     * every such step into [UserNotConfirmed] or [Failure]; kept until the screens stop matching it.
+     */
     data class NextStep(val nextStep: String) : SignInResult
 
     /** The account exists but its email was never confirmed. */
@@ -162,6 +170,25 @@ class AmplifyAuthRepository @Inject constructor(
         return SignInResult.Failure(SignedOutWhileSigningInException())
     }
 
+    /**
+     * Amplify 2.x answers some sign-ins with a next step where 1.x threw: an unconfirmed
+     * account is CONFIRM_SIGN_UP (1.x: UserNotConfirmedException) and a required reset is
+     * RESET_PASSWORD (1.x: PasswordResetRequiredException). Those map to what the exceptions
+     * produced, so an unconfirmed participant still reaches the confirm-email screen. The app
+     * has no screen for any other step, so those fail with an error the screen shows.
+     */
+    internal fun signInResultFor(step: AuthSignInStep, description: String): SignInResult = when (step) {
+        AuthSignInStep.DONE -> SignInResult.Done(description)
+
+        AuthSignInStep.CONFIRM_SIGN_UP ->
+            SignInResult.UserNotConfirmed(UserNotConfirmedException(UnsupportedSignInStepException(step)))
+
+        AuthSignInStep.RESET_PASSWORD ->
+            SignInResult.Failure(PasswordResetRequiredException(UnsupportedSignInStepException(step)))
+
+        else -> SignInResult.Failure(UnsupportedSignInStepException(step))
+    }
+
     private suspend fun signInOnce(email: String, password: String): SignInResult =
         suspendCancellableCoroutine { cont ->
             val options = AWSCognitoAuthSignInOptions.builder().authFlowType(AuthFlowType.USER_SRP_AUTH).build()
@@ -171,12 +198,10 @@ class AmplifyAuthRepository @Inject constructor(
                 options,
                 { result ->
                     val nextStep = result.nextStep
-                    if (nextStep.signInStep == AuthSignInStep.DONE) {
-                        cont.resume(SignInResult.Done(nextStep.toString()))
-                    } else {
+                    if (nextStep.signInStep != AuthSignInStep.DONE) {
                         log("Sign-in needs ${nextStep.signInStep}, additional info: ${nextStep.additionalInfo}")
-                        cont.resume(SignInResult.NextStep(nextStep.toString()))
                     }
+                    cont.resume(signInResultFor(nextStep.signInStep, nextStep.toString()))
                 },
                 { error ->
                     cont.resume(

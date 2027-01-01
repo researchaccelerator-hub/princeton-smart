@@ -51,6 +51,7 @@ class RealCognitoSessionAuthenticator @Inject constructor(private val authReposi
             error is UserNotFoundException ||
             error is UserNotConfirmedException ||
             error is PasswordResetRequiredException ||
+            error is UnsupportedSignInStepException ||
             error is InvalidPasswordException
     }
 }

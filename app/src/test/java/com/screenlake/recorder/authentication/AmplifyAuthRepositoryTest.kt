@@ -3,6 +3,7 @@ package com.screenlake.recorder.authentication
 import com.amplifyframework.auth.AuthCategoryBehavior
 import com.amplifyframework.auth.AuthException
 import com.amplifyframework.auth.cognito.exceptions.invalidstate.SignedInException
+import com.amplifyframework.auth.cognito.exceptions.service.PasswordResetRequiredException
 import com.amplifyframework.auth.cognito.exceptions.service.UserNotConfirmedException
 import com.amplifyframework.auth.cognito.options.AWSCognitoAuthSignInOptions
 import com.amplifyframework.auth.cognito.options.AuthFlowType
@@ -83,12 +84,40 @@ class AmplifyAuthRepositoryTest {
     }
 
     @Test
-    fun `a sign-in that needs another step is NextStep, not Done`() = runBlocking {
+    fun `a sign-in step the app has no screen for is a clear error, not success`() = runBlocking {
         signInAnswers(AuthSignInStep.CONFIRM_SIGN_IN_WITH_NEW_PASSWORD)
 
         val result = repository.signIn("a@b.com", "pw")
 
-        assertEquals(SignInResult.NextStep("step=CONFIRM_SIGN_IN_WITH_NEW_PASSWORD"), result)
+        val error = (result as SignInResult.Failure).error
+        assertEquals(
+            AuthSignInStep.CONFIRM_SIGN_IN_WITH_NEW_PASSWORD,
+            (error as UnsupportedSignInStepException).step
+        )
+        // A re-login for uploads treats it as rejected credentials, as before.
+        assertTrue(RealCognitoSessionAuthenticator.isRejection(error))
+    }
+
+    @Test
+    fun `an unconfirmed account answered as a CONFIRM_SIGN_UP step goes to the confirm screen`() = runBlocking {
+        signInAnswers(AuthSignInStep.CONFIRM_SIGN_UP)
+
+        val result = repository.signIn("a@b.com", "pw")
+
+        // The result the 1.x UserNotConfirmedException gave, which the login screen routes to
+        // the confirm-email screen.
+        assertTrue(result.toString(), result is SignInResult.UserNotConfirmed)
+        assertTrue((result as SignInResult.UserNotConfirmed).error is UserNotConfirmedException)
+    }
+
+    @Test
+    fun `a required password reset answered as a step fails as the 1x exception did`() = runBlocking {
+        signInAnswers(AuthSignInStep.RESET_PASSWORD)
+
+        val result = repository.signIn("a@b.com", "pw")
+
+        val error = (result as SignInResult.Failure).error
+        assertTrue(error.toString(), error is PasswordResetRequiredException)
     }
 
     @Test

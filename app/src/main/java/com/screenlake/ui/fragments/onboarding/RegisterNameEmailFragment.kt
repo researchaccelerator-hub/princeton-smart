@@ -3,9 +3,7 @@ package com.screenlake.ui.fragments.onboarding
 import android.app.Activity
 import android.content.Context
 import android.os.Bundle
-import android.text.Editable
 import android.text.Html
-import android.text.TextWatcher
 import android.text.method.LinkMovementMethod
 import android.view.LayoutInflater
 import android.view.View
@@ -13,42 +11,31 @@ import android.view.ViewGroup
 import android.view.inputmethod.InputMethodManager
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.core.widget.doOnTextChanged
 import androidx.fragment.app.Fragment
+import androidx.fragment.app.viewModels
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.navigation.fragment.findNavController
 import com.screenlake.R
-import com.screenlake.data.database.dao.LogEventDao
-import com.screenlake.data.database.entity.LogEventEntity
-import com.screenlake.data.repository.AmplifyRepository
 import com.screenlake.databinding.FragmentNameEmailRegisterBinding
-import com.screenlake.recorder.authentication.CloudAuthentication
-import com.screenlake.recorder.authentication.UserExistsCheck
 import com.screenlake.recorder.constants.ResearchConfig
-import com.screenlake.recorder.utilities.HardwareChecks
 import com.screenlake.recorder.utilities.InviteCode
+import com.screenlake.ui.register.RegisterEmailEffect
+import com.screenlake.ui.register.RegisterEmailUiState
+import com.screenlake.ui.register.RegisterEmailViewModel
 import dagger.hilt.android.AndroidEntryPoint
-import java.util.*
-import javax.inject.Inject
 import kotlinx.coroutines.launch
 
+/** Registration: email, invite code and terms. Renders [RegisterEmailViewModel]'s state. */
 @AndroidEntryPoint
 class RegisterNameEmailFragment : Fragment() {
 
-    @Inject
-    lateinit var logEventDao: LogEventDao
-
-    @Inject
-    lateinit var cloudAuthentication: CloudAuthentication
-
-    @Inject
-    lateinit var amplifyRepository: AmplifyRepository
+    private val viewModel: RegisterEmailViewModel by viewModels()
 
     private var _binding: FragmentNameEmailRegisterBinding? = null
     private val binding get() = _binding!!
-
-    var email = ""
-    private var emailCheckRunning = false
-    private val userExistsCheck = UserExistsCheck()
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
@@ -69,7 +56,7 @@ class RegisterNameEmailFragment : Fragment() {
 
         binding.registerNameEmailFragmentEmailCancel.setOnClickListener {
             hideKeyboard()
-            cloudAuthentication.clearUserAuth()
+            viewModel.onCloseClicked()
             findNavController().navigate(R.id.closeRegisterWindow)
         }
 
@@ -77,111 +64,53 @@ class RegisterNameEmailFragment : Fragment() {
         binding.termsAndPrivacy.text = Html.fromHtml(htmlText, Html.FROM_HTML_MODE_COMPACT)
         binding.termsAndPrivacy.movementMethod = LinkMovementMethod.getInstance()
 
-//        binding.registerNameEmailFragmentTerms.setOnClickListener {
-//            findNavController().navigate(R.id.goToTermsOfService)
-//        }
-
         binding.loginPanelConfirmationlFragmentEmail.filters = arrayOf(InviteCode.lengthFilter())
-        binding.loginPanelConfirmationlFragmentEmail.addTextChangedListener(object :
-            TextWatcher {
-            override fun afterTextChanged(s: Editable?) {
-                val code = binding.loginPanelConfirmationlFragmentEmail.text.toString()
-                if (InviteCode.isValid(code)) {
-                    binding.loginPanelConfirmationlFragmentEmail.error = null
-                } else {
-                    binding.loginPanelConfirmationlFragmentEmail.error =
-                        getString(R.string.invalid_invite_code, ResearchConfig.INVITE_CODE_LENGTH)
-                }
-            }
-
-            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
-            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
-        })
+        binding.loginPanelConfirmationlFragmentEmail.doOnTextChanged { text, _, _, _ ->
+            viewModel.onCodeChanged(text.toString())
+            // Typing clears the field's error, and an equal state is not emitted again: re-render.
+            render(viewModel.state.value)
+        }
+        binding.registerNameEmailFragmentEmail.doOnTextChanged { text, _, _, _ ->
+            viewModel.onEmailChanged(text.toString())
+        }
 
         binding.registerNameEmailFragmentNext.setOnClickListener {
             hideKeyboard()
-            lifecycleScope.launch {
-                if (HardwareChecks.isConnected(requireContext())) {
-                    email = enteredEmail()
-
-                    val enteredCode = binding.loginPanelConfirmationlFragmentEmail.text?.toString()?.trim()
-                    if (enteredCode.isNullOrBlank()) {
-                        binding.loginPanelConfirmationlFragmentEmail.error =
-                            getString(R.string.confirmation_code_cannot_be_empty)
-                        return@launch
-                    }
-
-                    if (!InviteCode.isValid(enteredCode)) {
-                        binding.loginPanelConfirmationlFragmentEmail.error =
-                            getString(R.string.code_invalid)
-                        return@launch
-                    }
-
-                    amplifyRepository.code = enteredCode
-
-                    if (binding.checkBox1.isChecked && binding.checkBox2.isChecked) {
-                        checkEmailThenContinue(email)
-                    } else {
-                        binding.registerNameEmailFragmentNext.text =
-                            getString(R.string.accept_terms_above)
-                    }
-                } else {
-                    binding.registerNameEmailFragmentNext.text = getString(R.string.connect_to_wifi)
-                }
-            }
+            viewModel.onNextClicked(
+                email = binding.registerNameEmailFragmentEmail.text.toString(),
+                code = binding.loginPanelConfirmationlFragmentEmail.text?.toString().orEmpty(),
+                termsAccepted = bothTermsAccepted()
+            )
         }
 
-        binding.checkBox2.setOnClickListener {
-            if (binding.checkBox1.isChecked) {
-                binding.registerNameEmailFragmentNext.text = getText(R.string.next)
-            }
-        }
+        binding.checkBox1.setOnClickListener { viewModel.onTermsChanged(bothTermsAccepted()) }
+        binding.checkBox2.setOnClickListener { viewModel.onTermsChanged(bothTermsAccepted()) }
 
-        binding.checkBox1.setOnClickListener {
-            if (binding.checkBox2.isChecked) {
-                binding.registerNameEmailFragmentNext.text = getText(R.string.next)
+        viewLifecycleOwner.lifecycleScope.launch {
+            viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                launch { viewModel.state.collect(::render) }
+                launch { viewModel.effects.collect(::handle) }
             }
         }
     }
 
-    private fun enteredEmail(): String =
-        binding.registerNameEmailFragmentEmail.text.toString().trim().lowercase(Locale.ROOT)
+    private fun bothTermsAccepted() = binding.checkBox1.isChecked && binding.checkBox2.isChecked
 
-    /**
-     * Runs the optional user-exists check (ResearchConfig.USER_EXISTS_URL) for [checkedEmail],
-     * one check at a time with Next disabled, and acts on the answer only if the email field
-     * still holds that email, so an answer is never applied to a different address.
-     */
-    private suspend fun checkEmailThenContinue(checkedEmail: String) {
-        if (emailCheckRunning) return
-        emailCheckRunning = true
-        binding.registerNameEmailFragmentNext.isEnabled = false
-        val taken = try {
-            userExistsCheck.exists(checkedEmail)
-        } finally {
-            emailCheckRunning = false
-            _binding?.registerNameEmailFragmentNext?.isEnabled = true
-        }
-        if (_binding == null || enteredEmail() != checkedEmail) return
+    private fun render(state: RegisterEmailUiState) {
+        binding.registerNameEmailFragmentNext.text = getString(state.nextLabel)
+        binding.registerNameEmailFragmentNext.isEnabled = state.nextEnabled
+        binding.registerNameEmailFragmentEmail.error = state.emailError?.let(::getString)
+        binding.loginPanelConfirmationlFragmentEmail.error =
+            state.codeError?.let { getString(it, ResearchConfig.INVITE_CODE_LENGTH) }
+    }
 
-        if (taken) {
-            binding.registerNameEmailFragmentEmail.error = getString(R.string.email_taken)
-            binding.registerNameEmailFragmentNext.text = getText(R.string.next)
-        } else {
-            emailConfirmed(checkedEmail)
+    private fun handle(effect: RegisterEmailEffect) {
+        when (effect) {
+            RegisterEmailEffect.OpenPassword -> findNavController().navigate(R.id.registerConfirmPassword)
         }
     }
 
-    private fun emailConfirmed(email: String) {
-        if (email.isNullOrBlank()) {
-            binding.registerNameEmailFragmentEmail.error = getString(R.string.must_not_be_empty)
-        } else {
-            amplifyRepository.email = email
-            findNavController().navigate(R.id.registerConfirmPassword)
-        }
-    }
-
-    override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View? {
+    override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View {
         _binding = FragmentNameEmailRegisterBinding.inflate(inflater, container, false)
         return binding.root
     }
@@ -191,22 +120,12 @@ class RegisterNameEmailFragment : Fragment() {
         _binding = null
     }
 
-    fun Fragment.hideKeyboard() {
+    private fun Fragment.hideKeyboard() {
         view?.let { activity?.hideKeyboard(it) }
     }
 
-    fun Context.hideKeyboard(view: View) {
+    private fun Context.hideKeyboard(view: View) {
         val inputMethodManager = getSystemService(Activity.INPUT_METHOD_SERVICE) as InputMethodManager
         inputMethodManager.hideSoftInputFromWindow(view.windowToken, 0)
-    }
-
-    private suspend fun saveLog(event: String, msg: String = "") {
-        logEventDao.saveException(
-            LogEventEntity(
-                event,
-                msg,
-                amplifyRepository.email
-            )
-        )
     }
 }

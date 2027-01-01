@@ -16,14 +16,18 @@ import com.screenlake.recorder.authentication.AuthResult
 import com.screenlake.recorder.authentication.CloudAuthentication
 import com.screenlake.recorder.authentication.CredentialStore
 import com.screenlake.recorder.authentication.SignInResult
+import com.screenlake.ui.register.RegistrationSetup
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
@@ -90,7 +94,8 @@ class LoginViewModelTest {
         accountRepository,
         userRepository,
         amplifyRepository,
-        logRepository
+        logRepository,
+        registrationSetup
     ).apply {
         isConnected = { connected }
         enqueueUpload = { uploadsStarted++ }
@@ -99,6 +104,24 @@ class LoginViewModelTest {
 
     private fun signInReturns(result: SignInResult) {
         coEvery { authRepository.signIn(any(), any()) } returns result
+    }
+
+    private val registrationSetup = RegistrationSetup()
+
+    @Test
+    fun `a login waits for a registration's setup still running before it signs in`() = runTest {
+        signInReturns(SignInResult.Done("done"))
+        val setupDone = CompletableDeferred<Unit>()
+        val appScope = CoroutineScope(SupervisorJob())
+        registrationSetup.launch(appScope) { setupDone.await() }
+        val vm = viewModel()
+
+        vm.onLoginClicked("a@b.com", "pw")
+        coVerify(exactly = 0) { authRepository.signIn(any(), any()) }
+
+        setupDone.complete(Unit)
+        coVerify(timeout = 1_000, exactly = 1) { authRepository.signIn("a@b.com", "pw") }
+        appScope.cancel()
     }
 
     @Test

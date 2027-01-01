@@ -18,6 +18,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.navigation.fragment.findNavController
+import androidx.navigation.navOptions
 import com.screenlake.R
 import com.screenlake.databinding.FragmentNameEmailRegisterBinding
 import com.screenlake.recorder.constants.ResearchConfig
@@ -106,7 +107,12 @@ class RegisterNameEmailFragment : Fragment() {
 
     private fun handle(effect: RegisterEmailEffect) {
         when (effect) {
-            RegisterEmailEffect.OpenPassword -> findNavController().navigate(R.id.registerConfirmPassword)
+            // Each registration step leaves the back stack as it moves on.
+            RegisterEmailEffect.OpenPassword -> findNavController().navigate(
+                R.id.registerConfirmPassword,
+                null,
+                navOptions { popUpTo(R.id.registerNameEmailFragment) { inclusive = true } }
+            )
         }
     }
 

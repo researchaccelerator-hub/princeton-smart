@@ -9,12 +9,15 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.viewModels
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.navigation.fragment.findNavController
+import androidx.navigation.navOptions
 import com.screenlake.R
 import com.screenlake.databinding.LoginOrRegisterBinding
-import com.screenlake.recorder.services.AuthRecoveryCoordinator
-import com.screenlake.recorder.viewmodels.UserViewModel
+import com.screenlake.ui.register.ChooserState
+import com.screenlake.ui.register.RegisterOrLoginViewModel
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.launch
 
@@ -24,7 +27,7 @@ class RegisterOrLoginFragment : Fragment() {
     private var _binding: LoginOrRegisterBinding? = null
     private val binding get() = _binding!!
 
-    private val userModel: UserViewModel by viewModels()
+    private val chooserModel: RegisterOrLoginViewModel by viewModels()
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
@@ -38,23 +41,45 @@ class RegisterOrLoginFragment : Fragment() {
         }
 
         binding.loginLayout.visibility = View.INVISIBLE
+        chooserModel.onShown()
 
-        lifecycleScope.launch {
-            if (AuthRecoveryCoordinator.isPending(requireContext())) {
-                // Signed out by upload recovery: the participant only needs to sign in again.
-                findNavController().navigate(R.id.loginFragment)
-            } else if (userModel.userExist()) {
-                findNavController().navigate(R.id.screenRecordFragment)
-            } else {
-                binding.loginLayout.visibility = View.VISIBLE
+        // Rendered while started only: a decision made while the screen was stopped is acted on
+        // when it starts again, never from a coroutine that could navigate while stopped.
+        viewLifecycleOwner.lifecycleScope.launch {
+            viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                chooserModel.state.collect { state ->
+                    binding.loginLayout.visibility =
+                        if (state == ChooserState.SHOW_CHOICES) View.VISIBLE else View.INVISIBLE
+                    when (state) {
+                        ChooserState.TO_LOGIN -> {
+                            chooserModel.onRouted()
+                            findNavController().navigate(R.id.loginFragment)
+                        }
+
+                        ChooserState.TO_RECORDING -> {
+                            chooserModel.onRouted()
+                            // Home replaces the chooser: Back from Home leaves the app.
+                            findNavController().navigate(
+                                R.id.screenRecordFragment,
+                                null,
+                                navOptions { popUpTo(R.id.registerOrLoginFragment) { inclusive = true } }
+                            )
+                        }
+
+                        else -> Unit
+                    }
+                }
             }
         }
 
+        // A choice also routes away: coming back decides again (setup, recovery, participant).
         binding.sendToLoginButton.setOnClickListener {
+            chooserModel.onRouted()
             findNavController().navigate(R.id.loginFragment)
         }
 
         binding.sendToRegisterButton.setOnClickListener {
+            chooserModel.onRouted()
             findNavController().navigate(R.id.registerNameEmailFragment)
         }
 

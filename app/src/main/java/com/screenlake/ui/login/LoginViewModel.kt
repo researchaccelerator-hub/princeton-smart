@@ -20,6 +20,7 @@ import com.screenlake.recorder.authentication.SignInResult
 import com.screenlake.recorder.services.AuthRecoveryCoordinator
 import com.screenlake.recorder.services.UploadWorker
 import com.screenlake.recorder.utilities.HardwareChecks
+import com.screenlake.ui.register.RegistrationSetup
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.lang.ref.WeakReference
@@ -94,7 +95,8 @@ class LoginViewModel @Inject constructor(
     private val accountRepository: AccountRepository,
     private val userRepository: UserRepository,
     private val amplifyRepository: AmplifyRepository,
-    private val logRepository: LogRepository
+    private val logRepository: LogRepository,
+    private val registrationSetup: RegistrationSetup
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(LoginUiState())
@@ -176,6 +178,9 @@ class LoginViewModel @Inject constructor(
                 _state.update { it.copy(button = LoginButton.CONNECT_TO_WIFI) }
                 return@guarded
             }
+            // A registration's setup still running in the background must not overwrite this
+            // login's credentials: let it finish, or stop it.
+            registrationSetup.finishOrStop()
             signIn(email, password)
         }
     }

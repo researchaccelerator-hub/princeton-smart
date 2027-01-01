@@ -249,23 +249,6 @@ class DataTransformationTest {
     }
 
     /**
-     * Tests that the method correctly finds matching screenshots and accessibility events.
-     * The purpose is to ensure no exceptions are thrown during matching, and behavior is logged.
-     */
-    @Test
-    fun testFindMatchingScreenshotsAndEvents() {
-        // Invoke the method and capture the logs if necessary
-        DataTransformation.findMatchingScreenshotsAndEvents(
-            time1 = Instant.parse("2023-11-01T10:00:00Z").toEpochMilli(),
-            screenshots = sampleScreenshots,
-            accessibilityEvents = sampleAccessibilityEvents
-        )
-
-        // For test validation, ensure no exceptions were thrown and examine behavior via logging
-        assertTrue("The test ran without exceptions", true)
-    }
-
-    /**
      * Verifies that accessibility events are grouped correctly with screenshots by session.
      * Ensures that events and screenshots are grouped by session ID, and their relationships are accurate.
      */

@@ -1,9 +1,11 @@
 package com.screenlake.recorder.viewmodels
 
-import androidx.lifecycle.MutableLiveData
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 
 /**
  * Progress log for upload, zip, and OCR work, shown in the stats screen. Keeps only the most
@@ -11,7 +13,10 @@ import java.util.Locale
  */
 class WorkerProgressManager {
     companion object {
-        val progressUpdates = MutableLiveData<String>("")
+        private val _progressUpdates = MutableStateFlow("")
+
+        /** The log, one message per line; empty when cleared. Updated at once, from any thread. */
+        val progressUpdates: StateFlow<String> = _progressUpdates.asStateFlow()
         private const val MAX_MESSAGES = 250
         private val timestampFormatter = SimpleDateFormat("HH:mm:ss", Locale.getDefault())
         private val messages = ArrayDeque<String>()
@@ -23,14 +28,14 @@ class WorkerProgressManager {
                 while (messages.size > MAX_MESSAGES) {
                     messages.removeFirst()
                 }
-                progressUpdates.postValue(messages.joinToString("\n"))
+                _progressUpdates.value = messages.joinToString("\n")
             }
         }
 
         fun clear() {
             synchronized(messages) {
                 messages.clear()
-                progressUpdates.postValue("")
+                _progressUpdates.value = ""
             }
         }
     }

@@ -88,9 +88,6 @@
         <error line="121" column="17" source="standard:property-naming" />
         <error line="744" column="121" source="standard:max-line-length" />
     </file>
-    <file name="src/main/java/com/screenlake/ui/fragments/SettingsFragment.kt">
-        <error line="17" column="1" source="standard:no-wildcard-imports" />
-    </file>
     <file name="src/main/java/com/screenlake/ui/fragments/onboarding/RegisterConfirmEmailFragment.kt">
         <error line="25" column="1" source="standard:no-wildcard-imports" />
     </file>

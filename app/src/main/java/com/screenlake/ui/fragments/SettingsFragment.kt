@@ -5,86 +5,64 @@ import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
 import android.os.Bundle
-import android.preference.PreferenceManager
 import android.view.View
 import android.widget.Toast
-import androidx.activity.OnBackPressedCallback
+import androidx.activity.addCallback
 import androidx.core.content.FileProvider
 import androidx.fragment.app.FragmentManager
 import androidx.fragment.app.activityViewModels
+import androidx.fragment.app.viewModels
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.navigation.fragment.findNavController
-import androidx.preference.*
-import com.screenlake.MainActivity
+import androidx.preference.EditTextPreference
+import androidx.preference.ListPreference
+import androidx.preference.MultiSelectListPreference
+import androidx.preference.Preference
+import androidx.preference.PreferenceFragmentCompat
+import androidx.preference.PreferenceGroup
+import androidx.preference.PreferenceManager
 import com.screenlake.R
-import com.screenlake.data.repository.AccountRepository
-import com.screenlake.data.repository.CaptureStateRepository
-import com.screenlake.data.repository.LogRepository
-import com.screenlake.data.repository.UserRepository
-import com.screenlake.recorder.authentication.CloudAuthentication
-import com.screenlake.recorder.constants.ConstantSettings
-import com.screenlake.recorder.constants.ConstantSettings.SCREENSHOT_MAPPING
 import com.screenlake.recorder.constants.ResearchConfig
-import com.screenlake.recorder.services.RecordingState
-import com.screenlake.recorder.services.ScreenshotService
 import com.screenlake.recorder.utilities.SendLogsHelper
 import com.screenlake.recorder.viewmodels.MainViewModel
+import com.screenlake.ui.settings.SettingsEffect
+import com.screenlake.ui.settings.SettingsUiState
+import com.screenlake.ui.settings.SettingsViewModel
+import com.screenlake.ui.settings.SignOutDialog
 import dagger.hilt.android.AndroidEntryPoint
-import javax.inject.Inject
-import kotlin.collections.get
-import kotlinx.coroutines.async
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import timber.log.Timber
 
+/** Settings. Sign-out and passing settings to the service live in [SettingsViewModel]. */
 @AndroidEntryPoint
 class SettingsFragment : PreferenceFragmentCompat() {
 
-    @Inject
-    lateinit var accountRepository: AccountRepository
-
-    @Inject
-    lateinit var userRepository: UserRepository
-
-    @Inject
-    lateinit var logRepository: LogRepository
-
-    @Inject
-    lateinit var cloudAuthentication: CloudAuthentication
-
-    @Inject
-    lateinit var captureState: CaptureStateRepository
-
+    private val viewModel: SettingsViewModel by viewModels()
     private val mainViewModel: MainViewModel by activityViewModels()
 
-    private lateinit var dialog: AlertDialog
+    /** The sign-out dialog on screen, and which one it is. */
+    private var signOutDialog: AlertDialog? = null
+    private var shownDialog: SignOutDialog? = null
+    private var loadingDialog: AlertDialog? = null
 
     private val preferenceChangeListener =
         SharedPreferences.OnSharedPreferenceChangeListener { prefs, key ->
             initSummary(preferenceScreen)
-
             // Propagate settings to the service
             when (key) {
-                getString(R.string.fps) -> {
-                    val framesPerSecond = prefs.getString(key, "0.2")?.toDoubleOrNull()
-                    captureState.setScreenshotInterval(SCREENSHOT_MAPPING[framesPerSecond])
-                }
+                getString(R.string.fps) -> viewModel.onScreenshotRateChanged(prefs.getString(key, "0.2"))
 
-                getString(R.string.limit_data_usage) -> {
-                    captureState.setUploadOverWifi(prefs.getBoolean(key, true))
-                }
+                getString(R.string.limit_data_usage) ->
+                    viewModel.onUploadOverWifiOnlyChanged(prefs.getBoolean(key, true))
 
-                getString(R.string.limit_power_usage) -> {
-                    captureState.setUploadOverPower(prefs.getBoolean(key, false))
-                }
+                getString(R.string.limit_power_usage) ->
+                    viewModel.onUploadWhileChargingOnlyChanged(prefs.getBoolean(key, false))
 
-                getString(R.string.payment_handle) -> {
-                    handlePaymentHandlePreference(prefs)
-                }
+                getString(R.string.payment_handle) -> handlePaymentHandlePreference(prefs)
 
-                getString(R.string.payment_handle_type) -> {
-                    handlePaymentHandleTypePreference(prefs)
-                }
+                getString(R.string.payment_handle_type) -> handlePaymentHandleTypePreference(prefs)
             }
         }
 
@@ -106,37 +84,30 @@ class SettingsFragment : PreferenceFragmentCompat() {
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
-
         initSummary(preferenceScreen)
 
-        // Handle back press
-        requireActivity().onBackPressedDispatcher.addCallback(
-            viewLifecycleOwner,
-            object : OnBackPressedCallback(true) {
-                override fun handleOnBackPressed() {
-                    // Custom back button handling if needed
-                }
-            }
-        )
+        // Back does nothing here, as before.
+        requireActivity().onBackPressedDispatcher.addCallback(viewLifecycleOwner) { }
+
+        val paymentType = PreferenceManager.getDefaultSharedPreferences(requireContext())
+            .getString(getString(R.string.payment_handle_type), null)
+        findPreference<Preference>(getString(R.string.payment_handle))?.isEnabled = !paymentType.isNullOrBlank()
 
         findPreference<Preference>("apps_being_recorded")?.onPreferenceClickListener =
             Preference.OnPreferenceClickListener {
                 findNavController().navigate(R.id.rescrictedAppFragment)
                 true
             }
-
         findPreference<Preference>("about_this_study")?.onPreferenceClickListener =
             Preference.OnPreferenceClickListener {
                 findNavController().navigate(R.id.participantInfoFragment)
                 true
             }
-
         findPreference<Preference>("Logout")?.onPreferenceClickListener =
             Preference.OnPreferenceClickListener {
-                showSignOutDialog()
+                viewModel.onLogoutClicked()
                 true
             }
-
         findPreference<Preference>("send_logs")?.apply {
             isVisible = ResearchConfig.SEND_LOGS_ENABLED
             onPreferenceClickListener = Preference.OnPreferenceClickListener {
@@ -144,19 +115,92 @@ class SettingsFragment : PreferenceFragmentCompat() {
                 true
             }
         }
+
+        viewLifecycleOwner.lifecycleScope.launch {
+            viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                launch { viewModel.state.collect(::render) }
+                launch { viewModel.effects.collect(::handle) }
+            }
+        }
     }
 
-    @Deprecated("Deprecated in Java")
-    override fun onActivityCreated(savedInstanceState: Bundle?) {
-        super.onActivityCreated(savedInstanceState)
-        val prefs = PreferenceManager.getDefaultSharedPreferences(requireContext())
-        val paymentType = prefs.getString(getString(R.string.payment_handle_type), null)
-        findPreference<Preference>(getString(R.string.payment_handle))?.isEnabled =
-            !paymentType.isNullOrBlank()
+    private fun render(state: SettingsUiState) {
+        if (state.dialog != shownDialog) {
+            closeSignOutDialog()
+            state.dialog?.let(::showSignOutDialog)
+        }
+        if (state.signingOut && loadingDialog == null) {
+            loadingDialog = AlertDialog.Builder(requireContext())
+                .setView(layoutInflater.inflate(R.layout.loading, null))
+                .setCancelable(false)
+                .show()
+        }
+    }
+
+    private fun handle(effect: SettingsEffect) {
+        when (effect) {
+            is SettingsEffect.SignedOut -> {
+                setUserLoggedOut()
+                loadingDialog?.dismiss()
+                loadingDialog = null
+                parentFragmentManager.apply {
+                    if (backStackEntryCount > 0) {
+                        popBackStack(getBackStackEntryAt(0).id, FragmentManager.POP_BACK_STACK_INCLUSIVE)
+                    }
+                }
+                mainViewModel.isOnPastOnBoarding(false)
+                findNavController().navigate(
+                    if (effect.deletedData) R.id.registerOrLoginFragment else R.id.loginFragment
+                )
+            }
+        }
+    }
+
+    private fun showSignOutDialog(dialog: SignOutDialog) {
+        val builder = AlertDialog.Builder(requireContext()).setIcon(android.R.drawable.ic_dialog_alert)
+        when (dialog) {
+            SignOutDialog.CHOICE ->
+                builder
+                    .setTitle(R.string.logout)
+                    .setMessage(R.string.logout_choice_message)
+                    .setNeutralButton(R.string.sign_out_keep_data) { _, _ -> viewModel.onKeepDataChosen() }
+                    .setPositiveButton(R.string.delete_data_and_sign_out) { _, _ -> viewModel.onDeleteDataChosen() }
+                    .setNegativeButton(R.string.cancel, null)
+
+            SignOutDialog.CONFIRM_DELETE ->
+                builder
+                    .setTitle(R.string.delete_data_and_sign_out)
+                    .setMessage(R.string.delete_data_logout_confirmation)
+                    .setPositiveButton(R.string.delete_data_and_sign_out) { _, _ -> viewModel.onDeleteConfirmed() }
+                    .setNegativeButton(R.string.cancel, null)
+        }
+        shownDialog = dialog
+        signOutDialog = builder
+            .setOnDismissListener { viewModel.onDialogDismissed(dialog) }
+            .show()
+    }
+
+    /** Closes the dialog on screen without it counting as a dismissal by the participant. */
+    private fun closeSignOutDialog() {
+        signOutDialog?.apply {
+            setOnDismissListener(null)
+            dismiss()
+        }
+        signOutDialog = null
+        shownDialog = null
+    }
+
+    override fun onDestroyView() {
+        // The ViewModel keeps which dialog is open; it is shown again with the new view.
+        closeSignOutDialog()
+        loadingDialog?.dismiss()
+        loadingDialog = null
+        super.onDestroyView()
     }
 
     /**
-     * Sets the user as logged out in the shared preferences.
+     * Sets the user as logged out in the activity's preferences. Nothing reads this flag today;
+     * it is kept as it was.
      */
     private fun setUserLoggedOut() {
         val sharedPref = activity?.getPreferences(Context.MODE_PRIVATE) ?: return
@@ -164,76 +208,6 @@ class SettingsFragment : PreferenceFragmentCompat() {
             putBoolean(getString(R.string.is_signed_out), true)
             apply()
         }
-    }
-
-    /**
-     * Signs out the user and navigates to the login or registration screen.
-     */
-    private fun signOutUser(deleteLocalData: Boolean) = lifecycleScope.launch {
-        cloudAuthentication.signOut(MainActivity.isLoggedOut)
-        MainActivity.isLoggedIn.postValue(false)
-
-        RecordingState.clearForSignOut(requireContext())
-        // Only reach a service that is running. A Stop ends the service, and startService() on a
-        // stopped one would create it again just to stop it, saving an empty session and trying
-        // a foreground start without screen sharing consent. clearForSignOut covers that case.
-        if (RecordingState.serviceAliveInProcess) {
-            sendCommandToRecordService(ConstantSettings.ACTION_STOP_SERVICE, signOut = true)
-        }
-        setUserLoggedOut()
-        if (deleteLocalData) {
-            async { clearPhone() }.await()
-        } else {
-            // Keeps data and records who it belongs to; the same account signing in again
-            // uploads it, a different account wipes it after a warning.
-            accountRepository.signOutKeepingData(
-                runCatching {
-                    userRepository.getUser()
-                }.getOrNull()
-            )
-            logRepository.saveLog("MANUAL_LOGOUT_DATA_RETAINED", "")
-        }
-
-        delay(2000L)
-        dialog.dismiss()
-
-        fragmentManager?.apply {
-            val first = getBackStackEntryAt(0)
-            first?.id?.let { popBackStack(it, FragmentManager.POP_BACK_STACK_INCLUSIVE) }
-        }
-
-        mainViewModel.isOnPastOnBoarding(false)
-        findNavController().navigate(if (deleteLocalData) R.id.registerOrLoginFragment else R.id.loginFragment)
-    }
-
-    /**
-     * Displays a sign-out confirmation dialog to the user.
-     */
-    private fun showSignOutDialog() {
-        AlertDialog.Builder(requireContext())
-            .setIcon(android.R.drawable.ic_dialog_alert)
-            .setTitle(R.string.logout)
-            .setMessage(R.string.logout_choice_message)
-            .setNeutralButton(R.string.sign_out_keep_data) { _, _ ->
-                startLoadingDialog()
-                signOutUser(deleteLocalData = false)
-            }
-            .setPositiveButton(R.string.delete_data_and_sign_out) { _, _ -> showDeleteDataConfirmation() }
-            .setNegativeButton(R.string.cancel, null)
-            .show()
-    }
-
-    private fun showDeleteDataConfirmation() {
-        AlertDialog.Builder(requireContext())
-            .setIcon(android.R.drawable.ic_dialog_alert)
-            .setTitle(R.string.delete_data_and_sign_out)
-            .setMessage(R.string.delete_data_logout_confirmation)
-            .setPositiveButton(R.string.delete_data_and_sign_out) { _, _ ->
-                startLoadingDialog()
-                signOutUser(deleteLocalData = true)
-            }
-            .setNegativeButton(R.string.cancel, null)
-            .show()
     }
 
     /**
@@ -305,38 +279,6 @@ class SettingsFragment : PreferenceFragmentCompat() {
                 // Add handling if necessary
             }
         }
-    }
-
-    /**
-     * Clears phone data using the GenOp repository.
-     */
-    private suspend fun clearPhone() {
-        accountRepository.clearPhone()
-    }
-
-    /**
-     * Sends a command to the ScreenshotService to perform a specific action.
-     *
-     * @param action The action string to be sent.
-     */
-    private fun sendCommandToRecordService(action: String, signOut: Boolean = false) {
-        Intent(requireContext(), ScreenshotService::class.java).apply {
-            this.action = action
-            if (signOut) putExtra(ScreenshotService.EXTRA_SIGN_OUT, true)
-            requireContext().startService(this)
-        }
-    }
-
-    /**
-     * Starts a loading dialog when an operation is in progress.
-     */
-    private fun startLoadingDialog() {
-        val builder = AlertDialog.Builder(activity)
-        val inflater = layoutInflater
-        builder.setView(inflater.inflate(R.layout.loading, null))
-        builder.setCancelable(true)
-        dialog = builder.create()
-        dialog.show()
     }
 
     /**

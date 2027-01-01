@@ -1,0 +1,150 @@
+package com.screenlake.ui.settings
+
+import android.content.Context
+import android.content.Intent
+import androidx.lifecycle.MutableLiveData
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.screenlake.MainActivity
+import com.screenlake.data.repository.AccountRepository
+import com.screenlake.data.repository.CaptureStateRepository
+import com.screenlake.data.repository.LogRepository
+import com.screenlake.data.repository.UserRepository
+import com.screenlake.recorder.authentication.CloudAuthentication
+import com.screenlake.recorder.constants.ConstantSettings
+import com.screenlake.recorder.constants.ConstantSettings.SCREENSHOT_MAPPING
+import com.screenlake.recorder.services.RecordingState
+import com.screenlake.recorder.services.ScreenshotService
+import dagger.hilt.android.lifecycle.HiltViewModel
+import dagger.hilt.android.qualifiers.ApplicationContext
+import javax.inject.Inject
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import timber.log.Timber
+
+/** The sign-out dialog on screen, if any. */
+enum class SignOutDialog {
+    /** Sign out keeping the data, delete it and sign out, or cancel. */
+    CHOICE,
+
+    /** Deleting the data cannot be undone: confirm it. */
+    CONFIRM_DELETE
+}
+
+data class SettingsUiState(
+    val dialog: SignOutDialog? = null,
+    /** Signing out: a loading dialog shows and the choice cannot be made again. */
+    val signingOut: Boolean = false
+)
+
+sealed interface SettingsEffect {
+    /** Signed out: leave the signed-in screens. */
+    data class SignedOut(val deletedData: Boolean) : SettingsEffect
+}
+
+/**
+ * The settings screen (AC-1557 step 5.1): sign-out, with its dialogs, and passing changed settings
+ * to the capture service. The preferences themselves are stored by the preference screen.
+ */
+@HiltViewModel
+class SettingsViewModel @Inject constructor(
+    @ApplicationContext private val context: Context,
+    private val cloudAuthentication: CloudAuthentication,
+    private val accountRepository: AccountRepository,
+    private val userRepository: UserRepository,
+    private val logRepository: LogRepository,
+    private val captureState: CaptureStateRepository
+) : ViewModel() {
+
+    private val _state = MutableStateFlow(SettingsUiState())
+    val state: StateFlow<SettingsUiState> = _state.asStateFlow()
+
+    private val _effects = Channel<SettingsEffect>(Channel.BUFFERED)
+    val effects: Flow<SettingsEffect> = _effects.receiveAsFlow()
+
+    // Test seams for the app-wide state that sign-out touches.
+    internal var isLoggedOut: () -> MutableLiveData<Boolean> = { MainActivity.isLoggedOut }
+    internal var markLoggedIn: (Boolean) -> Unit = { MainActivity.isLoggedIn.postValue(it) }
+    internal var clearRecordingState: () -> Unit = { RecordingState.clearForSignOut(context) }
+    internal var stopRecordingIfRunning: () -> Unit = {
+        // Only reach a service that is running. A Stop ends the service, and startService() on a
+        // stopped one would create it again just to stop it, saving an empty session and trying a
+        // foreground start without screen sharing consent. clearForSignOut covers that case.
+        if (RecordingState.serviceAliveInProcess) {
+            context.startService(
+                Intent(context, ScreenshotService::class.java)
+                    .setAction(ConstantSettings.ACTION_STOP_SERVICE)
+                    .putExtra(ScreenshotService.EXTRA_SIGN_OUT, true)
+            )
+        }
+    }
+
+    fun onLogoutClicked() {
+        if (_state.value.signingOut) return
+        _state.update { it.copy(dialog = SignOutDialog.CHOICE) }
+    }
+
+    fun onKeepDataChosen() = signOut(deleteLocalData = false)
+
+    fun onDeleteDataChosen() {
+        if (_state.value.signingOut) return
+        _state.update { it.copy(dialog = SignOutDialog.CONFIRM_DELETE) }
+    }
+
+    fun onDeleteConfirmed() = signOut(deleteLocalData = true)
+
+    /** [dialog] was closed without a choice (Cancel, Back or a tap outside). */
+    fun onDialogDismissed(dialog: SignOutDialog) {
+        _state.update { if (it.dialog == dialog) it.copy(dialog = null) else it }
+    }
+
+    fun onScreenshotRateChanged(value: String?) {
+        captureState.setScreenshotInterval(SCREENSHOT_MAPPING[value?.toDoubleOrNull()])
+    }
+
+    fun onUploadOverWifiOnlyChanged(enabled: Boolean) = captureState.setUploadOverWifi(enabled)
+
+    fun onUploadWhileChargingOnlyChanged(enabled: Boolean) = captureState.setUploadOverPower(enabled)
+
+    private fun signOut(deleteLocalData: Boolean) {
+        if (_state.value.signingOut) return
+        _state.value = SettingsUiState(signingOut = true)
+        viewModelScope.launch {
+            cloudAuthentication.signOut(isLoggedOut())
+            markLoggedIn(false)
+            clearRecordingState()
+            stopRecordingIfRunning()
+            try {
+                if (deleteLocalData) {
+                    accountRepository.clearPhone()
+                } else {
+                    // Keeps data and records who it belongs to; the same account signing in
+                    // again uploads it, a different account wipes it after a warning.
+                    accountRepository.signOutKeepingData(runCatching { userRepository.getUser() }.getOrNull())
+                    logRepository.saveLog("MANUAL_LOGOUT_DATA_RETAINED", "")
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // The participant is already signed out; leave the signed-in screens anyway.
+                Timber.tag(TAG).e(e, "Sign-out's data step failed")
+                logRepository.saveLogInBackground("Exception", e.stackTraceToString())
+            }
+            delay(SIGN_OUT_PAUSE_MS)
+            _effects.send(SettingsEffect.SignedOut(deleteLocalData))
+        }
+    }
+
+    internal companion object {
+        const val TAG = "SettingsViewModel"
+        const val SIGN_OUT_PAUSE_MS = 2_000L
+    }
+}

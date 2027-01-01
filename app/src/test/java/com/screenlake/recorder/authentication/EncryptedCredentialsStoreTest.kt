@@ -15,7 +15,10 @@ import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 
@@ -36,12 +39,13 @@ class EncryptedCredentialsStoreTest {
 
     private val fakeBackingMap = mutableMapOf<String, String>()
     private lateinit var fakePreferences: SharedPreferences
+    private lateinit var fakeEditor: SharedPreferences.Editor
 
     @Before
     fun setUp() {
         fakeBackingMap.clear()
 
-        val fakeEditor = mockk<SharedPreferences.Editor>(relaxed = true)
+        fakeEditor = mockk(relaxed = true)
         every { fakeEditor.putString(any(), any()) } answers {
             fakeBackingMap[firstArg()] = secondArg()
             fakeEditor
@@ -51,6 +55,7 @@ class EncryptedCredentialsStoreTest {
             fakeEditor
         }
 
+        every { fakeEditor.commit() } returns true
         fakePreferences = mockk()
         every { fakePreferences.getString(any(), any()) } answers {
             fakeBackingMap[firstArg()] ?: secondArg()
@@ -255,6 +260,73 @@ class EncryptedCredentialsStoreTest {
 
         assertEquals("a@b.com", fakeBackingMap["email"])
         assertEquals("pw", fakeBackingMap["password"])
+    }
+
+    @Test
+    fun `deleting the old store removes its file and the next read opens it again`() {
+        val context = fakeContext()
+        val store = EncryptedCredentialsStore(context)
+        store.storeCredentials("a@b.com", "pw")
+
+        store.delete()
+        store.getStoredCredentials()
+
+        verify(exactly = 1) { context.deleteSharedPreferences("encrypted_prefs") }
+        verify(exactly = 2) { EncryptedSharedPreferences.create(any(), any(), any(), any(), any()) }
+    }
+
+    @Test
+    fun `a sign-out clear that is not committed recreates the storage`() {
+        val context = fakeContext()
+        val store = EncryptedCredentialsStore(context)
+        store.storeCredentials("a@b.com", "pw")
+        every { fakeEditor.commit() } returns false
+
+        store.clearCredentials()
+
+        verify(exactly = 1) { context.deleteSharedPreferences("encrypted_prefs") }
+    }
+
+    @Test
+    fun `an old file that cannot be deleted is emptied with a committed clear`() {
+        val context = fakeContext()
+        every { context.deleteSharedPreferences("encrypted_prefs") } returns false
+        val store = EncryptedCredentialsStore(context)
+        store.storeCredentials("a@b.com", "pw")
+
+        store.delete()
+
+        verify { fakeEditor.commit() }
+        assertEquals("", store.getStoredCredentials().email)
+    }
+
+    @Test
+    fun `reading for the move does not reset an unreadable old file`() {
+        val context = fakeContext()
+        every {
+            EncryptedSharedPreferences.create(any(), any(), any(), any(), any())
+        } throws corruptKeysetError()
+        val store = EncryptedCredentialsStore(context)
+
+        assertNull(store.read())
+
+        verify(exactly = 0) { context.deleteSharedPreferences(any()) }
+    }
+
+    @Test
+    fun `an old file left only as its backup still counts as present`() {
+        val dataDir = java.nio.file.Files.createTempDirectory("prefs").toFile()
+        val prefsDir = java.io.File(dataDir, "shared_prefs").apply { mkdirs() }
+        val context = fakeContext()
+        every { context.applicationInfo } returns
+            android.content.pm.ApplicationInfo().apply { this.dataDir = dataDir.path }
+        val store = EncryptedCredentialsStore(context)
+        assertFalse(store.exists())
+
+        java.io.File(prefsDir, "encrypted_prefs.xml.bak").writeText("<map />")
+
+        assertTrue(store.exists())
+        dataDir.deleteRecursively()
     }
 
     private fun corruptKeysetError() = java.io.IOException("Protocol message contained an invalid tag (zero).")

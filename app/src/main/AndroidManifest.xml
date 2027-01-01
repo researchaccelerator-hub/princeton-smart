@@ -41,6 +41,8 @@
     <application
         android:name=".BaseApplication"
         android:allowBackup="true"
+        android:dataExtractionRules="@xml/data_extraction_rules"
+        android:fullBackupContent="@xml/backup_rules"
         android:icon="@drawable/logo_just_square_small"
         android:label="@string/app_name"
         android:localeConfig="@xml/locales_config"

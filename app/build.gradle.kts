@@ -260,6 +260,7 @@ dependencies {
     implementation(libs.androidx.room.common)
     implementation(libs.androidx.room.ktx)
     implementation(libs.androidx.security.crypto)
+    implementation(libs.google.tink.android)
     implementation(libs.androidx.work.runtime.ktx)
     implementation(libs.amplify.aws.api)
     implementation(libs.amplify.aws.auth.cognito)

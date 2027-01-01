@@ -6,13 +6,16 @@ import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKeys
 import com.screenlake.data.model.EmailPasswordData
 import dagger.hilt.android.qualifiers.ApplicationContext
+import java.io.File
 import javax.inject.Inject
 import javax.inject.Singleton
 import timber.log.Timber
 
 /**
- * The current [CredentialStore]: credentials persisted in Android Keystore-backed encrypted
- * shared preferences.
+ * The credential store used before 1.56.0: credentials persisted in Android Keystore-backed
+ * encrypted shared preferences. From 1.56.0 the app reads and writes [TinkCredentialStore], which
+ * uses this class only as [LegacyCredentials], to move existing credentials across once and then
+ * delete this file. Kept for one release; remove it with the `security-crypto` dependency after.
  *
  * The sole owner of the "encrypted_prefs" file and its backing MasterKey/Tink keyset -- every
  * reader and writer of stored credentials must go through this class. [CloudAuthentication] and
@@ -36,7 +39,8 @@ import timber.log.Timber
  */
 @Singleton
 class EncryptedCredentialsStore @Inject constructor(@ApplicationContext private val appContext: Context) :
-    CredentialStore {
+    CredentialStore,
+    LegacyCredentials {
 
     @Volatile
     private var cachedPreferences: SharedPreferences? = null
@@ -71,11 +75,56 @@ class EncryptedCredentialsStore @Inject constructor(@ApplicationContext private 
 
     override fun clearCredentials() {
         synchronized(lock) {
-            try {
-                getEncryptedSharedPreference()?.edit()?.remove("email")?.remove("password")?.apply()
+            // Committed and checked: when this is the fallback for a file that could not be
+            // deleted, credentials left in it could be moved back in after a sign-out.
+            val cleared = try {
+                getEncryptedSharedPreference()?.edit()?.remove("email")?.remove("password")?.commit() == true
             } catch (error: Exception) {
-                Timber.tag(TAG).w(error, "Stored credentials could not be cleared; recreating storage")
+                Timber.tag(TAG).w(error, "Stored credentials could not be cleared")
+                false
+            }
+            if (!cleared) {
+                Timber.tag(TAG).w("Stored credentials could not be cleared; recreating storage")
                 resetPreferences()
+            }
+        }
+    }
+
+    /**
+     * True when the file or its backup is on the phone: an interrupted write can leave only
+     * `<name>.xml.bak`, which Android restores when the preferences are next opened. Both are
+     * removed by [delete] (deleteSharedPreferences deletes the file and its backup).
+     */
+    override fun exists(): Boolean {
+        val prefsDir = File(appContext.applicationInfo.dataDir, "shared_prefs")
+        return File(prefsDir, "$FILE_NAME.xml").exists() || File(prefsDir, "$FILE_NAME.xml.bak").exists()
+    }
+
+    override fun read(): EmailPasswordData? = synchronized(lock) {
+        try {
+            val preferences = cachedPreferences ?: createPreferences().also { cachedPreferences = it }
+            EmailPasswordData(preferences.getString("email", "") ?: "", preferences.getString("password", "") ?: "")
+        } catch (error: Exception) {
+            // Unlike getStoredCredentials, nothing is reset: the move tries again next start.
+            Timber.tag(TAG).w(error, "Old credentials could not be read; keeping them for a later start")
+            null
+        }
+    }
+
+    override fun delete() {
+        synchronized(lock) {
+            cachedPreferences = null
+            val deleted = try {
+                appContext.deleteSharedPreferences(FILE_NAME)
+            } catch (error: Exception) {
+                Timber.tag(TAG).w(error, "Old credential storage could not be deleted")
+                false
+            }
+            if (!deleted) {
+                // A file left behind must not move a signed-out account back in on the next
+                // start, so empty it instead.
+                Timber.tag(TAG).w("Old credential file not deleted; emptying it")
+                clearCredentials()
             }
         }
     }

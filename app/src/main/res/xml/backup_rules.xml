@@ -1,13 +1,15 @@
-<?xml version="1.0" encoding="utf-8"?><!--
-   Sample backup rules file; uncomment and customize as necessary.
-   See https://developer.android.com/guide/topics/data/autobackup
-   for details.
-   Note: This file is ignored for devices older that API 31
-   See https://developer.android.com/about/versions/12/backup-restore
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Auto backup on Android 11 and older (API 30 and below); Android 12 and newer use
+    data_extraction_rules.xml. Everything is backed up except the stored credentials and their
+    keys: they are encrypted with an Android Keystore key that never leaves the phone, so a copy
+    restored on another phone can never be decrypted.
 -->
 <full-backup-content>
-    <!--
-   <include domain="sharedpref" path="."/>
-   <exclude domain="sharedpref" path="device.xml"/>
--->
+    <!-- TinkCredentialStore (1.56.0 and later) -->
+    <exclude domain="sharedpref" path="credentials_store.xml" />
+    <exclude domain="sharedpref" path="credentials_meta.xml" />
+    <exclude domain="sharedpref" path="credentials_keyset.xml" />
+    <!-- EncryptedCredentialsStore (before 1.56.0) -->
+    <exclude domain="sharedpref" path="encrypted_prefs.xml" />
 </full-backup-content>

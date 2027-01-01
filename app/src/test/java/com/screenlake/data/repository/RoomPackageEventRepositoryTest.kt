@@ -48,7 +48,9 @@ class RoomPackageEventRepositoryTest {
             mockk<AccessibilityEventDao>(relaxed = true),
             CoroutineScope(Dispatchers.Unconfined),
             Dispatchers.Unconfined,
-            ParticipantDataGate()
+            ParticipantDataGate(),
+            CaptureStateRepository(),
+            mockk(relaxed = true)
         )
         return RoomPackageEventRepository(
             packageEventDao,

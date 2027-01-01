@@ -236,6 +236,8 @@ class AccountRepository @Inject constructor(
 
     private suspend fun deleteUser() {
         userDao.deleteUser()
+        // Nothing collected from here on is stamped with the signed-out participant.
+        captureState.clearUser()
     }
 
     private suspend fun deleteAllPanels() {

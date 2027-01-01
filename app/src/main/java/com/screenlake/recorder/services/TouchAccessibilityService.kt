@@ -269,7 +269,7 @@ class TouchAccessibilityService : AccessibilityService() {
         if (account.user != null) {
             saveEvent(
                 AccessibilityEventEntity(
-                    user = captureState.user.emailHash,
+                    user = account.user?.emailHash,
                     eventTime = Instant.now().toEpochMilli(),
                     eventType = "SESSION_START",
                     appIntervalId = appIntervalId,
@@ -330,7 +330,7 @@ class TouchAccessibilityService : AccessibilityService() {
             if (!moveForward) {
                 saveEvent(
                     AccessibilityEventEntity(
-                        user = captureState.user.emailHash,
+                        user = account.user?.emailHash,
                         eventTime = Instant.now().toEpochMilli(),
                         eventType = "APP_RESTRICTED",
                         appIntervalId = appIntervalId,

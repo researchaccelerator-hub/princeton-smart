@@ -6,7 +6,10 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 @Singleton
-class UserRepository @Inject constructor(private val userDao: UserDao) {
+class UserRepository @Inject constructor(
+    private val userDao: UserDao,
+    private val captureState: CaptureStateRepository
+) {
 
     suspend fun userExists() = userDao.userExists()
 
@@ -15,9 +18,14 @@ class UserRepository @Inject constructor(private val userDao: UserDao) {
     /** Null when no participant is signed in. */
     suspend fun getUserOrNull(): UserEntity? = userDao.getUserOrNull()
 
+    /** Also the participant stamped on what is collected from now on (login, registration). */
     suspend fun insertUser(user: UserEntity) {
         userDao.insertUserObj(user)
+        captureState.setUser(user)
     }
 
-    suspend fun deleteUser() = userDao.deleteUser()
+    suspend fun deleteUser() {
+        userDao.deleteUser()
+        captureState.clearUser()
+    }
 }

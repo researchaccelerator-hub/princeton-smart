@@ -2,6 +2,7 @@ package com.screenlake.data.repository
 
 import android.content.Context
 import com.screenlake.data.database.dao.AccessibilityEventDao
+import com.screenlake.data.database.dao.UserDao
 import com.screenlake.data.database.entity.AccessibilityEventEntity
 import com.screenlake.di.ApplicationScope
 import com.screenlake.di.IoDispatcher
@@ -24,6 +25,15 @@ interface AccessibilityEventRepository {
      * [ParticipantDataGate.generation]); the event is dropped if an account change has begun since.
      */
     fun save(event: AccessibilityEventEntity, expectedGeneration: Long? = null)
+
+    /**
+     * Saves the event [build] makes for the signed-in participant's invite code (emailHash). The
+     * participant is read while the write holds its admission, so no sign-out can finish in
+     * between: [CaptureStateRepository.signedInUser], or the user row when none is loaded yet.
+     * Dropped when no participant is signed in, during a sign-out, or once [expectedGeneration]
+     * is no longer current. Returns at once.
+     */
+    fun saveForParticipant(expectedGeneration: Long? = null, build: (emailHash: String?) -> AccessibilityEventEntity)
 
     /** Writes synchronously: call it off the main thread. */
     fun saveAll(events: List<AccessibilityEventEntity>)
@@ -53,7 +63,9 @@ class RoomAccessibilityEventRepository @Inject constructor(
     private val accessibilityEventDao: AccessibilityEventDao,
     @ApplicationScope private val appScope: CoroutineScope,
     @IoDispatcher private val ioDispatcher: CoroutineDispatcher,
-    private val participantData: ParticipantDataGate
+    private val participantData: ParticipantDataGate,
+    private val captureState: CaptureStateRepository,
+    private val userDao: UserDao
 ) : AccessibilityEventRepository {
 
     // Both count as writers of participant data from the call, so a sign-out waits for an insert
@@ -63,6 +75,17 @@ class RoomAccessibilityEventRepository @Inject constructor(
         // On completion, so the count is released even if the job is cancelled before it starts.
         appScope.launch(ioDispatcher) { accessibilityEventDao.save(event) }
             .invokeOnCompletion { participantData.exit() }
+    }
+
+    override fun saveForParticipant(
+        expectedGeneration: Long?,
+        build: (emailHash: String?) -> AccessibilityEventEntity
+    ) {
+        if (!participantData.tryEnter(expectedGeneration)) return
+        appScope.launch(ioDispatcher) {
+            val participant = captureState.signedInUser ?: userDao.getUserOrNull() ?: return@launch
+            accessibilityEventDao.save(build(participant.emailHash))
+        }.invokeOnCompletion { participantData.exit() }
     }
 
     override fun saveAll(events: List<AccessibilityEventEntity>) {

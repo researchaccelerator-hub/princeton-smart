@@ -658,6 +658,17 @@ class AccountRepositoryReauthTest {
         assertEquals(AccountEntry.SIGN_OUT_UNFINISHED, repo.enterAccount { entered = true })
         assertFalse(entered)
     }
+
+    @Test
+    fun `removing the signed-out user also forgets them as the participant collected for`() = runBlocking {
+        val repo = buildRepository()
+        captureState.setUser(outgoingUser("participant@example.com"))
+        assertTrue(repo.signOutOfCloud())
+
+        assertTrue(repo.removeSignedOutUserOrMarkPending())
+
+        assertNull(captureState.signedInUser)
+    }
 }
 
 /** A context whose SharedPreferences commits fail (and save nothing) when [fails] matches a value put. */

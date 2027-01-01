@@ -5,7 +5,6 @@ import android.content.Context
 import android.content.Intent
 import com.screenlake.data.database.entity.AccessibilityEventEntity
 import com.screenlake.data.repository.AccessibilityEventRepository
-import com.screenlake.data.repository.CaptureStateRepository
 import com.screenlake.recorder.utilities.TimeUtility
 import dagger.hilt.android.AndroidEntryPoint
 import java.time.Instant
@@ -24,9 +23,6 @@ class SystemAccessibilityEventReceiver(private val mContext: Context? = null) : 
 
     @Inject
     lateinit var accessibilityEventRepository: AccessibilityEventRepository
-
-    @Inject
-    lateinit var captureState: CaptureStateRepository
 
     private var screenOff = false
     private var sessionStart = false
@@ -109,18 +105,21 @@ class SystemAccessibilityEventReceiver(private val mContext: Context? = null) : 
      * @param eventTime The timestamp of the event in milliseconds.
      */
     private fun save(eventType: String, eventTime: Long) {
-        // Called directly, not from another launch: the repository writes in the background
-        // itself, and counts the write with the sign-out gate (or drops it during a sign-out)
-        // at this call, so a delayed event cannot land after a sign-out's cleanup.
+        // Called directly, not from another launch: the repository takes the write's admission
+        // with the sign-out gate at this call (or drops it during a sign-out), and stamps it with
+        // the participant read while admitted, or drops it when none is signed in.
         try {
-            val event = AccessibilityEventEntity(
-                user = captureState.user.emailHash,
-                eventTime = eventTime,
-                eventType = eventType,
-                appIntervalId = TouchAccessibilityService.appIntervalId,
-                accessibilitySessionId = TouchAccessibilityService.appAccessibilitySessionId
-            )
-            accessibilityEventRepository.save(event)
+            val appIntervalId = TouchAccessibilityService.appIntervalId
+            val sessionId = TouchAccessibilityService.appAccessibilitySessionId
+            accessibilityEventRepository.saveForParticipant { emailHash ->
+                AccessibilityEventEntity(
+                    user = emailHash,
+                    eventTime = eventTime,
+                    eventType = eventType,
+                    appIntervalId = appIntervalId,
+                    accessibilitySessionId = sessionId
+                )
+            }
         } catch (ex: Exception) {
             Timber.w(ex.stackTraceToString())
         }

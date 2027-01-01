@@ -174,10 +174,11 @@ class CaptureStateRepository @Inject constructor() {
     }
 
     /**
-     * The participant the capture rows, sessions and accessibility events are stamped with. Loaded
-     * from the user table when recording starts and replaced when an invite code is entered. An
-     * empty [UserEntity] until then. Kept in memory so a sign-out that deletes the user row while
-     * a Stop is saving its session still has an identity to stamp.
+     * The participant the capture rows, sessions and accessibility events are stamped with. Set
+     * when a login or registration saves the user row, loaded from it when recording starts, and
+     * replaced when an invite code is entered. Cleared when a sign-out removes the user row (after
+     * the recording has stopped writing), so nothing is stamped with a signed-out participant.
+     * An empty [UserEntity] while none is known: see [signedInUser].
      */
     @Volatile
     var user: UserEntity = UserEntity()
@@ -186,6 +187,14 @@ class CaptureStateRepository @Inject constructor() {
     fun setUser(user: UserEntity) {
         this.user = user
     }
+
+    fun clearUser() {
+        user = UserEntity()
+    }
+
+    /** [user] if one is loaded (it has an email), else null: read the user row instead. */
+    val signedInUser: UserEntity?
+        get() = user.takeUnless { it.email.isNullOrBlank() }
 
     /**
      * Set when a Stop ends the capture service. The next service instance in this process then

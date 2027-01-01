@@ -43,7 +43,7 @@ class JsonParsingPinTest {
 
     @Test
     fun `an item with only the fields the app uses is still read`() {
-        // ScreenCollectorSvc only needs mobileStatus and id to act on a TERMINATED panelist.
+        // A panelist-status check only needs mobileStatus and id to act on a TERMINATED panelist.
         val status = AmplifyRepository.parseMobileStatus("""{"items":[{"id":"ms-1","mobileStatus":"TERMINATED"}]}""")
 
         assertEquals("ms-1", status?.id)

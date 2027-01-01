@@ -20,8 +20,8 @@ import org.junit.Test
  * silently change the uploaded research data. Changing any expectation here means the exported
  * schema changed and ConstantSettings.DATA_SCHEMA_VERSION must be bumped.
  *
- * Not covered, because the code is private to ZipFileWorker / ScreenCollector: the manifest CSV
- * and the file name patterns.
+ * Not covered, because the code is private to ZipFileWorker: the manifest CSV and the file name
+ * patterns.
  */
 class DataTransformationCsvCharacterizationTest {
 

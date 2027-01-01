@@ -10,6 +10,7 @@ import com.screenlake.data.model.ScreenshotStats
 import com.screenlake.data.repository.CaptureStateRepository
 import com.screenlake.data.repository.ScreenshotRepository
 import com.screenlake.data.repository.SettingsRepository
+import com.screenlake.recorder.viewmodels.WorkerProgressManager
 import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
@@ -140,6 +141,20 @@ class StatsViewModelTest {
 
         assertFalse(vm.state.value.uploadBusy)
         assertEquals(2, vm.state.value.fileCounts?.images)
+    }
+
+    @Test
+    fun `the upload log link follows the log, with no main-thread post to wait for`() = runTest {
+        WorkerProgressManager.clear()
+        val vm = viewModel()
+        show(vm)
+        assertFalse(vm.state.value.uploadLogLinkShown)
+
+        WorkerProgressManager.updateProgress("Uploading 1 of 2")
+        assertTrue(vm.state.value.uploadLogLinkShown)
+
+        WorkerProgressManager.clear()
+        assertFalse(vm.state.value.uploadLogLinkShown)
     }
 
     @Test

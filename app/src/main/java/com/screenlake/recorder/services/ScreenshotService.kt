@@ -930,15 +930,10 @@ class ScreenshotService :
                 // stopCapturing(), which also runs before error restarts.
                 captureState.postPaused(false)
                 captureState.postPausedTimer("")
-                // Save the session before segmenting. With screenshots off the rows are
-                // already OCR complete, so segmenting makes them zip eligible, and a
-                // periodic zip run could export and delete them before the session is
-                // saved, leaving it with no rows to trigger its own export.
-                sessionRepository.buildCurrentSession(framesPerSecondConst, "USER_STOP")
-                sessionRepository.saveSession(sessionRepository.currentSession)
-                stopSessionPersisted = true
-                captureState.setStoppedSessionId(captureState.sessionId)
-                saveSessionSegmentsInBackground()
+                saveSessionThenSegments("USER_STOP") {
+                    stopSessionPersisted = true
+                    captureState.setStoppedSessionId(captureState.sessionId)
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -1573,9 +1568,7 @@ class ScreenshotService :
         // second row for the same sessionId, because session rows use generated keys.
         if (!sessionSavedByUserStop && !refusedColdStart) {
             trackedCaptureWrite(ioDispatcher, scope = appScope) {
-                saveSessionSegmentsInBackground()
-                sessionRepository.buildCurrentSession(framesPerSecondConst, "SERVICE_DESTROYED")
-                sessionRepository.saveSession(sessionRepository.currentSession)
+                saveSessionThenSegments("SERVICE_DESTROYED") { stopSessionPersisted = true }
             }
         }
 
@@ -2116,6 +2109,20 @@ class ScreenshotService :
     private suspend fun logOcrFailure(filePath: String?, msg: String) {
         Timber.tag(TAG).w("Could not process OCR for file: $filePath")
         logRepository.saveLog("OCRProcess", "Could not process OCR for filePath $filePath -> $msg")
+    }
+
+    /**
+     * Saves the current session, then its segments: the one order for every path that ends a
+     * session with both. Segmenting makes rows that are already OCR complete zip eligible (with
+     * screenshots off, all of them), so segmenting first would let a periodic zip run export
+     * and delete them before their session is saved. [onSaved] runs right after the session
+     * row is inserted, so a failure while segmenting never makes a caller save it again.
+     */
+    private suspend fun saveSessionThenSegments(reason: String, onSaved: () -> Unit) {
+        sessionRepository.buildCurrentSession(framesPerSecondConst, reason)
+        sessionRepository.saveSession(sessionRepository.currentSession)
+        onSaved()
+        saveSessionSegmentsInBackground()
     }
 
     /**

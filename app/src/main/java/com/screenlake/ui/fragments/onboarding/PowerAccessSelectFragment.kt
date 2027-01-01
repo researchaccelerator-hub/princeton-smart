@@ -1,10 +1,8 @@
 package com.screenlake.ui.fragments.onboarding
 
-import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
-import android.os.PowerManager
 import android.provider.Settings
 import android.view.LayoutInflater
 import android.view.View
@@ -13,27 +11,32 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.fragment.app.Fragment
+import androidx.fragment.app.viewModels
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.navigation.fragment.findNavController
 import com.screenlake.R
 import com.screenlake.databinding.FragmentPowerAccessSelectBinding
+import com.screenlake.ui.permissions.PermissionStepEffect
+import com.screenlake.ui.permissions.PermissionStepUiState
+import com.screenlake.ui.permissions.PowerAccessViewModel
 import dagger.hilt.android.AndroidEntryPoint
+import kotlinx.coroutines.launch
 
+/** Onboarding: the battery optimization exemption. Renders [PowerAccessViewModel]'s state. */
 @AndroidEntryPoint
 class PowerAccessSelectFragment : Fragment() {
 
+    private val viewModel: PowerAccessViewModel by viewModels()
     private var _binding: FragmentPowerAccessSelectBinding? = null
     private val binding get() = _binding!!
 
-    private var accessGranted = false
-
     private val batteryOptimizationLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
-    ) { _ ->
-        accessGranted = isBatteryOptimizationDisabled(requireContext())
-        updateButtonState()
-    }
+    ) { viewModel.refresh() }
 
-    override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View? {
+    override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View {
         _binding = FragmentPowerAccessSelectBinding.inflate(inflater, container, false)
         return binding.root
     }
@@ -49,47 +52,45 @@ class PowerAccessSelectFragment : Fragment() {
             insets
         }
 
-        accessGranted = isBatteryOptimizationDisabled(requireContext())
-        updateButtonState()
+        binding.powerAccessSelectFragmentError.visibility = View.INVISIBLE
+        binding.powerAccessSelectFragmentNext.setOnClickListener { viewModel.onNextClicked() }
 
-        binding.powerAccessSelectFragmentNext.setOnClickListener {
-            if (accessGranted) {
-                findNavController().navigate(R.id.accessibilityAccessSelectFragment)
-            } else {
-                requestDisableBatteryOptimization()
+        viewLifecycleOwner.lifecycleScope.launch {
+            viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                launch { viewModel.state.collect(::render) }
+                launch { viewModel.effects.collect(::handle) }
             }
         }
     }
 
     override fun onResume() {
         super.onResume()
-        accessGranted = isBatteryOptimizationDisabled(requireContext())
-        updateButtonState()
+        viewModel.refresh()
     }
 
-    private fun updateButtonState() {
-        binding.powerAccessSelectFragmentNext.text =
-            if (accessGranted) getString(R.string.next) else getString(R.string.grant_access)
-        binding.powerAccessSelectFragmentError.visibility = View.INVISIBLE
+    private fun render(state: PermissionStepUiState) {
+        binding.powerAccessSelectFragmentNext.text = getString(state.buttonLabel)
     }
 
-    fun isBatteryOptimizationDisabled(context: Context): Boolean {
-        val powerManager = context.getSystemService(Context.POWER_SERVICE) as PowerManager
-        return powerManager.isIgnoringBatteryOptimizations(context.packageName)
+    private fun handle(effect: PermissionStepEffect) {
+        when (effect) {
+            PermissionStepEffect.Continue -> findNavController().navigate(R.id.accessibilityAccessSelectFragment)
+            PermissionStepEffect.RequestAccess -> requestDisableBatteryOptimization()
+        }
     }
 
     private fun requestDisableBatteryOptimization() {
-        if (isBatteryOptimizationDisabled(requireContext())) return
         try {
-            val intent = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).apply {
-                data = Uri.parse("package:${requireContext().packageName}")
-            }
-            batteryOptimizationLauncher.launch(intent)
+            batteryOptimizationLauncher.launch(
+                Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).apply {
+                    data = Uri.parse("package:${requireContext().packageName}")
+                }
+            )
         } catch (e: Exception) {
             try {
                 startActivity(Intent(Settings.ACTION_BATTERY_SAVER_SETTINGS))
             } catch (e: Exception) {
-                // Settings not available on this device; user will see button unchanged
+                // Settings not available on this device; the button stays as it is.
             }
         }
     }

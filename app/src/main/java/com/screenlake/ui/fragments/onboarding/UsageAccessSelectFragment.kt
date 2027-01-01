@@ -1,9 +1,6 @@
 package com.screenlake.ui.fragments.onboarding
 
-import android.app.AppOpsManager
-import android.content.Context
 import android.content.Intent
-import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Bundle
 import android.provider.Settings
@@ -13,21 +10,29 @@ import android.view.ViewGroup
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.fragment.app.Fragment
+import androidx.fragment.app.viewModels
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.navigation.fragment.findNavController
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.screenlake.R
 import com.screenlake.databinding.FragmentUsuageAccessSelectBinding
+import com.screenlake.ui.permissions.PermissionStepEffect
+import com.screenlake.ui.permissions.PermissionStepUiState
+import com.screenlake.ui.permissions.UsageAccessViewModel
 import dagger.hilt.android.AndroidEntryPoint
+import kotlinx.coroutines.launch
 
+/** Onboarding: usage access. Renders [UsageAccessViewModel]'s state. */
 @AndroidEntryPoint
 class UsageAccessSelectFragment : Fragment() {
 
+    private val viewModel: UsageAccessViewModel by viewModels()
     private var _binding: FragmentUsuageAccessSelectBinding? = null
     private val binding get() = _binding!!
 
-    private var accessGranted = false
-
-    override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View? {
+    override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View {
         _binding = FragmentUsuageAccessSelectBinding.inflate(inflater, container, false)
         return binding.root
     }
@@ -43,28 +48,32 @@ class UsageAccessSelectFragment : Fragment() {
             insets
         }
 
-        accessGranted = hasPackageUsageStatsPermissions()
-        updateButtonState()
+        binding.usuageAccessSelectFragmentError.visibility = View.INVISIBLE
+        binding.usuageAccessSelectFragmentNext.setOnClickListener { viewModel.onNextClicked() }
 
-        binding.usuageAccessSelectFragmentNext.setOnClickListener {
-            if (accessGranted) {
-                findNavController().navigate(R.id.powerAccessFragment)
-            } else {
-                showUsageAccessDialog()
+        viewLifecycleOwner.lifecycleScope.launch {
+            viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                launch { viewModel.state.collect(::render) }
+                launch { viewModel.effects.collect(::handle) }
             }
         }
     }
 
     override fun onResume() {
         super.onResume()
-        accessGranted = hasPackageUsageStatsPermissions()
-        updateButtonState()
+        // Access is granted in system settings, outside the app.
+        viewModel.refresh()
     }
 
-    private fun updateButtonState() {
-        binding.usuageAccessSelectFragmentNext.text =
-            if (accessGranted) getString(R.string.next) else getString(R.string.grant_access)
-        binding.usuageAccessSelectFragmentError.visibility = View.INVISIBLE
+    private fun render(state: PermissionStepUiState) {
+        binding.usuageAccessSelectFragmentNext.text = getString(state.buttonLabel)
+    }
+
+    private fun handle(effect: PermissionStepEffect) {
+        when (effect) {
+            PermissionStepEffect.Continue -> findNavController().navigate(R.id.powerAccessFragment)
+            PermissionStepEffect.RequestAccess -> showUsageAccessDialog()
+        }
     }
 
     private fun showUsageAccessDialog() {
@@ -77,34 +86,14 @@ class UsageAccessSelectFragment : Fragment() {
             )
             .setIcon(R.drawable.logo_just_square_small)
             .setPositiveButton(getString(R.string.ok)) { _, _ ->
-                val intent = Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS).apply {
-                    data = Uri.parse("package:${requireContext().packageName}")
-                }
-                startActivity(intent)
+                startActivity(
+                    Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS).apply {
+                        data = Uri.parse("package:${requireContext().packageName}")
+                    }
+                )
             }
-            .setNegativeButton(getString(R.string.cancel)) { dialog, _ ->
-                dialog.cancel()
-            }
+            .setNegativeButton(getString(R.string.cancel)) { dialog, _ -> dialog.cancel() }
             .show()
-    }
-
-    private fun hasPackageUsageStatsPermissions(): Boolean = try {
-        val packageManager: PackageManager =
-            (context?.packageManager ?: activity) as PackageManager
-        val applicationInfo =
-            context?.let { packageManager.getApplicationInfo(it.packageName, 0) }
-        val appOpsManager = context?.getSystemService(Context.APP_OPS_SERVICE) as AppOpsManager?
-        var mode = 0
-        if (applicationInfo != null && appOpsManager != null) {
-            mode = appOpsManager.checkOpNoThrow(
-                AppOpsManager.OPSTR_GET_USAGE_STATS,
-                applicationInfo.uid,
-                applicationInfo.packageName
-            )
-        }
-        mode == AppOpsManager.MODE_ALLOWED
-    } catch (e: PackageManager.NameNotFoundException) {
-        false
     }
 
     override fun onDestroyView() {

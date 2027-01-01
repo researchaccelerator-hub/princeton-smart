@@ -10,10 +10,12 @@
         app:destination="@+id/screenRecordFragment"
         app:launchSingleTop="true" />
 
+    <!-- Cancel or Close in the account flows: clears the whole stack, wherever the flow began
+         (the chooser, or Home opening login), so no screen or ViewModel of it survives. -->
     <action
         android:id="@+id/closeRegisterWindow"
         app:destination="@id/registerOrLoginFragment"
-        app:popUpTo="@id/registerOrLoginFragment"
+        app:popUpTo="@id/nav_graph"
         app:popUpToInclusive="true"
         app:enterAnim="@anim/slide_up"
         app:exitAnim="@anim/slide_down" />

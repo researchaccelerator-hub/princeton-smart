@@ -19,6 +19,7 @@ import androidx.lifecycle.MutableLiveData
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.navigation.fragment.findNavController
+import androidx.navigation.navOptions
 import com.screenlake.R
 import com.screenlake.databinding.FragmentRegisterConfirmPasswordBinding
 import com.screenlake.ui.register.RegisterPasswordEffect
@@ -82,7 +83,12 @@ class RegisterConfirmPassword : Fragment() {
 
     private fun handle(effect: RegisterPasswordEffect) {
         when (effect) {
-            RegisterPasswordEffect.OpenConfirmEmail -> findNavController().navigate(R.id.registerConfirmEmailFragment)
+            // Each registration step leaves the back stack as it moves on.
+            RegisterPasswordEffect.OpenConfirmEmail -> findNavController().navigate(
+                R.id.registerConfirmEmailFragment,
+                null,
+                navOptions { popUpTo(R.id.registerConfirmPassword) { inclusive = true } }
+            )
 
             is RegisterPasswordEffect.ShowSignUpError -> {
                 Toast.makeText(requireContext(), effect.message, Toast.LENGTH_LONG).show()

@@ -9,6 +9,7 @@ import com.screenlake.data.repository.AccountRepository
 import com.screenlake.data.repository.CaptureStateRepository
 import com.screenlake.data.repository.LogRepository
 import com.screenlake.data.repository.ParticipantDataGate
+import com.screenlake.data.repository.SignOutPhase
 import com.screenlake.data.repository.UserRepository
 import com.screenlake.recorder.constants.ConstantSettings
 import com.screenlake.recorder.constants.ConstantSettings.SCREENSHOT_MAPPING
@@ -94,7 +95,12 @@ class SettingsViewModel @Inject constructor(
     // Test seams for the app-wide state that sign-out touches.
     internal var markLoggedIn: (Boolean) -> Unit = { MainActivity.isLoggedIn.postValue(it) }
     internal var clearRecordingState: () -> Unit = { RecordingState.clearForSignOut(context) }
-    internal var cancelWaitingExportWork: suspend () -> Unit = { ExportWork.cancelWaiting(context) }
+    internal var cancelWaitingExportWork: suspend () -> Set<String> = { ExportWork.cancelWaiting(context) }
+    internal var requeueExportWork: (Set<String>) -> Unit = { ExportWork.requeue(context, it) }
+    internal var signOutPhase: () -> SignOutPhase = { AccountRepository.signOutPhase(context) }
+
+    /** What this sign-out cancelled; asked for again if it ends without signing out. */
+    private var cancelledExportWork: Set<String> = emptySet()
 
     internal var stopRecordingIfRunning: () -> Unit = {
         // Only reach a service that is running. A Stop ends the service, and startService() on a
@@ -167,16 +173,60 @@ class SettingsViewModel @Inject constructor(
             failSignOut(deleteLocalData, "AccountChangeInProgress")
             return
         }
+        cancelledExportWork = emptySet()
         viewModelScope.launch {
+            var signedOut = false
             try {
-                signOutSteps(deleteLocalData)
+                signedOut = signOutOrFail(deleteLocalData)
             } finally {
                 participantData.endChange()
+                // Not signed out: the uploads this sign-out cancelled are asked for again, now
+                // that writers are admitted.
+                if (!signedOut && cancelledExportWork.isNotEmpty()) {
+                    runCatching { requeueExportWork(cancelledExportWork) }
+                }
+                cancelledExportWork = emptySet()
             }
         }
     }
 
-    private suspend fun signOutSteps(deleteLocalData: Boolean) {
+    /**
+     * Every way a sign-out ends is a UI state, never an exception: an unexpected one ends as the
+     * saved phase says. Before the cloud sign-out (NONE) it failed and the participant is still
+     * signed in; after it was asked (SIGNING_OUT or CLEANUP_PENDING) the start settles it.
+     *
+     * @return true when the participant is shown as signed out.
+     */
+    private suspend fun signOutOrFail(deleteLocalData: Boolean): Boolean = try {
+        signOutSteps(deleteLocalData)
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        // The exception type only: its message could name files or the participant.
+        val reason = e.javaClass.simpleName
+        if (signOutPhase() == SignOutPhase.NONE) {
+            failSignOut(deleteLocalData, reason)
+            false
+        } else {
+            showSignedOut(deleteLocalData, deferredReason = reason)
+            true
+        }
+    }
+
+    private suspend fun showSignedOut(deleteLocalData: Boolean, deferredReason: String?) {
+        if (deferredReason != null) {
+            // Only the local cleanup (or the cloud answer) is outstanding: it stays pending,
+            // committed by the repository, and the next start settles it.
+            logRepository.saveLogInBackground("SIGN_OUT_CLEANUP_DEFERRED", deferredReason)
+            // The steps stopped before marking it (a signed-out run marks it in finishSignOut).
+            markLoggedIn(false)
+        }
+        delay(SIGN_OUT_PAUSE_MS)
+        _effects.send(SettingsEffect.SignedOut(deleteLocalData))
+    }
+
+    /** @return true when the participant is shown as signed out. */
+    private suspend fun signOutSteps(deleteLocalData: Boolean): Boolean {
         // Recording stops first, so nothing new is captured while the data is dealt with.
         // A registration's setup still running (it signs in and saves the new participant's
         // credentials) must finish or be stopped first, or it could write after this
@@ -190,15 +240,15 @@ class SettingsViewModel @Inject constructor(
         val idle = withTimeoutOrNull(STOP_WAIT_MS) { captureState.captureIdle.first { it } }
         if (idle == null) {
             failSignOut(deleteLocalData, "StopTimeout")
-            return
+            return false
         }
         // OCR could queue a zip while the recording stopped: cancel what is queued. Then wait
         // for every writer already running (a zip or upload worker, an accessibility insert)
         // to finish.
-        cancelWaitingExportWork()
+        cancelledExportWork = cancelWaitingExportWork()
         if (!participantData.awaitWriters(ParticipantDataGate.WRITER_WAIT_MS)) {
             failSignOut(deleteLocalData, "WriterTimeout")
-            return
+            return false
         }
         // Fail closed: the data steps come before the sign-out, and the user row goes only
         // after the cloud sign-out succeeded. If any of them fails the participant stays
@@ -227,7 +277,7 @@ class SettingsViewModel @Inject constructor(
         } catch (e: Exception) {
             // The exception type only: its message could name files or the participant.
             failSignOut(deleteLocalData, e.javaClass.simpleName)
-            return
+            return false
         }
         // From here the steps run to their end even if the screen goes away, so the account
         // change ends only once the cloud sign-out has answered (bounded by the same wait).
@@ -239,17 +289,15 @@ class SettingsViewModel @Inject constructor(
             }
             reason
         }
-        if (failure != null && signedOutOfCloud) {
-            // Signed out of the cloud; only the local cleanup ran out of time. It stays pending
-            // (committed by the repository) and the next start finishes it.
-            logRepository.saveLog("SIGN_OUT_CLEANUP_DEFERRED", failure)
-            markLoggedIn(false)
-        } else if (failure != null) {
+        // Signed out of the cloud with only the local cleanup left, or out of time while the
+        // cloud was being asked (the phase is not NONE): shown as signed out, and the start
+        // settles it from the real session. Otherwise nothing was changed: still signed in.
+        if (failure != null && !signedOutOfCloud && signOutPhase() == SignOutPhase.NONE) {
             failSignOut(deleteLocalData, failure)
-            return
+            return false
         }
-        delay(SIGN_OUT_PAUSE_MS)
-        _effects.send(SettingsEffect.SignedOut(deleteLocalData))
+        showSignedOut(deleteLocalData, deferredReason = failure)
+        return true
     }
 
     /**
@@ -265,6 +313,8 @@ class SettingsViewModel @Inject constructor(
         logRepository.saveLog(if (deleteLocalData) ConstantSettings.LOGGED_OUT else "MANUAL_LOGOUT_DATA_RETAINED", "")
         // Signed out from here on: a failed removal is left marked and finished on the next start.
         accountRepository.removeSignedOutUserOrMarkPending()
+        // Here, inside the steps that run to their end, not after them: leaving that block
+        // rethrows a cancellation (the screen went away), which would skip it.
         markLoggedIn(false)
         return null
     }

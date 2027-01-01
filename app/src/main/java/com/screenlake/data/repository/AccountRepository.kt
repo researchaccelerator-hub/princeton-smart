@@ -397,12 +397,20 @@ class AccountRepository @Inject constructor(
         // uncaught by the worker's own try/catch, crashing the exact retry path this fix exists
         // to protect.
         RecordingState.clearForSignOut(context)
-        if (captureState.isRunning != true) return
+        // Any live service, not only a recording one: one waiting for screen sharing consent, or
+        // whose start failed, still counts as busy, and the cleanup waits for it to end.
+        if (!RecordingState.serviceAliveInProcess) return
 
-        Intent(context, ScreenshotService::class.java).apply {
-            action = ConstantSettings.ACTION_STOP_SERVICE
-            putExtra(ScreenshotService.EXTRA_SIGN_OUT, true)
-            context.startService(this)
+        try {
+            Intent(context, ScreenshotService::class.java).apply {
+                action = ConstantSettings.ACTION_STOP_SERVICE
+                putExtra(ScreenshotService.EXTRA_SIGN_OUT, true)
+                context.startService(this)
+            }
+        } catch (e: Exception) {
+            // Already signed out of the cloud here: not a reason to fail. The cleanup then waits
+            // for the recording, and is left pending if it does not end.
+            Timber.e(e, "Could not stop the recording for the sign-out")
         }
     }
 

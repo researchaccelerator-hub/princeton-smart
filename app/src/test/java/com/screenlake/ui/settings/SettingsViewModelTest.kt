@@ -8,6 +8,7 @@ import com.screenlake.data.repository.AccountRepository
 import com.screenlake.data.repository.CaptureStateRepository
 import com.screenlake.data.repository.LogRepository
 import com.screenlake.data.repository.ParticipantDataGate
+import com.screenlake.data.repository.SignOutPhase
 import com.screenlake.data.repository.UserRepository
 import com.screenlake.ui.register.RegistrationSetup
 import io.mockk.coEvery
@@ -77,8 +78,19 @@ class SettingsViewModelTest {
         markLoggedIn = { steps += "loggedIn=$it" }
         clearRecordingState = { steps += "clearRecording" }
         stopRecordingIfRunning = { steps += "stopRecording" }
-        cancelWaitingExportWork = { steps += "cancelWaitingExport" }
+        cancelWaitingExportWork = {
+            steps += "cancelWaitingExport"
+            cancelledWork
+        }
+        requeueExportWork = { requeued += RequeueCall(it, participantData.changing.value) }
+        signOutPhase = { phase }
     }
+
+    private data class RequeueCall(val work: Set<String>, val duringChange: Boolean)
+
+    private var cancelledWork: Set<String> = emptySet()
+    private val requeued = mutableListOf<RequeueCall>()
+    private var phase = SignOutPhase.NONE
 
     private val participantData = ParticipantDataGate()
 
@@ -192,7 +204,80 @@ class SettingsViewModelTest {
         }
         // Not reported as still signed in: the cleanup is left for the next start.
         assertNull(vm.state.value.failedSignOutDeletingData)
-        coVerify { logRepository.saveLog("SIGN_OUT_CLEANUP_DEFERRED", "SignOutTimeout") }
+        verify { logRepository.saveLogInBackground("SIGN_OUT_CLEANUP_DEFERRED", "SignOutTimeout") }
+    }
+
+    @Test
+    fun `an error after the cloud sign-out ends signed out, not in a crash`() = runTest {
+        coEvery { accountRepository.signOutOfCloud() } coAnswers {
+            phase = SignOutPhase.CLEANUP_PENDING
+            true
+        }
+        coEvery { logRepository.saveLog(any(), any()) } throws IllegalStateException("db")
+        val vm = viewModel()
+
+        vm.effects.test {
+            vm.onKeepDataChosen()
+            advanceUntilIdle()
+            assertEquals(SettingsEffect.SignedOut(deletedData = false), awaitItem())
+        }
+        verify { logRepository.saveLogInBackground("SIGN_OUT_CLEANUP_DEFERRED", "IllegalStateException") }
+        assertFalse(participantData.changing.value)
+    }
+
+    @Test
+    fun `an error before the cloud sign-out fails closed, not in a crash`() = runTest {
+        val vm = viewModel().apply { clearRecordingState = { throw IllegalStateException("prefs") } }
+
+        vm.onKeepDataChosen()
+        advanceUntilIdle()
+
+        assertEquals(false, vm.state.value.failedSignOutDeletingData)
+        coVerify(exactly = 0) { accountRepository.signOutOfCloud() }
+        verify { logRepository.saveLogInBackground("SIGN_OUT_DATA_STEP_FAILED", "IllegalStateException") }
+        assertFalse(participantData.changing.value)
+    }
+
+    @Test
+    fun `a cloud answer that does not come in time is shown as signed out, for the start to settle`() = runTest {
+        coEvery { accountRepository.signOutOfCloud() } coAnswers {
+            phase = SignOutPhase.SIGNING_OUT
+            kotlinx.coroutines.awaitCancellation()
+        }
+        val vm = viewModel()
+
+        vm.effects.test {
+            vm.onKeepDataChosen()
+            advanceUntilIdle()
+            assertEquals(SettingsEffect.SignedOut(deletedData = false), awaitItem())
+        }
+        assertNull(vm.state.value.failedSignOutDeletingData)
+        verify { logRepository.saveLogInBackground("SIGN_OUT_CLEANUP_DEFERRED", "SignOutTimeout") }
+    }
+
+    @Test
+    fun `uploads a failed sign-out cancelled are asked for again once the change has ended`() = runTest {
+        cancelledWork = setOf("upload")
+        participantData.tryEnter()
+        val vm = viewModel()
+
+        vm.onDeleteConfirmed()
+        advanceTimeBy(ParticipantDataGate.WRITER_WAIT_MS + 1)
+        runCurrent()
+
+        assertEquals(true, vm.state.value.failedSignOutDeletingData)
+        assertEquals(listOf(RequeueCall(setOf("upload"), duringChange = false)), requeued)
+    }
+
+    @Test
+    fun `a sign-out that signs out does not ask for the cancelled uploads again`() = runTest {
+        cancelledWork = setOf("upload")
+        val vm = viewModel()
+
+        vm.onKeepDataChosen()
+        advanceUntilIdle()
+
+        assertTrue(requeued.isEmpty())
     }
 
     @Test

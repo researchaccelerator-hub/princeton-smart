@@ -13,6 +13,7 @@ import com.screenlake.recorder.authentication.CloudAuthentication
 import com.screenlake.recorder.authentication.CloudSessionCheck
 import com.screenlake.recorder.authentication.CredentialStore
 import com.screenlake.recorder.constants.ConstantSettings
+import com.screenlake.recorder.services.RecordingState
 import com.screenlake.recorder.services.ScreenshotService
 import io.mockk.coEvery
 import io.mockk.coVerify
@@ -63,7 +64,10 @@ class AccountRepositoryReauthTest {
     private val logRepository = mockk<LogRepository>(relaxed = true)
 
     @After
-    fun forgetPhaseInMemory() = AccountRepository.forgetPhaseInMemory()
+    fun forgetPhaseInMemory() {
+        AccountRepository.forgetPhaseInMemory()
+        RecordingState.serviceAliveInProcess = false
+    }
 
     private fun buildRepository(context: Context = ApplicationProvider.getApplicationContext()): AccountRepository {
         userDao = mockk(relaxed = true)
@@ -126,10 +130,11 @@ class AccountRepositoryReauthTest {
     }
 
     @Test
-    fun `forceSignOutForCredentialExpiry stops recording when it is active`() = runTest {
+    fun `forceSignOutForCredentialExpiry stops the recording service when it is alive`() = runTest {
         val repo = buildRepository()
         val context: Application = ApplicationProvider.getApplicationContext()
         captureState.setRunning(true)
+        RecordingState.serviceAliveInProcess = true
 
         repo.forceSignOutForCredentialExpiry(outgoingUser("participant@example.com"))
 
@@ -140,10 +145,25 @@ class AccountRepositoryReauthTest {
     }
 
     @Test
+    fun `the forced sign-out also stops a service that is alive but not recording`() = runTest {
+        val repo = buildRepository()
+        val context: Application = ApplicationProvider.getApplicationContext()
+        // Waiting for screen sharing consent, or its start failed: still counted as busy, so
+        // the cleanup would wait for it forever if it were left running.
+        captureState.setRunning(false)
+        RecordingState.serviceAliveInProcess = true
+
+        repo.forceSignOutForCredentialExpiry(outgoingUser("participant@example.com"))
+
+        assertEquals(ConstantSettings.ACTION_STOP_SERVICE, shadowOf(context).nextStartedService?.action)
+    }
+
+    @Test
     fun `forceSignOutForCredentialExpiry does not start the service when recording is not active`() = runTest {
         val repo = buildRepository()
         val context: Application = ApplicationProvider.getApplicationContext()
         captureState.setRunning(false)
+        RecordingState.serviceAliveInProcess = false
 
         repo.forceSignOutForCredentialExpiry(outgoingUser("participant@example.com"))
 

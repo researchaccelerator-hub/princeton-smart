@@ -932,6 +932,13 @@ class ScreenshotService :
                 sessionRepository.saveSession(sessionRepository.currentSession)
                 captureState.setStoppedSessionId(captureState.sessionId)
                 saveSessionSegmentsInBackground()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // The Stop still ends the service below: a service left alive keeps the
+                // recording counted as busy, and a sign-out waiting for it would never finish.
+                Timber.e(e, "Stop could not save the session")
+                logRepository.saveLogInBackground("STOP_SAVE_FAILED", e.javaClass.simpleName)
             } finally {
                 saveGate.complete(Unit)
             }
@@ -939,7 +946,16 @@ class ScreenshotService :
             // become exportable after it, so finish it before ending the service.
             // Not on a sign-out: the user record is being deleted, and the rows
             // stay for the same account to finish after signing back in.
-            if (!signOut) drainPendingOcr()
+            if (!signOut) {
+                try {
+                    drainPendingOcr()
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Timber.e(e, "Stop could not finish OCR")
+                    logRepository.saveLogInBackground("STOP_OCR_FAILED", e.javaClass.simpleName)
+                }
+            }
             // End the service and remove its notification. This must come last:
             // onDestroy cancels coroutineScope.
             withContext(Dispatchers.Main) { finishStop(startId) }
@@ -1517,6 +1533,17 @@ class ScreenshotService :
     }
 
     override fun onDestroy() {
+        try {
+            tearDown()
+        } finally {
+            // Always, or a failure above would leave the recording counted as running and a
+            // sign-out waiting for it could never finish.
+            captureState.onCaptureServiceDestroyed()
+            super.onDestroy()
+        }
+    }
+
+    private fun tearDown() {
         RecordingState.onServiceDestroyed(this)
         try {
             screenStateReceiver?.unregister(this)
@@ -1553,10 +1580,7 @@ class ScreenshotService :
             }
             Timber.e(e, "Error cancelling coroutine scope")
         }
-        // Its writers each end on their own; the service no longer counts as running.
-        captureState.onCaptureServiceDestroyed()
-
-        super.onDestroy()
+        // Its writers each end on their own; onDestroy then stops counting the service as running.
     }
 
     // Screen state callback implementations

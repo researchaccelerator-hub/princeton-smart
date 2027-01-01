@@ -1,152 +1,56 @@
 package com.screenlake.ui.fragments
 
-import android.annotation.SuppressLint
-import android.app.Activity
-import android.content.Context
-import android.content.pm.ApplicationInfo
-import android.content.pm.PackageManager
-import android.graphics.drawable.Drawable
 import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.viewModels
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.recyclerview.widget.LinearLayoutManager
-import com.screenlake.BuildConfig
-import com.screenlake.data.database.dao.RestrictedAppDao
-import com.screenlake.data.database.entity.RestrictedAppPersistentEntity
-import com.screenlake.data.model.RestrictedApp
 import com.screenlake.databinding.FragmentRestrictedAppsBinding
 import com.screenlake.recorder.adapters.RestrictedAppAdapter
-import com.screenlake.recorder.utilities.BaseUtility.toRestrictedApp
-import com.screenlake.recorder.viewmodels.RestrictedAppViewModel
+import com.screenlake.ui.restricted.RestrictedAppsUiState
+import com.screenlake.ui.restricted.RestrictedAppsViewModel
 import dagger.hilt.android.AndroidEntryPoint
-import javax.inject.Inject
 import kotlinx.coroutines.launch
 
+/** The apps the participant chooses not to record. Renders [RestrictedAppsViewModel]'s state. */
 @AndroidEntryPoint
 class RestrictedAppFragment : Fragment() {
 
-    @Inject
-    lateinit var restrictedAppDao: RestrictedAppDao
-
-    private val viewModel: RestrictedAppViewModel by viewModels()
-    private lateinit var binding: FragmentRestrictedAppsBinding
-
-    private var restrictedApps = mutableListOf<RestrictedApp>()
-    private var adapter: RestrictedAppAdapter? = null
-
-    var result = mutableListOf<RestrictedApp>()
-
-    var restricted = mutableListOf<RestrictedApp>()
-
-    var notRestricted = mutableListOf<RestrictedApp>()
+    private val viewModel: RestrictedAppsViewModel by viewModels()
+    private var _binding: FragmentRestrictedAppsBinding? = null
+    private val binding get() = _binding!!
+    private val adapter = RestrictedAppAdapter { app -> viewModel.onAppToggled(app) }
 
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View {
-        binding = FragmentRestrictedAppsBinding.inflate(inflater, container, false)
+        _binding = FragmentRestrictedAppsBinding.inflate(inflater, container, false)
         return binding.root
     }
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
+        binding.listViewRestricted.adapter = adapter
+        binding.listViewRestricted.layoutManager = LinearLayoutManager(requireContext())
 
-        val recyclerView = binding.listViewRestricted
-        adapter = RestrictedAppAdapter { model ->
-            // The click action you want to perform.
-            model.isUserRestricted = !model.isUserRestricted
-            updateAdapter(model)
-            updateRestrictedApp(model)
-        }
-
-        recyclerView.adapter = adapter
-        recyclerView.layoutManager = LinearLayoutManager(this.requireContext())
-
-        viewModel.restrictedApps.observe(this.viewLifecycleOwner) { restrictedAppsPersistent ->
-            // Update the cached copy of the words in the adapter.
-            if (restrictedApps.size == 0) {
-                restrictedApps = restrictedAppsPersistent.map { it.convert().getIcon() }
-                    .filter { it?.iconDrawable != null }.filterNotNull().toMutableList()
-
-                restrictedApps = restrictedApps.distinctBy { it.iconDrawable }.toMutableList()
-                restrictedApps =
-                    restrictedApps.filter { it.packageName != BuildConfig.APPLICATION_ID }.toMutableList()
-
-                result = mutableListOf()
-
-                restricted = restrictedApps.filter { it.isUserRestricted }.toMutableList()
-
-                notRestricted = restrictedApps.filter { !it.isUserRestricted }.toMutableList()
-
-                if (restricted.size > 0) {
-                    result.addAll(restricted)
-                }
-
-                result.addAll(notRestricted)
-
-                binding.loadingBar.visibility = View.GONE
-                restrictedApps.let { adapter?.submitList(result.sortedBy { it.name }) }
+        viewLifecycleOwner.lifecycleScope.launch {
+            viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                viewModel.state.collect(::render)
             }
         }
     }
 
-    /**
-     * Saves the choice. The repository then sets the capture filter's restricted names from the saved
-     * rows, not from this list, which leaves out apps without an icon and apps sharing one, and it
-     * applies toggles in order, so a quick second tap cannot be overwritten by the first.
-     */
-    private fun updateRestrictedApp(restrictedApp: RestrictedApp) = lifecycleScope.launch {
-        viewModel.updateAppIsUserRestricted(restrictedApp)
+    private fun render(state: RestrictedAppsUiState) {
+        binding.loadingBar.visibility = if (state.loading) View.VISIBLE else View.GONE
+        adapter.submitList(state.apps)
     }
 
-    private fun updateAdapter(restrictedApp: RestrictedApp) {
-        val itemToRemove =
-            restrictedApps.filter { it.packageName == restrictedApp.packageName }.first()
-
-        result.remove(itemToRemove)
-        restricted = restrictedApps.filter { it.isUserRestricted }.toMutableList()
-    }
-
-    @SuppressLint("UseCompatLoadingForDrawables")
-    fun getInstalledAppIcon(context: Context, appName: String): Drawable? = try {
-        val icon: Drawable = context.packageManager.getApplicationIcon(appName)
-        icon
-    } catch (ne: PackageManager.NameNotFoundException) {
-        null
-    }
-
-    private fun RestrictedApp.getIcon(): RestrictedApp? {
-        this.iconDrawable = this.packageName?.let { getInstalledAppIcon(requireContext(), it) }
-
-        if (this.iconDrawable != null) {
-            return this
-        }
-
-        return null
-    }
-
-    fun RestrictedAppPersistentEntity.convert(): RestrictedApp = RestrictedApp(
-        this.packageName,
-        name = this.appName,
-        isUserRestricted = this.isUserRestricted,
-        authOverride = this.authOverride,
-        isAuthRestricted = this.isAuthRestricted,
-        id = this.id
-    )
-
-    @SuppressLint("QueryPermissionsNeeded")
-    fun Activity.getInstalledApps(): List<ApplicationInfo> {
-        val pm: PackageManager? = this.packageManager
-
-        return pm?.getInstalledApplications(PackageManager.GET_META_DATA) ?: emptyList()
-    }
-
-    suspend fun Activity.insertRestrictedApps() {
-        val appsInstalled = this.getInstalledApps().map { it.toRestrictedApp("") }
-
-        appsInstalled.forEach {
-            restrictedAppDao.insertRestrictedApp(it)
-        }
+    override fun onDestroyView() {
+        super.onDestroyView()
+        binding.listViewRestricted.adapter = null
+        _binding = null
     }
 }

@@ -63,9 +63,10 @@ class RestrictedAppAdapter(private val onItemClicked: (RestrictedApp) -> Unit) :
     }
 
     class WordsComparator : DiffUtil.ItemCallback<RestrictedApp>() {
-        override fun areItemsTheSame(oldItem: RestrictedApp, newItem: RestrictedApp): Boolean = oldItem === newItem
-
-        override fun areContentsTheSame(oldItem: RestrictedApp, newItem: RestrictedApp): Boolean =
+        override fun areItemsTheSame(oldItem: RestrictedApp, newItem: RestrictedApp): Boolean =
             oldItem.packageName == newItem.packageName
+
+        // Rows are immutable copies, so a toggled app is a new, unequal row and is bound again.
+        override fun areContentsTheSame(oldItem: RestrictedApp, newItem: RestrictedApp): Boolean = oldItem == newItem
     }
 }

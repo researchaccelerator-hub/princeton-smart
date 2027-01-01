@@ -79,6 +79,7 @@ class S3UploadGateway @Inject constructor(private val authRecoveryManager: AuthR
             acquireCredentials()
         } catch (error: Exception) {
             throwIfTransient(context, error)
+            throwIfConfiguration(error)
             Timber.tag(TAG).w("Credential refresh failed before upload: ${error.javaClass.simpleName}")
             recoverWithSilentReauth(context, error)
         }
@@ -121,7 +122,18 @@ class S3UploadGateway @Inject constructor(private val authRecoveryManager: AuthR
             acquireCredentials()
         } catch (retryEx: Exception) {
             throwIfTransient(applicationContext, retryEx)
+            throwIfConfiguration(retryEx)
             throw CredentialExpiredException("Cognito credentials still invalid after silent reauth.", retryEx)
+        }
+    }
+
+    /**
+     * The app's setup is at fault (see [UploadFailureClassifier.isConfigurationFailure]): not a
+     * credential problem, so no silent re-login and nothing that counts toward a sign-out.
+     */
+    private fun throwIfConfiguration(error: Exception) {
+        if (UploadFailureClassifier.isConfigurationFailure(error)) {
+            throw AwsConfigurationException("Upload setup failed: ${error.javaClass.simpleName}", error)
         }
     }
 
@@ -162,6 +174,8 @@ class S3UploadGateway @Inject constructor(private val authRecoveryManager: AuthR
         } catch (timeoutEx: TimeoutCancellationException) {
             throw AwsTransientException("Presigned URL generation timed out", timeoutEx)
         } catch (e: Exception) {
+            // A bucket, region or client setup error will not fix itself on retry.
+            throwIfConfiguration(e)
             throw AwsTransientException("Presigned URL generation failed", e)
         }
     }

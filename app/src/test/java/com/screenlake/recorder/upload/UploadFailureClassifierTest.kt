@@ -33,4 +33,46 @@ class UploadFailureClassifierTest {
         assertTrue(UploadFailureClassifier.isNetworkFailure(error))
         assertFalse(UploadFailureClassifier.isAuthenticationFailure(error))
     }
+
+    @Test
+    fun `a missing or invalid configuration is a configuration failure, never an authentication one`() {
+        val errors = listOf(
+            AwsConfigurationException("Upload session was not prepared"),
+            com.amplifyframework.auth.exceptions.ConfigurationException(
+                "no amplifyconfiguration key",
+                "fix the config"
+            ),
+            com.amplifyframework.auth.exceptions.InvalidStateException("Amplify not configured"),
+            RuntimeException("wrapped", IllegalArgumentException("invalid region"))
+        )
+        errors.forEach {
+            assertTrue(it.toString(), UploadFailureClassifier.isConfigurationFailure(it))
+            assertFalse(it.toString(), UploadFailureClassifier.isAuthenticationFailure(it))
+        }
+    }
+
+    @Test
+    fun `an SDK client that cannot be built is a configuration failure`() {
+        val error = IllegalStateException("S3 client could not be built: no bucket")
+        assertTrue(UploadFailureClassifier.isConfigurationFailure(error))
+        assertFalse(UploadFailureClassifier.isAuthenticationFailure(error))
+        assertFalse(UploadFailureClassifier.isServerFailure(error))
+    }
+
+    @Test
+    fun `a real rejection stays an authentication failure even behind a generic wrapper`() {
+        val error =
+            IllegalStateException(
+                "fetch failed",
+                service("NotAuthorizedException", 400, ServiceException.ErrorType.Client)
+            )
+        assertTrue(UploadFailureClassifier.isAuthenticationFailure(error))
+        assertFalse(UploadFailureClassifier.isConfigurationFailure(error))
+    }
+
+    @Test
+    fun `a timeout is not a configuration failure`() {
+        val error = kotlinx.coroutines.CancellationException("Timed out waiting for 15000 ms")
+        assertFalse(UploadFailureClassifier.isConfigurationFailure(error))
+    }
 }

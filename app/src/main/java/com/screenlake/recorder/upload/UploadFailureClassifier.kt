@@ -4,10 +4,14 @@ import aws.smithy.kotlin.runtime.ServiceException
 import aws.smithy.kotlin.runtime.http.response.HttpResponse
 import com.amplifyframework.auth.cognito.exceptions.service.LimitExceededException
 import com.amplifyframework.auth.cognito.exceptions.service.TooManyRequestsException
+import com.amplifyframework.auth.exceptions.ConfigurationException
+import com.amplifyframework.auth.exceptions.InvalidStateException
 import com.amplifyframework.auth.exceptions.NotAuthorizedException
 import com.amplifyframework.auth.exceptions.SessionExpiredException
 import com.amplifyframework.auth.exceptions.SignedOutException
+import com.amplifyframework.auth.exceptions.ValidationException
 import java.io.IOException
+import kotlin.coroutines.cancellation.CancellationException
 
 /**
  * Sorts AWS and network errors by type and error code instead of by message text, so an
@@ -29,6 +33,23 @@ object UploadFailureClassifier {
         "AccessDenied",
         "TokenRefreshRequired"
     )
+
+    /**
+     * The app's own setup is at fault, not the participant's credentials: a missing or invalid
+     * Amplify or bucket configuration, Amplify not configured, or an SDK client that could not be
+     * built (IllegalState/IllegalArgument). It never counts toward a forced sign-out. A real
+     * authentication signal elsewhere in the chain still wins, since that is not a setup problem.
+     */
+    fun isConfigurationFailure(error: Throwable): Boolean = !isAuthenticationFailure(error) &&
+        causes(error).any {
+            it is AwsConfigurationException ||
+                it is ConfigurationException ||
+                it is InvalidStateException ||
+                it is ValidationException ||
+                // A timeout is a CancellationException, itself an IllegalStateException: not setup.
+                (it is IllegalStateException && it !is CancellationException) ||
+                it is IllegalArgumentException
+        }
 
     /** A network problem anywhere in the cause chain: retry later, credentials are not at fault. */
     fun isNetworkFailure(error: Throwable): Boolean = causes(error).any { it is IOException }

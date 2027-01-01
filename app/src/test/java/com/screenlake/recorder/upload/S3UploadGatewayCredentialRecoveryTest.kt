@@ -2,6 +2,7 @@ package com.screenlake.recorder.upload
 
 import android.content.Context
 import aws.smithy.kotlin.runtime.auth.awscredentials.Credentials
+import com.amplifyframework.auth.exceptions.InvalidStateException
 import com.amplifyframework.auth.exceptions.SessionExpiredException
 import com.screenlake.recorder.authentication.AuthRecoveryManager
 import com.screenlake.recorder.authentication.SignInOutcome
@@ -46,6 +47,29 @@ class S3UploadGatewayCredentialRecoveryTest {
         val error = failureOf { util.presignedUploadUrl(context, "/tmp/file.zip", "some/upload/path.zip") }
 
         assertTrue(error.toString(), error is CredentialExpiredException)
+    }
+
+    @Test
+    fun `a setup error loading credentials is a configuration failure, with no re-login`() = runTest {
+        val util = gateway { throw InvalidStateException("Amplify not configured") }
+
+        val error = failureOf { util.prepareUploadSession(context) }
+
+        assertTrue(error.toString(), error is AwsConfigurationException)
+        coVerify(exactly = 0) { authRecoveryManager.attemptSilentReauth() }
+    }
+
+    @Test
+    fun `a setup error after a re-login is a configuration failure, not expired credentials`() = runTest {
+        coEvery { authRecoveryManager.attemptSilentReauth() } returns SignInOutcome.SIGNED_IN
+        var calls = 0
+        val util = gateway {
+            if (++calls == 1) throw SessionExpiredException() else throw IllegalArgumentException("invalid region")
+        }
+
+        val error = failureOf { util.prepareUploadSession(context) }
+
+        assertTrue(error.toString(), error is AwsConfigurationException)
     }
 
     /**

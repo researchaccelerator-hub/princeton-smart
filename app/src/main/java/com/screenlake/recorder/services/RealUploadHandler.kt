@@ -165,6 +165,9 @@ class RealUploadHandler @Inject constructor(
 
     /** Errors outside AWS's own responses: network problems retry, anything else is not retried. */
     private suspend fun classifyException(error: Exception): UploadResult = when {
+        // Checked first: a setup error never counts toward a sign-out.
+        UploadFailureClassifier.isConfigurationFailure(error) -> UploadResult.CONFIGURATION_FAILURE
+
         UploadFailureClassifier.isAuthenticationFailure(error) -> {
             logRepository.saveLog("UPLOAD_AUTH_FAILURE_CONFIRMED", error.javaClass.simpleName)
             UploadResult.AUTHENTICATION_FAILURE

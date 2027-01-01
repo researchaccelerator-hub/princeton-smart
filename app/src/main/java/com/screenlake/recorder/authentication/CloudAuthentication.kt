@@ -67,9 +67,12 @@ class CloudAuthentication @Inject constructor(
      * finishes in the background and its result is only logged.
      */
     fun autoSignIn() {
+        // Read before the credentials: a logout after this point makes the sign-in give up
+        // instead of signing the logged-out participant back in with what was read here.
+        val generation = authRepository.currentSignOutGeneration()
         val creds = credentialStore.getStoredCredentials()
         appScope.launch {
-            when (val result = authRepository.signIn(creds.email, creds.password)) {
+            when (val result = authRepository.signIn(creds.email, creds.password, generation)) {
                 is SignInResult.Done -> Timber.d("Sign in result: ${result.nextStep}")
                 is SignInResult.NextStep -> Timber.d("Sign in result: ${result.nextStep}")
                 is SignInResult.UserNotConfirmed -> Timber.e("Sign in error: ${result.error}")

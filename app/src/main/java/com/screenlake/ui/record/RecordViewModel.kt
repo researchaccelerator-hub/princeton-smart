@@ -18,6 +18,7 @@ import com.screenlake.recorder.constants.ResearchConfig
 import com.screenlake.recorder.utilities.InviteCode
 import com.screenlake.recorder.utilities.PermissionChecks
 import dagger.hilt.android.lifecycle.HiltViewModel
+import java.util.concurrent.atomic.AtomicBoolean
 import javax.inject.Inject
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.channels.Channel
@@ -120,6 +121,14 @@ class RecordViewModel @Inject constructor(
     fun accessibilityPromptNeeded(): Boolean = !permissions.isAccessibilityServiceEnabled()
 
     /**
+     * A hold to record is being handled: from the hold until its checks fail, it starts without
+     * consent, or the consent dialog's result (or a launch that did not happen) comes back.
+     * Further holds meanwhile are ignored, so repeated holds ask for consent once, and a second
+     * request cannot reopen the dialog after the first was denied.
+     */
+    private val recordRequestInFlight = AtomicBoolean(false)
+
+    /**
      * The record button was held. [showingStop]: the button showed Stop, so this stops. Otherwise
      * it records, once an invite code is saved and usage access is granted; it stops instead if
      * the service is already running (the button can lag behind it).
@@ -129,45 +138,57 @@ class RecordViewModel @Inject constructor(
             stop()
             return
         }
+        if (!recordRequestInFlight.compareAndSet(false, true)) return
         viewModelScope.launch {
-            val user = userRepository.getUser()
-            if (user.emailHash.isNullOrEmpty()) {
-                _effects.send(RecordEffect.AskForInviteCode)
-                return@launch
+            var askedForConsent = false
+            try {
+                val user = userRepository.getUser()
+                if (user.emailHash.isNullOrEmpty()) {
+                    _effects.send(RecordEffect.AskForInviteCode)
+                } else if (captureState.isRunning == true) {
+                    stop()
+                } else if (!permissions.hasUsageAccess()) {
+                    _effects.send(RecordEffect.AskForUsageAccess)
+                } else {
+                    askedForConsent = requestScreenCapture()
+                }
+            } finally {
+                // Until the consent result, the request stays in flight.
+                if (!askedForConsent) recordRequestInFlight.set(false)
             }
-            if (captureState.isRunning == true) {
-                stop()
-                return@launch
-            }
-            if (!permissions.hasUsageAccess()) {
-                _effects.send(RecordEffect.AskForUsageAccess)
-                return@launch
-            }
-            requestScreenCapture()
         }
     }
 
-    private suspend fun requestScreenCapture() {
+    /** True when it asked for the consent dialog; false when it started without one. */
+    private suspend fun requestScreenCapture(): Boolean {
         if (!screenshotsEnabled()) {
             // Accessibility-only studies need no screen sharing consent.
             commands.startAccessibilityOnly()
             _effects.send(RecordEffect.Message(R.string.accessibility_only_service_started))
-            return
+            return false
         }
         _effects.send(RecordEffect.AskForScreenCapture)
+        return true
     }
 
     /**
      * Takes the consent gate shared with MainActivity, so only one consent dialog can be open.
-     * False if one already is. Released by the result, or by [onScreenCaptureUnavailable].
+     * False if one already is; the screen then does not open the dialog, and this hold is over.
+     * Released by the result, or by [onScreenCaptureUnavailable].
      */
-    fun claimScreenCaptureGate(): Boolean = captureState.tryStartProjectionPrompt()
+    fun claimScreenCaptureGate(): Boolean = captureState.tryStartProjectionPrompt().also { claimed ->
+        if (!claimed) recordRequestInFlight.set(false)
+    }
 
     /** The consent dialog could not be opened: release the gate. */
-    fun onScreenCaptureUnavailable() = captureState.endProjectionPrompt()
+    fun onScreenCaptureUnavailable() {
+        captureState.endProjectionPrompt()
+        recordRequestInFlight.set(false)
+    }
 
     /** The participant allowed screen sharing: start capture. The service ends the gate. */
     fun onScreenCaptureAllowed(resultCode: Int, data: Intent, restartProjection: Boolean) {
+        recordRequestInFlight.set(false)
         captureState.setProjectionPromptSuppressedUntilUnlock(false)
         commands.startCapture(resultCode, data, restartProjection)
         _effects.trySend(RecordEffect.Message(R.string.record_service_started))
@@ -175,6 +196,7 @@ class RecordViewModel @Inject constructor(
 
     /** The participant cancelled or denied screen sharing. */
     fun onScreenCaptureDenied() {
+        recordRequestInFlight.set(false)
         captureState.endProjectionPrompt()
         // MainActivity.onResume runs next; don't let it reopen the dialog just denied.
         captureState.setProjectionPromptSuppressedUntilUnlock(true)

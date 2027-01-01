@@ -220,6 +220,46 @@ class RecordViewModelTest {
     }
 
     @Test
+    fun `repeated holds during slow lookups ask for consent once`() = runTest {
+        val lookup = CompletableDeferred<UserEntity>()
+        coEvery { userRepository.getUser() } coAnswers { lookup.await() }
+        val vm = viewModel()
+
+        // Two holds while the screen is not collecting (stopped), both waiting on the lookup.
+        vm.onRecordHeld(showingStop = false)
+        vm.onRecordHeld(showingStop = false)
+        lookup.complete(userWithCode("1234"))
+
+        vm.effects.test {
+            assertEquals(RecordEffect.AskForScreenCapture, awaitItem())
+            expectNoEvents()
+        }
+        coVerify(exactly = 1) { userRepository.getUser() }
+    }
+
+    @Test
+    fun `after a denial the next hold asks again, and a failed check ends the hold`() = runTest {
+        coEvery { userRepository.getUser() } returns userWithCode("1234")
+        val vm = viewModel()
+
+        vm.effects.test {
+            vm.onRecordHeld(showingStop = false)
+            assertEquals(RecordEffect.AskForScreenCapture, awaitItem())
+            assertTrue(vm.claimScreenCaptureGate())
+            vm.onScreenCaptureDenied()
+            awaitItem() // "permission denied"
+
+            permissions.usageAccess = false
+            vm.onRecordHeld(showingStop = false)
+            assertEquals(RecordEffect.AskForUsageAccess, awaitItem())
+
+            permissions.usageAccess = true
+            vm.onRecordHeld(showingStop = false)
+            assertEquals(RecordEffect.AskForScreenCapture, awaitItem())
+        }
+    }
+
+    @Test
     fun `leaving the screen during the user lookup leaves the consent gate free`() = runTest {
         val lookup = CompletableDeferred<UserEntity>()
         coEvery { userRepository.getUser() } coAnswers { lookup.await() }

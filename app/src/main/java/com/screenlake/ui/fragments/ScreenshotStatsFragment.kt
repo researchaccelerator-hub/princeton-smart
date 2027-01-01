@@ -47,6 +47,7 @@ class ScreenshotStatsFragment : Fragment() {
     private lateinit var viewUploadProgressTextView: TextView
     private lateinit var batteryOptimizationSwitch: SwitchCompat
     private val adapter = AppStatsAdapter()
+    private var appStatsList: RecyclerView? = null
     private var shownByApp: List<AppStat>? = null
 
     private val batteryListener = CompoundButton.OnCheckedChangeListener { _, isChecked ->
@@ -71,7 +72,7 @@ class ScreenshotStatsFragment : Fragment() {
         viewUploadProgressTextView = view.findViewById(R.id.tv_view_upload_progress)
         batteryOptimizationSwitch = view.findViewById(R.id.switch_battery_optimization)
 
-        view.findViewById<RecyclerView>(R.id.rv_app_stats).apply {
+        appStatsList = view.findViewById<RecyclerView>(R.id.rv_app_stats).apply {
             adapter = this@ScreenshotStatsFragment.adapter
             layoutManager = LinearLayoutManager(requireContext())
         }
@@ -88,6 +89,10 @@ class ScreenshotStatsFragment : Fragment() {
                         when (it) {
                             StatsEffect.UploadQueuedWhileStopped ->
                                 Toast.makeText(requireContext(), R.string.upload_stopped_queued, Toast.LENGTH_SHORT)
+                                    .show()
+
+                            StatsEffect.UploadQueueFailed ->
+                                Toast.makeText(requireContext(), R.string.upload_queue_failed, Toast.LENGTH_SHORT)
                                     .show()
                         }
                     }
@@ -155,5 +160,12 @@ class ScreenshotStatsFragment : Fragment() {
         logTextView.text = logString
         val scrollView = logTextView.parent as? ScrollView
         scrollView?.post { scrollView.fullScroll(ScrollView.FOCUS_DOWN) }
+    }
+
+    override fun onDestroyView() {
+        // The adapter outlives the view: detach it, so it does not keep the old list alive.
+        appStatsList?.adapter = null
+        appStatsList = null
+        super.onDestroyView()
     }
 }

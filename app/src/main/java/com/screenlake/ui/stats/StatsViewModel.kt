@@ -19,6 +19,7 @@ import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -38,6 +39,7 @@ import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import timber.log.Timber
 
 /** What the stats screen shows. */
 data class StatsUiState(
@@ -59,6 +61,9 @@ data class StatsUiState(
 sealed interface StatsEffect {
     /** Recording is stopped, so only screenshots that already have their text were queued. */
     data object UploadQueuedWhileStopped : StatsEffect
+
+    /** The zip and upload could not be queued; the button is usable again. */
+    data object UploadQueueFailed : StatsEffect
 }
 
 /**
@@ -88,14 +93,16 @@ class StatsViewModel @Inject constructor(
 
     /** Set by a tap on upload until the work it asked for shows up (or not) in the busy state. */
     private val uploadTapped = MutableStateFlow(false)
+    private var tapTimeout: Job? = null
 
     private val batteryOptimizationDisabled = MutableStateFlow<Boolean?>(null)
 
     /** App labels by package, for the life of the ViewModel. */
     private val appLabels = ConcurrentHashMap<String, String>()
 
+    // No timeout of its own: the state's timeout already covers a rotation.
     private val stats = screenshotRepository.observeStats()
-        .shareIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), replay = 1)
+        .shareIn(viewModelScope, SharingStarted.WhileSubscribed(), replay = 1)
 
     private val byApp = stats.map { it.byApp }
         .distinctUntilChanged()
@@ -159,8 +166,15 @@ class StatsViewModel @Inject constructor(
     }
 
     fun onUploadClicked() {
-        if (state.value.uploadBusy) return
-        uploadTapped.value = true
+        // Checked and set at once, so two quick taps (even before the state has loaded) ask once.
+        if (state.value.uploadBusy || !uploadTapped.compareAndSet(expect = false, update = true)) return
+        // If the work it asked for never shows as busy (it failed to queue, or ran and finished
+        // between readings), the button is usable again after a while.
+        tapTimeout?.cancel()
+        tapTimeout = viewModelScope.launch {
+            delay(UPLOAD_TAP_TIMEOUT_MS)
+            uploadTapped.value = false
+        }
         WorkerProgressManager.clear()
         if (captureState.isRunning == true) {
             WorkerProgressManager.updateProgress("Manual OCR zip and upload requested.")
@@ -169,7 +183,19 @@ class StatsViewModel @Inject constructor(
             // OCR runs in the recording service, so with recording stopped only screenshots that
             // already have their text are zipped; the rest upload after recording restarts.
             WorkerProgressManager.updateProgress("Manual zip and upload requested while recording is stopped.")
-            enqueueZipThenUpload()
+            val queued = try {
+                enqueueZipThenUpload()
+                true
+            } catch (e: Exception) {
+                Timber.tag(TAG).e("Could not queue the zip and upload: %s", e.javaClass.simpleName)
+                false
+            }
+            if (!queued) {
+                tapTimeout?.cancel()
+                uploadTapped.value = false
+                _effects.trySend(StatsEffect.UploadQueueFailed)
+                return
+            }
             _effects.trySend(StatsEffect.UploadQueuedWhileStopped)
         }
     }
@@ -184,6 +210,10 @@ class StatsViewModel @Inject constructor(
 
     internal companion object {
         const val FILE_COUNT_REFRESH_MS = 5_000L
+
+        /** How long a tap keeps the upload button busy if its work never shows up. */
+        const val UPLOAD_TAP_TIMEOUT_MS = 30_000L
+        const val TAG = "StatsViewModel"
 
         /** Keeps the work going across a rotation, but not when the screen is left. */
         const val STOP_TIMEOUT_MS = 5_000L

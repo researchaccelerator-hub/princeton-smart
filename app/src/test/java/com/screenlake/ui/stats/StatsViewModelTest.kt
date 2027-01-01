@@ -173,6 +173,47 @@ class StatsViewModelTest {
     }
 
     @Test
+    fun `two taps before the state has loaded ask for the upload once`() = runTest {
+        captureState.setRunning(false)
+        val vm = viewModel()
+        // Not shown yet: the state has not loaded, so it cannot say busy.
+
+        vm.onUploadClicked()
+        vm.onUploadClicked()
+
+        assertEquals(1, zipsQueued)
+    }
+
+    @Test
+    fun `an upload that fails to queue frees the button and says so`() = runTest {
+        captureState.setRunning(false)
+        val vm = viewModel().apply { enqueueZipThenUpload = { throw IllegalStateException("WorkManager") } }
+        show(vm)
+
+        vm.effects.test {
+            vm.onUploadClicked()
+            assertEquals(StatsEffect.UploadQueueFailed, awaitItem())
+        }
+        assertFalse(vm.state.value.uploadBusy)
+    }
+
+    @Test
+    fun `work that never shows as busy frees the button after a while`() = runTest {
+        captureState.setRunning(false)
+        val vm = viewModel()
+        show(vm)
+
+        vm.onUploadClicked()
+        advanceTimeBy(StatsViewModel.UPLOAD_TAP_TIMEOUT_MS - 1)
+        assertTrue(vm.state.value.uploadBusy)
+        advanceTimeBy(2)
+
+        assertFalse(vm.state.value.uploadBusy)
+        vm.onUploadClicked()
+        assertEquals(2, zipsQueued)
+    }
+
+    @Test
     fun `the battery switch is usable only once the stored choice has loaded, and saves changes`() = runTest {
         val vm = viewModel()
         show(vm)

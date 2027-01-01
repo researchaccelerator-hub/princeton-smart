@@ -44,6 +44,7 @@ class AccountRepositoryReauthTest {
     private lateinit var packageEventRepository: PackageEventRepository
     private lateinit var panelDao: PanelDao
     private lateinit var cloudAuthentication: CloudAuthentication
+    private val authRepository = mockk<com.screenlake.recorder.authentication.AuthRepository>(relaxed = true)
 
     private val captureState = CaptureStateRepository()
 
@@ -69,7 +70,9 @@ class AccountRepositoryReauthTest {
             packageEventRepository = packageEventRepository,
             sessionRepository = sessionRepository,
             screenshotRepository = screenshotRepository,
-            screenshotZipRepository = screenshotZipRepository
+            screenshotZipRepository = screenshotZipRepository,
+            authRepository = authRepository,
+            credentialStore = mockk(relaxed = true)
         )
         return repo
     }
@@ -98,7 +101,8 @@ class AccountRepositoryReauthTest {
 
         repo.forceSignOutForCredentialExpiry(outgoingUser("participant@example.com"))
 
-        verify { cloudAuthentication.signOut(any()) }
+        coVerify { authRepository.signOut() }
+        verify(exactly = 0) { cloudAuthentication.signOut(any()) }
         coVerify { userDao.deleteUser() }
     }
 

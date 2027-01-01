@@ -29,6 +29,8 @@ import org.robolectric.RobolectricTestRunner
 @RunWith(RobolectricTestRunner::class)
 class RoomPackageEventRepositoryTest {
 
+    private val participantData = ParticipantDataGate()
+
     private lateinit var userDao: UserDao
     private lateinit var restrictedAppDao: RestrictedAppDao
     private lateinit var packageEventDao: PackageEventDao
@@ -48,12 +50,33 @@ class RoomPackageEventRepositoryTest {
             Dispatchers.Unconfined,
             ParticipantDataGate()
         )
-        return RoomPackageEventRepository(packageEventDao, userDao, restrictedAppDao, accessibilityEvents)
+        return RoomPackageEventRepository(
+            packageEventDao,
+            userDao,
+            restrictedAppDao,
+            accessibilityEvents,
+            participantData
+        )
     }
 
     @After
     fun tearDown() {
         unmockkObject(ResearchConfig)
+    }
+
+    @Test
+    fun `a package event during a sign-out is dropped`() = runTest {
+        val repo = buildRepository()
+        coEvery { userDao.userExists() } returns true
+        participantData.beginChange()
+
+        repo.record("com.example.chat", "Chat", PackageEventType.INSTALLED, 1L, isReplacing = false)
+        coVerify(exactly = 0) { packageEventDao.save(any()) }
+
+        // The same event once the sign-out has ended is recorded.
+        participantData.endChange()
+        repo.record("com.example.chat", "Chat", PackageEventType.INSTALLED, 1L, isReplacing = false)
+        coVerify(exactly = 1) { packageEventDao.save(any()) }
     }
 
     @Test

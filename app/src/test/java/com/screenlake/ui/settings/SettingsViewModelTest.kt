@@ -1,7 +1,6 @@
 package com.screenlake.ui.settings
 
 import android.app.Application
-import androidx.lifecycle.MutableLiveData
 import androidx.test.core.app.ApplicationProvider
 import app.cash.turbine.test
 import com.screenlake.data.database.entity.UserEntity
@@ -10,7 +9,6 @@ import com.screenlake.data.repository.CaptureStateRepository
 import com.screenlake.data.repository.LogRepository
 import com.screenlake.data.repository.ParticipantDataGate
 import com.screenlake.data.repository.UserRepository
-import com.screenlake.recorder.authentication.CloudAuthentication
 import com.screenlake.ui.register.RegistrationSetup
 import io.mockk.coEvery
 import io.mockk.coVerify
@@ -46,13 +44,11 @@ import org.robolectric.annotation.Config
 @Config(sdk = [28], application = Application::class)
 class SettingsViewModelTest {
 
-    private val cloudAuthentication = mockk<CloudAuthentication>(relaxed = true)
     private val accountRepository = mockk<AccountRepository>(relaxed = true)
     private val userRepository = mockk<UserRepository>(relaxed = true)
     private val logRepository = mockk<LogRepository>(relaxed = true)
     private val captureState = CaptureStateRepository()
     private val registrationSetup = RegistrationSetup()
-    private val isLoggedOut = MutableLiveData<Boolean>()
     private val steps = mutableListOf<String>()
 
     @Before
@@ -70,7 +66,6 @@ class SettingsViewModelTest {
 
     private fun viewModel() = SettingsViewModel(
         ApplicationProvider.getApplicationContext(),
-        cloudAuthentication,
         accountRepository,
         userRepository,
         logRepository,
@@ -78,7 +73,6 @@ class SettingsViewModelTest {
         registrationSetup,
         participantData
     ).apply {
-        isLoggedOut = { this@SettingsViewModelTest.isLoggedOut }
         markLoggedIn = { steps += "loggedIn=$it" }
         clearRecordingState = { steps += "clearRecording" }
         stopRecordingIfRunning = { steps += "stopRecording" }
@@ -101,7 +95,7 @@ class SettingsViewModelTest {
 
         vm.onDialogDismissed(SignOutDialog.CONFIRM_DELETE)
         assertNull(vm.state.value.dialog)
-        verify(exactly = 0) { cloudAuthentication.signOut(any()) }
+        coVerify(exactly = 0) { accountRepository.signOutOfCloud() }
     }
 
     @Test
@@ -121,7 +115,7 @@ class SettingsViewModelTest {
             advanceUntilIdle()
             assertEquals(SettingsEffect.SignedOut(deletedData = false), awaitItem())
         }
-        verify(exactly = 1) { cloudAuthentication.signOut(isLoggedOut) }
+        coVerify(exactly = 1) { accountRepository.signOutOfCloud() }
         // Recording stops first; the account is signed out only after the data step.
         assertEquals(listOf("clearRecording", "stopRecording", "cancelWaitingExport", "loggedIn=false"), steps)
         coVerify(exactly = 1) { accountRepository.signOutKeepingData(user) }
@@ -143,7 +137,7 @@ class SettingsViewModelTest {
         // Fail closed: the data goes before the sign-out.
         coVerifyOrder {
             accountRepository.clearPhone()
-            cloudAuthentication.signOut(isLoggedOut)
+            accountRepository.signOutOfCloud()
         }
         coVerify(exactly = 0) { accountRepository.signOutKeepingData(any()) }
     }
@@ -157,7 +151,7 @@ class SettingsViewModelTest {
         vm.onLogoutClicked()
         advanceUntilIdle()
 
-        verify(exactly = 1) { cloudAuthentication.signOut(any()) }
+        coVerify(exactly = 1) { accountRepository.signOutOfCloud() }
         coVerify(exactly = 0) { accountRepository.clearPhone() }
         assertNull(vm.state.value.dialog)
     }
@@ -174,7 +168,7 @@ class SettingsViewModelTest {
         }
         assertEquals(true, vm.state.value.failedSignOutDeletingData)
         assertFalse(vm.state.value.signingOut)
-        verify(exactly = 0) { cloudAuthentication.signOut(any()) }
+        coVerify(exactly = 0) { accountRepository.signOutOfCloud() }
         assertFalse("still marked logged in", "loggedIn=false" in steps)
         // The exception type only, no message.
         verify { logRepository.saveLogInBackground("SIGN_OUT_DATA_STEP_FAILED", "IllegalStateException") }
@@ -191,7 +185,7 @@ class SettingsViewModelTest {
             expectNoEvents()
         }
         assertEquals(false, vm.state.value.failedSignOutDeletingData)
-        verify(exactly = 0) { cloudAuthentication.signOut(any()) }
+        coVerify(exactly = 0) { accountRepository.signOutOfCloud() }
     }
 
     @Test
@@ -207,7 +201,7 @@ class SettingsViewModelTest {
             assertEquals(SettingsEffect.SignedOut(deletedData = true), awaitItem())
         }
         assertNull(vm.state.value.failedSignOutDeletingData)
-        verify(exactly = 1) { cloudAuthentication.signOut(isLoggedOut) }
+        coVerify(exactly = 1) { accountRepository.signOutOfCloud() }
     }
 
     @Test
@@ -220,7 +214,7 @@ class SettingsViewModelTest {
 
         assertEquals(false, vm.state.value.failedSignOutDeletingData)
         coVerify(exactly = 0) { accountRepository.signOutKeepingData(any()) }
-        verify(exactly = 0) { cloudAuthentication.signOut(any()) }
+        coVerify(exactly = 0) { accountRepository.signOutOfCloud() }
     }
 
     @Test
@@ -338,7 +332,7 @@ class SettingsViewModelTest {
 
         assertEquals(true, vm.state.value.failedSignOutDeletingData)
         coVerify(exactly = 0) { accountRepository.clearPhone() }
-        verify(exactly = 0) { cloudAuthentication.signOut(any()) }
+        coVerify(exactly = 0) { accountRepository.signOutOfCloud() }
         verify { logRepository.saveLogInBackground("SIGN_OUT_DATA_STEP_FAILED", "WriterTimeout") }
         // Writers can run again; Retry starts a new account change.
         assertFalse(participantData.changing.value)
@@ -371,7 +365,7 @@ class SettingsViewModelTest {
 
         assertEquals(false, vm.state.value.failedSignOutDeletingData)
         coVerify(exactly = 0) { accountRepository.signOutKeepingData(any()) }
-        verify(exactly = 0) { cloudAuthentication.signOut(any()) }
+        coVerify(exactly = 0) { accountRepository.signOutOfCloud() }
         verify { logRepository.saveLogInBackground("SIGN_OUT_DATA_STEP_FAILED", "StopTimeout") }
     }
 
@@ -402,7 +396,7 @@ class SettingsViewModelTest {
             vm.onDeleteConfirmed()
             advanceTimeBy(5_000)
             coVerify(exactly = 0) { accountRepository.clearPhone() }
-            verify(exactly = 0) { cloudAuthentication.signOut(any()) }
+            coVerify(exactly = 0) { accountRepository.signOutOfCloud() }
 
             release.complete(Unit)
             advanceUntilIdle()

@@ -2,7 +2,6 @@ package com.screenlake.ui.settings
 
 import android.content.Context
 import android.content.Intent
-import androidx.lifecycle.MutableLiveData
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.screenlake.MainActivity
@@ -11,7 +10,6 @@ import com.screenlake.data.repository.CaptureStateRepository
 import com.screenlake.data.repository.LogRepository
 import com.screenlake.data.repository.ParticipantDataGate
 import com.screenlake.data.repository.UserRepository
-import com.screenlake.recorder.authentication.CloudAuthentication
 import com.screenlake.recorder.constants.ConstantSettings
 import com.screenlake.recorder.constants.ConstantSettings.SCREENSHOT_MAPPING
 import com.screenlake.recorder.services.ExportWork
@@ -77,7 +75,6 @@ fun shouldShowSignOutError(state: SettingsUiState, dialogShowing: Boolean, shown
 @HiltViewModel
 class SettingsViewModel @Inject constructor(
     @ApplicationContext private val context: Context,
-    private val cloudAuthentication: CloudAuthentication,
     private val accountRepository: AccountRepository,
     private val userRepository: UserRepository,
     private val logRepository: LogRepository,
@@ -93,7 +90,6 @@ class SettingsViewModel @Inject constructor(
     val effects: Flow<SettingsEffect> = _effects.receiveAsFlow()
 
     // Test seams for the app-wide state that sign-out touches.
-    internal var isLoggedOut: () -> MutableLiveData<Boolean> = { MainActivity.isLoggedOut }
     internal var markLoggedIn: (Boolean) -> Unit = { MainActivity.isLoggedIn.postValue(it) }
     internal var clearRecordingState: () -> Unit = { RecordingState.clearForSignOut(context) }
     internal var cancelWaitingExportWork: suspend () -> Unit = { ExportWork.cancelWaiting(context) }
@@ -231,7 +227,7 @@ class SettingsViewModel @Inject constructor(
             failSignOut(deleteLocalData, e.javaClass.simpleName)
             return
         }
-        cloudAuthentication.signOut(isLoggedOut())
+        accountRepository.signOutOfCloud()
         markLoggedIn(false)
         delay(SIGN_OUT_PAUSE_MS)
         _effects.send(SettingsEffect.SignedOut(deleteLocalData))

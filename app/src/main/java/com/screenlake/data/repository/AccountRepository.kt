@@ -8,7 +8,10 @@ import com.screenlake.R
 import com.screenlake.data.database.dao.PanelDao
 import com.screenlake.data.database.dao.UserDao
 import com.screenlake.data.database.entity.UserEntity
+import com.screenlake.recorder.authentication.AuthRepository
+import com.screenlake.recorder.authentication.AuthResult
 import com.screenlake.recorder.authentication.CloudAuthentication
+import com.screenlake.recorder.authentication.CredentialStore
 import com.screenlake.recorder.constants.ConstantSettings
 import com.screenlake.recorder.services.RecordingState
 import com.screenlake.recorder.services.ScreenshotService
@@ -35,7 +38,9 @@ class AccountRepository @Inject constructor(
     private val packageEventRepository: PackageEventRepository,
     private val sessionRepository: SessionRepository,
     private val screenshotRepository: ScreenshotRepository,
-    private val screenshotZipRepository: ScreenshotZipRepository
+    private val screenshotZipRepository: ScreenshotZipRepository,
+    private val authRepository: AuthRepository,
+    private val credentialStore: CredentialStore
 ) {
 
     private val framesPerSecondConst: Double = ScreenshotService.framesPerSecondConst
@@ -172,15 +177,28 @@ class AccountRepository @Inject constructor(
      */
     suspend fun forceSignOutForCredentialExpiry(currentUser: UserEntity?) {
         recordPendingReauthUser(currentUser)
-        cloudAuthentication.signOut(MainActivity.isLoggedOut)
+        signOutOfCloud()
         // isLoggedOut must be set before isLoggedIn turns false: ScreenRecordFragment only
-        // routes to the login screen when it sees both, and signOut() sets isLoggedOut later,
-        // in Amplify's callback.
+        // routes to the login screen when it sees both. Set here too, in case the cloud
+        // sign-out failed.
         MainActivity.isLoggedOut.postValue(true)
         MainActivity.isLoggedIn.postValue(false)
         stopActiveRecording()
         deleteUser()
         resetCredentialFailureCount()
+    }
+
+    /**
+     * Signs out of the cloud account and waits for Amplify's answer. CloudAuthentication.signOut
+     * returns at once; a sign-out runs this inside its account change (see ParticipantDataGate),
+     * so nothing can start under the old account until it is done.
+     */
+    suspend fun signOutOfCloud() {
+        credentialStore.clearCredentials()
+        when (val result = authRepository.signOut()) {
+            AuthResult.Success -> MainActivity.isLoggedOut.postValue(true)
+            is AuthResult.Failure -> Timber.e("Sign out error: %s", result.error.javaClass.simpleName)
+        }
     }
 
     /**

@@ -30,6 +30,7 @@ import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
 import java.io.File
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -231,6 +232,27 @@ class UploadWorkerRunTest {
 
         coVerify(exactly = 0) { repository.forceSignOutForCredentialExpiry(any()) }
         coVerify { logRepository.saveLog("AUTH_RECOVERY_DEFERRED", "Busy") }
+    }
+
+    @Test
+    fun `a manual sign-out asked for during a forced one is refused until it has finished`() = runBlocking {
+        every { repository.incrementCredentialFailureCount() } returns
+            ConstantSettings.CREDENTIAL_FAILURE_NOTIFICATION_THRESHOLD
+        coEvery { handler.prepareUploadSession() } returns UploadResult.AUTHENTICATION_FAILURE
+        val forcedSignOutHeld = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val forcedSignOutStarted = kotlinx.coroutines.CompletableDeferred<Unit>()
+        coEvery { repository.forceSignOutForCredentialExpiry(any()) } coAnswers {
+            forcedSignOutStarted.complete(Unit)
+            forcedSignOutHeld.await() // Amplify's sign-out has not answered yet
+        }
+
+        val run = launch(kotlinx.coroutines.Dispatchers.Default) { worker().doWork() }
+        forcedSignOutStarted.await()
+        assertFalse("the manual sign-out is refused", participantData.beginChange())
+
+        forcedSignOutHeld.complete(Unit)
+        run.join()
+        assertTrue("and can start once the forced one is done", participantData.beginChange())
     }
 
     @Test

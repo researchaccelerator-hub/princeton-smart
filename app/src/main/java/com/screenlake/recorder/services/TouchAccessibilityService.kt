@@ -16,10 +16,10 @@ import androidx.annotation.RequiresApi
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.MutableLiveData
 import androidx.lifecycle.Observer
-import com.screenlake.data.database.dao.AccessibilityEventDao
 import com.screenlake.data.database.entity.AccessibilityEventEntity
 import com.screenlake.data.database.entity.UserEntity
 import com.screenlake.data.enums.BehavioralEvents
+import com.screenlake.data.repository.AccessibilityEventRepository
 import com.screenlake.data.repository.CaptureStateRepository
 import com.screenlake.data.repository.UserRepository
 import com.screenlake.di.ApplicationScope
@@ -64,7 +64,7 @@ class TouchAccessibilityService : AccessibilityService() {
     lateinit var userRepository: UserRepository
 
     @Inject
-    lateinit var accessibilityEventDao: AccessibilityEventDao
+    lateinit var accessibilityEventRepository: AccessibilityEventRepository
 
     @Inject
     lateinit var trackingManager: TrackingManager
@@ -328,8 +328,9 @@ class TouchAccessibilityService : AccessibilityService() {
         }
     }
 
-    private suspend fun saveEvent(event: AccessibilityEventEntity) {
-        accessibilityEventDao.save(event)
+    // Through the repository, which drops it during a sign-out (see ParticipantDataGate).
+    private fun saveEvent(event: AccessibilityEventEntity) {
+        accessibilityEventRepository.save(event)
     }
 
     private suspend fun getUser(): UserEntity? = userRepository.getUser()

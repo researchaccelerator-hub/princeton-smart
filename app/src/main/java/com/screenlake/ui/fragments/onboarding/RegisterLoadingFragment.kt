@@ -4,6 +4,7 @@ import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import androidx.activity.addCallback
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.fragment.app.Fragment
@@ -35,6 +36,12 @@ class RegisterLoadingFragment : Fragment() {
             v.setPadding(bars.left, bars.top, bars.right, bars.bottom)
             insets
         }
+
+        // Back is off for the whole screen: the account is confirmed, so there is nothing to go
+        // back to, and leaving during the setup pause would let the app-scoped setup save a
+        // participant who had abandoned it. The screen always moves on by itself (setup done or
+        // the timeout).
+        requireActivity().onBackPressedDispatcher.addCallback(viewLifecycleOwner) { }
 
         viewModel.start()
 

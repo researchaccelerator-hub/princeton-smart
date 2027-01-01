@@ -48,8 +48,6 @@ class LoginFragment : Fragment() {
 
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View {
         binding = FragmentLoginBinding.inflate(inflater, container, false)
-        binding.lifecycleOwner = viewLifecycleOwner
-        binding.fragment = this // Bind fragment for click handling in layout
 
         return binding.root
     }
@@ -82,12 +80,12 @@ class LoginFragment : Fragment() {
         }
     }
 
-    fun onBackClicked() {
+    private fun onBackClicked() {
         if (!viewModel.state.value.navigationEnabled) return
         findNavController().navigate(R.id.registerOrLoginFragment)
     }
 
-    fun onResetPasswordClicked() {
+    private fun onResetPasswordClicked() {
         if (!viewModel.state.value.navigationEnabled) return
         findNavController().navigate(R.id.resetPasswordForEmailFragment)
     }

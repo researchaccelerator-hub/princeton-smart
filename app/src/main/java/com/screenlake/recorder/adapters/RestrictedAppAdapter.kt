@@ -42,7 +42,12 @@ class RestrictedAppAdapter(private val onItemClicked: (RestrictedApp) -> Unit) :
     class WordViewHolder(val binding: AppItemRowBinding) : RecyclerView.ViewHolder(binding.root) {
 
         fun bind(app: RestrictedApp) {
-            binding.app = app // Automatically sets values using data binding
+            binding.appIcon.setImageDrawable(app.iconDrawable)
+            binding.appName.text = app.name
+            // On means captured; off means the participant restricted the app.
+            binding.checkBox.isChecked = !app.isUserRestricted
+            // Off while a change to this app is being saved.
+            binding.checkBox.isEnabled = !app.isSaving
         }
 
         companion object {

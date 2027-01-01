@@ -127,10 +127,11 @@ class TinkCredentialStore internal constructor(
         synchronized(lock) {
             // A login replaces whatever the failed move was holding on to.
             moveFailed = false
-            writeCredentials(EmailPasswordData(email, password))
-            // Old credentials are out of date after a login, even if the new ones could not be
-            // saved: keeping them would let silent sign-in use an earlier account or password.
+            // Old credentials are out of date after a login, even if the new ones cannot be saved:
+            // keeping them would let silent sign-in use an earlier account or password. First, as
+            // in sign-out, so a process killed during the write cannot bring them back.
             retireLegacy()
+            writeCredentials(EmailPasswordData(email, password))
         }
     }
 
@@ -447,12 +448,24 @@ class TinkCredentialStore internal constructor(
                 .withKeyTemplate(KeyTemplates.get("AES256_GCM"))
                 .withMasterKeyUri(MASTER_KEY_URI)
                 .build()
+            // A keyset whose write failed is kept in memory only; credentials saved under it could
+            // not be read after a restart, so it is not used until it is on disk.
+            requireSaved(context.getSharedPreferences(KEYSET_FILE, Context.MODE_PRIVATE))
             val handle = manager.keysetHandle
             return CredentialKeys(
                 aead = handle.getPrimitive(RegistryConfiguration.get(), Aead::class.java),
                 keysetEncrypted = !isCleartextKeyset(savedKeyset(context)),
                 encryptKeyset = { encryptSavedKeyset(context, handle) }
             )
+        }
+
+        /**
+         * Throws unless [preferences]' in-memory contents are on disk. A commit with no changes
+         * writes the file again only when memory is ahead of it (after a failed commit), so it
+         * fails exactly when an earlier write never reached the disk and still cannot.
+         */
+        internal fun requireSaved(preferences: SharedPreferences) {
+            if (!preferences.edit().commit()) throw IOException("The credential keyset is not saved")
         }
 
         private fun savedKeyset(context: Context): String? =

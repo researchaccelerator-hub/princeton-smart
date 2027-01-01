@@ -23,6 +23,7 @@ import java.util.concurrent.atomic.AtomicInteger
 import kotlin.concurrent.thread
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -59,6 +60,11 @@ class TinkCredentialStoreTest {
     /** When set, every SharedPreferences commit reports failure and writes nothing. */
     private var commitsFail = false
 
+    /** Set to end the "process" in the middle of loading the keys. */
+    private var dieOnKeyLoad = false
+
+    private class ProcessKilled : Error()
+
     @Before
     fun setUp() {
         prefs = ApplicationProvider.getApplicationContext<Context>()
@@ -78,6 +84,7 @@ class TinkCredentialStoreTest {
         meta = { meta ?: metaPrefs },
         legacy = legacy,
         loadKeys = {
+            if (dieOnKeyLoad) throw ProcessKilled()
             aeadsCreated.incrementAndGet()
             if (failAead > 0) {
                 failAead--
@@ -557,6 +564,35 @@ class TinkCredentialStoreTest {
 
         assertEquals("participant@example.com" to "hunter2", store().getStoredCredentials().pair())
         assertEquals(2, unencryptedEvents)
+    }
+
+    @Test
+    fun `a process killed during a login does not bring the earlier account back`() {
+        legacy.stored = EmailPasswordData("earlier@example.com", "earlier")
+        legacy.deletable = false
+        dieOnKeyLoad = true
+
+        assertThrows(ProcessKilled::class.java) { store().storeCredentials("new@example.com", "new") }
+
+        // The next start: the earlier account is not moved in.
+        dieOnKeyLoad = false
+        assertEquals("" to "", store().getStoredCredentials().pair())
+    }
+
+    @Test
+    fun `a keyset whose write never reached the disk is not used`() {
+        val disk = mutableMapOf<String, Any?>()
+        var failing = true
+        val keysetPrefs = MemoryDiskPreferences(disk) { failing }
+        keysetPrefs.edit().putString("credentials_keyset", "new keyset").commit()
+
+        // Only in memory: refused, so nothing is saved under keys a restart would lose.
+        assertThrows(java.io.IOException::class.java) { TinkCredentialStore.requireSaved(keysetPrefs) }
+
+        // Once a write gets through, memory and disk agree and the keyset is used.
+        failing = false
+        TinkCredentialStore.requireSaved(keysetPrefs)
+        assertEquals("new keyset", disk["credentials_keyset"])
     }
 
     @Test

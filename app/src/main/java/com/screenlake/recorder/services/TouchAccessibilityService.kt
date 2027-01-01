@@ -261,18 +261,23 @@ class TouchAccessibilityService : AccessibilityService() {
 
     @RequiresApi(Build.VERSION_CODES.R)
     private suspend fun startAccessibilityService(queuedGeneration: Long) {
-        var generation = queuedGeneration
-        user = getUser()
-        saveEvent(
-            AccessibilityEventEntity(
-                user = captureState.user.emailHash,
-                eventTime = Instant.now().toEpochMilli(),
-                eventType = "SESSION_START",
-                appIntervalId = appIntervalId,
-                accessibilitySessionId = appAccessibilitySessionId
-            ),
-            generation
-        )
+        val account = AccessibilityRunAccount(participantData) { userRepository.getUserOrNull() }
+        account.start(queuedGeneration)
+        user = account.user
+        // No participant signed in (after a sign-out): no session to start. The loop idles until
+        // one signs in.
+        if (account.user != null) {
+            saveEvent(
+                AccessibilityEventEntity(
+                    user = captureState.user.emailHash,
+                    eventTime = Instant.now().toEpochMilli(),
+                    eventType = "SESSION_START",
+                    appIntervalId = appIntervalId,
+                    accessibilitySessionId = appAccessibilitySessionId
+                ),
+                account.generation
+            )
+        }
 
         sessionStartTime = Instant.now().epochSecond
         var firstRun = true
@@ -288,12 +293,10 @@ class TouchAccessibilityService : AccessibilityService() {
                 firstRun = false
             }
 
-            // An account change since the last pass: what this run read about the account is
-            // stale. Read it again (generation first, so a change during the read is seen on the
-            // next pass) and write nothing in this pass.
-            if (participantData.generation() != generation) {
-                generation = participantData.generation()
-                user = getUser()
+            // An account change since the last pass, or no participant signed in: read the account
+            // again and write nothing in this pass.
+            if (!account.readyForPass()) {
+                user = account.user
                 continue
             }
 
@@ -334,7 +337,7 @@ class TouchAccessibilityService : AccessibilityService() {
                         accessibilitySessionId = appAccessibilitySessionId,
                         packageName = packageName.toString()
                     ),
-                    generation
+                    account.generation
                 )
                 continue
             }
@@ -342,7 +345,7 @@ class TouchAccessibilityService : AccessibilityService() {
             // Process the active root node if available
             rootInActiveWindow?.let { rootNode ->
                 Timber.d("Processing Accessibility Node at ${TimeUtility.getCurrentTimestamp()}")
-                trackingManager.handleAccessibilityNode(rootNode, generation)
+                trackingManager.handleAccessibilityNode(rootNode, account.generation)
             }
         }
     }
@@ -352,6 +355,4 @@ class TouchAccessibilityService : AccessibilityService() {
     private fun saveEvent(event: AccessibilityEventEntity, generation: Long) {
         accessibilityEventRepository.save(event, generation)
     }
-
-    private suspend fun getUser(): UserEntity? = userRepository.getUser()
 }

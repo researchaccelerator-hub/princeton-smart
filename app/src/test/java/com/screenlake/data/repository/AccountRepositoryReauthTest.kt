@@ -615,6 +615,33 @@ class AccountRepositoryReauthTest {
         AccountRepository.forgetPhaseInMemory()
         assertEquals(SignOutPhase.SIGNING_OUT, AccountRepository.signOutPhase(context))
     }
+
+    @Test
+    fun `a cleanup whose end cannot be saved stays pending, refuses account entry, and finishes on a retry`() =
+        runBlocking {
+            var noneFails = true
+            val context = CommitFailingContext { key, value ->
+                noneFails && key == "sign_out_phase" && value == SignOutPhase.NONE.name
+            }
+            val repo = buildRepository(context)
+            assertTrue(repo.signOutOfCloud())
+
+            // The user row is removed, but the end of the sign-out is not saved.
+            assertFalse(repo.removeSignedOutUserOrMarkPending())
+            assertEquals(SignOutPhase.CLEANUP_PENDING, AccountRepository.signOutPhase(context))
+            assertTrue(AccountRepository.isSignOutUnfinished(context))
+            coVerify { logRepository.saveLog("LOCAL_CLEANUP_PENDING", "PhaseWriteFailed") }
+
+            // No new account while it is pending: a restart would otherwise remove its user row.
+            var entered = false
+            assertEquals(AccountEntry.SIGN_OUT_UNFINISHED, repo.enterAccount { entered = true })
+            assertFalse(entered)
+
+            noneFails = false
+            assertEquals(AccountEntry.ENTERED, repo.enterAccount { entered = true })
+            assertTrue(entered)
+            assertEquals(SignOutPhase.NONE, AccountRepository.signOutPhase(context))
+        }
 }
 
 /** A context whose SharedPreferences commits fail (and save nothing) when [fails] matches a value put. */

@@ -12,6 +12,9 @@ class UserRepository @Inject constructor(private val userDao: UserDao) {
 
     suspend fun getUser() = userDao.getUser()
 
+    /** Null when no participant is signed in. */
+    suspend fun getUserOrNull(): UserEntity? = userDao.getUserOrNull()
+
     suspend fun insertUser(user: UserEntity) {
         userDao.insertUserObj(user)
     }

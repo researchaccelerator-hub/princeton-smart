@@ -1,0 +1,66 @@
+package com.screenlake.recorder.services
+
+import com.screenlake.data.database.entity.UserEntity
+import com.screenlake.data.repository.ParticipantDataGate
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class AccessibilityRunAccountTest {
+
+    private val gate = ParticipantDataGate()
+    private var stored: UserEntity? = UserEntity(email = "participant@example.com")
+    private var lookups = 0
+    private val account = AccessibilityRunAccount(gate) {
+        lookups++
+        stored
+    }
+
+    @Test
+    fun `passes write while the account is unchanged`() = runTest {
+        account.start(gate.generation())
+
+        assertTrue(account.readyForPass())
+        assertTrue(account.readyForPass())
+        assertEquals(1, lookups)
+    }
+
+    @Test
+    fun `after a sign-out the run idles, then picks up the next account without a screen change`() = runTest {
+        account.start(gate.generation())
+
+        // Sign-out: the change moves the generation on, and the user row is gone.
+        gate.beginChange()
+        stored = null
+        gate.endChange()
+        assertFalse(account.readyForPass())
+        assertNull(account.user)
+
+        // No participant: every pass is skipped and looks again, without failing.
+        assertFalse(account.readyForPass())
+        assertFalse(account.readyForPass())
+
+        // A login: the next pass reads the new participant, the one after writes under them.
+        gate.beginChange()
+        stored = UserEntity(email = "next@example.com")
+        gate.endChange()
+        assertFalse(account.readyForPass())
+        assertEquals("next@example.com", account.user?.email)
+        assertEquals(gate.generation(), account.generation)
+        assertTrue(account.readyForPass())
+    }
+
+    @Test
+    fun `a run queued before an account change writes nothing until it has read the account again`() = runTest {
+        val queued = gate.generation()
+        gate.beginChange()
+        gate.endChange()
+        account.start(queued)
+
+        assertFalse(account.readyForPass())
+        assertTrue(account.readyForPass())
+    }
+}

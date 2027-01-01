@@ -121,7 +121,13 @@ class AccountRepository @Inject constructor(
         }
         return try {
             removeSignedOutUser()
-            setSignOutPhase(context, SignOutPhase.NONE)
+            // Not saved: still pending (held in memory), so nothing signs in until a retry saves
+            // it. Otherwise, after a restart, the saved CLEANUP_PENDING would remove the next
+            // participant's user row.
+            if (!setSignOutPhase(context, SignOutPhase.NONE)) {
+                logRepository.saveLog("LOCAL_CLEANUP_PENDING", "PhaseWriteFailed")
+                return false
+            }
             true
         } catch (e: CancellationException) {
             throw e
@@ -535,11 +541,20 @@ class AccountRepository @Inject constructor(
          */
         fun isSignOutUnfinished(context: Context): Boolean = signOutPhase(context) != SignOutPhase.NONE
 
-        /** @return false if not saved: [phase] is then held in memory for this process. */
+        /**
+         * @return false if not saved. The phase is then held in memory for this process: [phase]
+         * itself, except that an unsaved NONE keeps the unfinished phase it was meant to end, so
+         * the sign-out is not treated as finished until NONE is saved.
+         */
         private fun setSignOutPhase(context: Context, phase: SignOutPhase): Boolean {
+            val previous = signOutPhase(context)
             val saved = context.getSharedPreferences(CREDENTIAL_RECOVERY_PREFS, Context.MODE_PRIVATE)
                 .edit().putString(SIGN_OUT_PHASE_KEY, phase.name).commit()
-            phaseInMemory = if (saved) null else phase
+            phaseInMemory = when {
+                saved -> null
+                phase == SignOutPhase.NONE -> previous
+                else -> phase
+            }
             return saved
         }
 

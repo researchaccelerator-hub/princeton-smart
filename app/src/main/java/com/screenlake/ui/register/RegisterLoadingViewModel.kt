@@ -11,6 +11,7 @@ import com.screenlake.data.database.entity.UserEntity
 import com.screenlake.data.repository.AccountRepository
 import com.screenlake.data.repository.AmplifyRepository
 import com.screenlake.data.repository.UserRepository
+import com.screenlake.di.ApplicationScope
 import com.screenlake.recorder.authentication.CloudAuthentication
 import com.screenlake.recorder.authentication.CredentialStore
 import com.screenlake.recorder.utilities.BaseUtility
@@ -19,6 +20,8 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import java.util.UUID
 import javax.inject.Inject
 import kotlin.coroutines.cancellation.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -42,7 +45,8 @@ class RegisterLoadingViewModel @Inject constructor(
     private val userRepository: UserRepository,
     private val accountRepository: AccountRepository,
     private val credentialStore: CredentialStore,
-    private val cloudAuthentication: CloudAuthentication
+    private val cloudAuthentication: CloudAuthentication,
+    @ApplicationScope private val appScope: CoroutineScope
 ) : ViewModel() {
 
     private val _effects = Channel<RegisterLoadingEffect>(Channel.BUFFERED)
@@ -74,21 +78,28 @@ class RegisterLoadingViewModel @Inject constructor(
         val password = amplifyRepository.password
         amplifyRepository.username = UUID.randomUUID().toString()
 
+        // Setup runs in the app's scope: it must finish even if the timeout opens the info screen
+        // first and this screen, with its ViewModel, leaves the back stack.
+        val user = deviceUser(email, code)
+        val setup = appScope.async {
+            delay(SETUP_PAUSE_MS)
+            try {
+                setUp(user, password)
+                true
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Timber.tag(TAG).e(e, "Setting up the new participant failed")
+                false
+            }
+        }
         viewModelScope.launch {
             delay(TIMEOUT_MS)
             openInfo()
         }
         viewModelScope.launch {
-            delay(SETUP_PAUSE_MS)
-            try {
-                setUp(deviceUser(email, code), password)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                // The timeout still moves the participant on, as before.
-                Timber.tag(TAG).e(e, "Setting up the new participant failed")
-                return@launch
-            }
+            // A failed setup still moves the participant on at the timeout, as before.
+            if (!setup.await()) return@launch
             delay(SETUP_PAUSE_MS)
             openInfo()
         }

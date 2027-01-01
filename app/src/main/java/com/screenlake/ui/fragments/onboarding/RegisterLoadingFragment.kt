@@ -12,6 +12,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.navigation.fragment.findNavController
+import androidx.navigation.navOptions
 import com.screenlake.R
 import com.screenlake.ui.register.RegisterLoadingEffect
 import com.screenlake.ui.register.RegisterLoadingViewModel
@@ -41,7 +42,12 @@ class RegisterLoadingFragment : Fragment() {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
                 viewModel.effects.collect { effect ->
                     when (effect) {
-                        RegisterLoadingEffect.OpenInfo -> findNavController().navigate(R.id.screenlakeInfoFragment)
+                        // Loading leaves the back stack: Back from info must not return to it.
+                        RegisterLoadingEffect.OpenInfo -> findNavController().navigate(
+                            R.id.screenlakeInfoFragment,
+                            null,
+                            navOptions { popUpTo(R.id.registerLoadingFragment) { inclusive = true } }
+                        )
                     }
                 }
             }

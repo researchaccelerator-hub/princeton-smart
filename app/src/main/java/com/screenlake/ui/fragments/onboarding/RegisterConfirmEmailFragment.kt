@@ -13,6 +13,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.navigation.fragment.findNavController
+import androidx.navigation.navOptions
 import com.screenlake.R
 import com.screenlake.databinding.FragmentRegisterConfirmEmailBinding
 import com.screenlake.recorder.utilities.hideKeyboard
@@ -61,8 +62,11 @@ class RegisterConfirmEmailFragment : Fragment() {
                 launch {
                     viewModel.effects.collect { effect ->
                         when (effect) {
+                            // Each registration step leaves the back stack as it moves on.
                             RegisterConfirmEmailEffect.OpenLoading -> findNavController().navigate(
-                                R.id.registerLoadingFragment
+                                R.id.registerLoadingFragment,
+                                null,
+                                navOptions { popUpTo(R.id.registerConfirmEmailFragment) { inclusive = true } }
                             )
                         }
                     }

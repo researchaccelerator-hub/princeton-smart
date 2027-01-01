@@ -2,6 +2,7 @@ package com.screenlake.ui.register
 
 import android.app.Application
 import android.content.Context
+import androidx.lifecycle.ViewModelStore
 import androidx.preference.PreferenceManager
 import androidx.test.core.app.ApplicationProvider
 import app.cash.turbine.test
@@ -20,8 +21,11 @@ import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
@@ -57,6 +61,9 @@ class RegisterConfirmAndLoadingViewModelsTest {
     private val cloudAuthentication = mockk<CloudAuthentication>(relaxed = true)
     private var heldEmail = "new@b.com"
 
+    /** The app's scope; it outlives the loading screen's ViewModel. */
+    private var appScope: CoroutineScope? = null
+
     @Before
     fun setUp() {
         // Main shares runTest's scheduler, so the screens' delays run in virtual time.
@@ -76,13 +83,19 @@ class RegisterConfirmAndLoadingViewModelsTest {
 
     private fun confirmViewModel() = RegisterConfirmEmailViewModel(context, authRepository, amplifyRepository)
 
-    private fun loadingViewModel() = RegisterLoadingViewModel(
+    private fun TestScope.loadingViewModel(): RegisterLoadingViewModel {
+        if (appScope == null) appScope = backgroundScope
+        return newLoadingViewModel(appScope!!)
+    }
+
+    private fun newLoadingViewModel(appScope: CoroutineScope) = RegisterLoadingViewModel(
         context,
         amplifyRepository,
         userRepository,
         accountRepository,
         credentialStore,
-        cloudAuthentication
+        cloudAuthentication,
+        appScope
     ).apply { deviceUser = { email, code -> UserEntity(email = email, emailHash = code) } }
 
     // Confirm email
@@ -200,6 +213,28 @@ class RegisterConfirmAndLoadingViewModelsTest {
             advanceTimeBy(1_001)
             assertEquals(RegisterLoadingEffect.OpenInfo, awaitItem())
         }
+    }
+
+    @Test
+    fun `setup finishes even after the timeout opened the info screen and the screen was closed`() = runTest {
+        // An app scope that is not background work, so advanceUntilIdle runs it to the end.
+        val app = CoroutineScope(StandardTestDispatcher(testScheduler) + SupervisorJob())
+        appScope = app
+        val insert = CompletableDeferred<Unit>()
+        coEvery { userRepository.insertUser(any()) } coAnswers { insert.await() }
+        val vm = loadingViewModel()
+        val store = ViewModelStore().apply { put("loading", vm) }
+
+        vm.start()
+        advanceTimeBy(10_001)
+        // The loading screen leaves the back stack: its ViewModel is cleared.
+        store.clear()
+        insert.complete(Unit)
+        advanceUntilIdle()
+
+        verify(exactly = 1) { credentialStore.storeCredentials("new@b.com", "Abcdef1!") }
+        verify(exactly = 1) { cloudAuthentication.autoSignIn() }
+        app.cancel()
     }
 
     @Test

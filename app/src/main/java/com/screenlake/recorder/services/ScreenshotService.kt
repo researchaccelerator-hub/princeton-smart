@@ -261,6 +261,11 @@ class ScreenshotService :
     // onDestroy does not save the same session a second time.
     private var sessionSavedByUserStop = false
 
+    // Whether the last Stop's session row was saved. Set right after the insert, so a failure
+    // later in the Stop (segmentation) never leads onDestroy to save the same session twice.
+    @Volatile
+    private var stopSessionPersisted = false
+
     // The accessibility-only startup coroutine. A Stop cancels it, so a start that was still
     // running cannot set the recording expectation again after the Stop cleared it.
     private var startupJob: Job? = null
@@ -908,6 +913,7 @@ class ScreenshotService :
 
         val saveGate = CompletableDeferred<Unit>()
         stopSaveGate = saveGate
+        stopSessionPersisted = false
         stopJob = trackedCaptureWrite {
             try {
                 // Stop capture first and let every row it was writing land, so the
@@ -930,6 +936,7 @@ class ScreenshotService :
                 // saved, leaving it with no rows to trigger its own export.
                 sessionRepository.buildCurrentSession(framesPerSecondConst, "USER_STOP")
                 sessionRepository.saveSession(sessionRepository.currentSession)
+                stopSessionPersisted = true
                 captureState.setStoppedSessionId(captureState.sessionId)
                 saveSessionSegmentsInBackground()
             } catch (e: CancellationException) {
@@ -945,8 +952,10 @@ class ScreenshotService :
             // With the service gone nothing else runs OCR, and screenshots only
             // become exportable after it, so finish it before ending the service.
             // Not on a sign-out: the user record is being deleted, and the rows
-            // stay for the same account to finish after signing back in.
-            if (!signOut) {
+            // stay for the same account to finish after signing back in. Nor when the
+            // session was not saved: its rows stay on the device for a later run rather
+            // than be exported without their session.
+            if (!signOut && stopSessionPersisted) {
                 try {
                     drainPendingOcr()
                 } catch (e: CancellationException) {
@@ -968,7 +977,8 @@ class ScreenshotService :
      */
     private fun finishStop(startId: Int) {
         if (stopSelfResult(startId)) {
-            sessionSavedByUserStop = true
+            // Not saved: onDestroy's fallback saves the session once.
+            sessionSavedByUserStop = stopSessionPersisted
             captureState.markKeepValuesOnNextCreate()
             stopForeground(STOP_FOREGROUND_REMOVE)
         }

@@ -59,8 +59,22 @@ data class SettingsUiState(
 )
 
 sealed interface SettingsEffect {
-    /** Signed out: leave the signed-in screens. */
-    data class SignedOut(val deletedData: Boolean) : SettingsEffect
+    /**
+     * Signed out: leave the signed-in screens. [confirmed]: the cloud sign-out is known to have
+     * succeeded. Not confirmed (it was still being asked), the chooser settles it first.
+     */
+    data class SignedOut(val deletedData: Boolean, val confirmed: Boolean = true) : SettingsEffect {
+        val destination: SignedOutDestination
+            get() = if (confirmed && !deletedData) SignedOutDestination.LOGIN else SignedOutDestination.CHOOSER
+    }
+}
+
+enum class SignedOutDestination {
+    /** Kept data, and signed out for certain: straight to login for the same account. */
+    LOGIN,
+
+    /** The register-or-login chooser, which settles an unfinished sign-out before routing. */
+    CHOOSER
 }
 
 /**
@@ -204,16 +218,17 @@ class SettingsViewModel @Inject constructor(
     } catch (e: Exception) {
         // The exception type only: its message could name files or the participant.
         val reason = e.javaClass.simpleName
-        if (signOutPhase() == SignOutPhase.NONE) {
+        val phase = signOutPhase()
+        if (phase == SignOutPhase.NONE) {
             failSignOut(deleteLocalData, reason)
             false
         } else {
-            showSignedOut(deleteLocalData, deferredReason = reason)
+            showSignedOut(deleteLocalData, deferredReason = reason, confirmed = phase == SignOutPhase.CLEANUP_PENDING)
             true
         }
     }
 
-    private suspend fun showSignedOut(deleteLocalData: Boolean, deferredReason: String?) {
+    private suspend fun showSignedOut(deleteLocalData: Boolean, deferredReason: String?, confirmed: Boolean) {
         if (deferredReason != null) {
             // Only the local cleanup (or the cloud answer) is outstanding: it stays pending,
             // committed by the repository, and the next start settles it.
@@ -222,7 +237,7 @@ class SettingsViewModel @Inject constructor(
             markLoggedIn(false)
         }
         delay(SIGN_OUT_PAUSE_MS)
-        _effects.send(SettingsEffect.SignedOut(deleteLocalData))
+        _effects.send(SettingsEffect.SignedOut(deleteLocalData, confirmed))
     }
 
     /** @return true when the participant is shown as signed out. */
@@ -296,7 +311,11 @@ class SettingsViewModel @Inject constructor(
             failSignOut(deleteLocalData, failure)
             return false
         }
-        showSignedOut(deleteLocalData, deferredReason = failure)
+        showSignedOut(
+            deleteLocalData,
+            deferredReason = failure,
+            confirmed = signedOutOfCloud || signOutPhase() == SignOutPhase.CLEANUP_PENDING
+        )
         return true
     }
 

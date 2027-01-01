@@ -31,6 +31,7 @@ import com.screenlake.ui.settings.SettingsEffect
 import com.screenlake.ui.settings.SettingsUiState
 import com.screenlake.ui.settings.SettingsViewModel
 import com.screenlake.ui.settings.SignOutDialog
+import com.screenlake.ui.settings.SignedOutDestination
 import com.screenlake.ui.settings.shouldShowSignOutError
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.launch
@@ -179,7 +180,10 @@ class SettingsFragment : PreferenceFragmentCompat() {
                 }
                 mainViewModel.isOnPastOnBoarding(false)
                 findNavController().navigate(
-                    if (effect.deletedData) R.id.registerOrLoginFragment else R.id.loginFragment
+                    when (effect.destination) {
+                        SignedOutDestination.LOGIN -> R.id.loginFragment
+                        SignedOutDestination.CHOOSER -> R.id.registerOrLoginFragment
+                    }
                 )
             }
         }

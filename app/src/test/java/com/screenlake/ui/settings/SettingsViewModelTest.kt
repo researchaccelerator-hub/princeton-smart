@@ -239,7 +239,7 @@ class SettingsViewModelTest {
     }
 
     @Test
-    fun `a cloud answer that does not come in time is shown as signed out, for the start to settle`() = runTest {
+    fun `a cloud answer that does not come in time is shown as signed out, for the chooser to settle`() = runTest {
         coEvery { accountRepository.signOutOfCloud() } coAnswers {
             phase = SignOutPhase.SIGNING_OUT
             kotlinx.coroutines.awaitCancellation()
@@ -249,7 +249,10 @@ class SettingsViewModelTest {
         vm.effects.test {
             vm.onKeepDataChosen()
             advanceUntilIdle()
-            assertEquals(SettingsEffect.SignedOut(deletedData = false), awaitItem())
+            val effect = awaitItem() as SettingsEffect.SignedOut
+            assertEquals(SettingsEffect.SignedOut(deletedData = false, confirmed = false), effect)
+            // Not confirmed: through the chooser, which settles the phase, not straight to login.
+            assertEquals(SignedOutDestination.CHOOSER, effect.destination)
         }
         assertNull(vm.state.value.failedSignOutDeletingData)
         verify { logRepository.saveLogInBackground("SIGN_OUT_CLEANUP_DEFERRED", "SignOutTimeout") }
@@ -278,6 +281,42 @@ class SettingsViewModelTest {
         advanceUntilIdle()
 
         assertTrue(requeued.isEmpty())
+    }
+
+    @Test
+    fun `only a confirmed sign-out that kept the data goes straight to login`() {
+        assertEquals(
+            SignedOutDestination.LOGIN,
+            SettingsEffect.SignedOut(deletedData = false, confirmed = true).destination
+        )
+        assertEquals(
+            SignedOutDestination.CHOOSER,
+            SettingsEffect.SignedOut(deletedData = false, confirmed = false).destination
+        )
+        assertEquals(
+            SignedOutDestination.CHOOSER,
+            SettingsEffect.SignedOut(deletedData = true, confirmed = true).destination
+        )
+        assertEquals(
+            SignedOutDestination.CHOOSER,
+            SettingsEffect.SignedOut(deletedData = true, confirmed = false).destination
+        )
+    }
+
+    @Test
+    fun `an error after a confirmed cloud sign-out still counts as confirmed`() = runTest {
+        coEvery { accountRepository.signOutOfCloud() } coAnswers {
+            phase = SignOutPhase.CLEANUP_PENDING
+            true
+        }
+        coEvery { logRepository.saveLog(any(), any()) } throws IllegalStateException("db")
+        val vm = viewModel()
+
+        vm.effects.test {
+            vm.onKeepDataChosen()
+            advanceUntilIdle()
+            assertEquals(SignedOutDestination.LOGIN, (awaitItem() as SettingsEffect.SignedOut).destination)
+        }
     }
 
     @Test

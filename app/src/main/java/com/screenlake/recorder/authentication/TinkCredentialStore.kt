@@ -65,6 +65,11 @@ import timber.log.Timber
 @Singleton
 class TinkCredentialStore internal constructor(
     private val preferences: () -> SharedPreferences,
+    /**
+     * A separate small file for the old file's retirement. Resetting this store (and its file
+     * delete fallback) never touches it, so a reset cannot bring a retired account back.
+     */
+    private val meta: () -> SharedPreferences,
     private val legacy: LegacyCredentials,
     private val loadKeys: () -> CredentialKeys,
     private val deleteKeys: () -> Unit,
@@ -79,6 +84,7 @@ class TinkCredentialStore internal constructor(
         logRepository: LogRepository
     ) : this(
         preferences = { appContext.getSharedPreferences(DATA_FILE, Context.MODE_PRIVATE) },
+        meta = { appContext.getSharedPreferences(META_FILE, Context.MODE_PRIVATE) },
         legacy = legacy,
         loadKeys = { loadKeystoreKeys(appContext) },
         deleteKeys = { deleteKeystoreKeys(appContext) },
@@ -184,7 +190,7 @@ class TinkCredentialStore internal constructor(
     /** Callers must hold [lock]. */
     private fun markLegacyRetired() {
         val marked = try {
-            commit { putBoolean(LEGACY_RETIRED_KEY, true) }
+            meta().edit().putBoolean(LEGACY_RETIRED_KEY, true).commit()
         } catch (error: Exception) {
             Timber.tag(TAG).w(error, "Could not record that the old credentials are retired")
             false
@@ -213,7 +219,9 @@ class TinkCredentialStore internal constructor(
         if (moveFailed) return legacy.read()?.let { CredentialLoad.Read(it) } ?: CredentialLoad.KeysUnavailable
         // After a failed commit the in-memory preferences may hold what never reached the disk,
         // so neither the flag nor credentials here are trusted enough to drop the old file.
-        if (!unpersisted && preferences().getBoolean(LEGACY_RETIRED_KEY, false)) {
+        // Only this process writes the flag, and any write sets legacyRetired above first, so here
+        // the file's in-memory copy is what is on disk.
+        if (meta().getBoolean(LEGACY_RETIRED_KEY, false)) {
             // Already moved or replaced; a file left behind (its delete failed) is never read.
             retireLegacy()
             return null
@@ -416,6 +424,7 @@ class TinkCredentialStore internal constructor(
 
         /** Set once the old store's credentials were moved or replaced: the old file is never read again. */
         private const val LEGACY_RETIRED_KEY = "legacy_retired"
+        private const val META_FILE = "credentials_meta"
         private const val MAX_LOAD_FAILURES = 3
         private const val KEYSET_FILE = "credentials_keyset"
         private const val KEYSET_NAME = "credentials_keyset"

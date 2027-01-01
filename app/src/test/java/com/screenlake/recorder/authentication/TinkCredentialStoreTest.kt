@@ -66,10 +66,16 @@ class TinkCredentialStoreTest {
         prefs.edit().clear().commit()
     }
 
+    private val metaPrefs: SharedPreferences by lazy {
+        ApplicationProvider.getApplicationContext<Context>()
+            .getSharedPreferences("credentials_meta_test", Context.MODE_PRIVATE).apply { edit().clear().commit() }
+    }
+
     private val flakyPrefs: SharedPreferences by lazy { FlakyPreferences(prefs) { commitsFail } }
 
-    private fun store(preferences: SharedPreferences? = null) = TinkCredentialStore(
+    private fun store(preferences: SharedPreferences? = null, meta: SharedPreferences? = null) = TinkCredentialStore(
         preferences = { preferences ?: flakyPrefs },
+        meta = { meta ?: metaPrefs },
         legacy = legacy,
         loadKeys = {
             aeadsCreated.incrementAndGet()
@@ -362,7 +368,7 @@ class TinkCredentialStoreTest {
         // The move saved the credentials here, then the process died before the old file was retired.
         store().storeCredentials("participant@example.com", "hunter2")
         legacy.stored = EmailPasswordData("participant@example.com", "hunter2")
-        prefs.edit().remove("legacy_retired").commit()
+        metaPrefs.edit().remove("legacy_retired").commit()
         // On the next start the old file cannot be read.
         legacy.unreadable = true
 
@@ -413,6 +419,20 @@ class TinkCredentialStoreTest {
         store.storeCredentials("new@example.com", "new")
 
         assertEquals("new@example.com" to "new", store.getStoredCredentials().pair())
+    }
+
+    @Test
+    fun `a reset that deletes the whole data file keeps the old file retired`() {
+        // Signed out; the old file could not be deleted, so only the retired flag stops a move.
+        legacy.stored = EmailPasswordData("old@example.com", "old")
+        legacy.deletable = false
+        store().clearCredentials()
+        // Later the data file is deleted whole (the reset's fallback when removing fails)...
+        prefs.edit().clear().commit()
+
+        // ...and after a restart the signed-out account is not moved back in.
+        assertEquals("" to "", store().getStoredCredentials().pair())
+        assertTrue(legacy.exists())
     }
 
     @Test

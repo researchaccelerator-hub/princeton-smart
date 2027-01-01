@@ -8,6 +8,7 @@
 <full-backup-content>
     <!-- TinkCredentialStore (1.56.0 and later) -->
     <exclude domain="sharedpref" path="credentials_store.xml" />
+    <exclude domain="sharedpref" path="credentials_meta.xml" />
     <exclude domain="sharedpref" path="credentials_keyset.xml" />
     <!-- EncryptedCredentialsStore (before 1.56.0) -->
     <exclude domain="sharedpref" path="encrypted_prefs.xml" />

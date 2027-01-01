@@ -36,7 +36,7 @@ class RegisterNameEmailFragment : Fragment() {
     private val viewModel: RegisterEmailViewModel by viewModels()
 
     private var _binding: FragmentNameEmailRegisterBinding? = null
-    private val binding get() = _binding!!
+    private val binding get() = checkNotNull(_binding) { "View binding used outside onCreateView..onDestroyView" }
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)

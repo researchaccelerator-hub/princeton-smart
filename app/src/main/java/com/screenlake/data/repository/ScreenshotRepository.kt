@@ -8,6 +8,7 @@ import javax.inject.Singleton
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import timber.log.Timber
 
 /**
  * Captured screenshot rows: OCR progress and the batches read for zipping. Split out of
@@ -54,7 +55,13 @@ class RoomScreenshotRepository @Inject constructor(private val screenshotDao: Sc
     }
 
     override suspend fun setScreenToOcrComplete(screenshot: ScreenshotEntity) {
-        screenshotDao.setOcrComplete(screenshot.id!!, true, screenshot.text ?: "")
+        // No id: the row was never saved, so there is nothing to mark.
+        val id = screenshot.id
+        if (id == null) {
+            Timber.w("OCR finished for a screenshot with no row")
+            return
+        }
+        screenshotDao.setOcrComplete(id, true, screenshot.text ?: "")
     }
 
     override suspend fun getScreenshotCount(): Int = screenshotDao.getOcrCompleteOrRestrictedCount()

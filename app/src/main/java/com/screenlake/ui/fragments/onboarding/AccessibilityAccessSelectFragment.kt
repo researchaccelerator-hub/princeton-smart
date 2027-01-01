@@ -29,7 +29,7 @@ class AccessibilityAccessSelectFragment : Fragment() {
 
     private val viewModel: AccessibilityAccessViewModel by viewModels()
     private var _binding: FragmentAccessibilityAccessSelectBinding? = null
-    private val binding get() = _binding!!
+    private val binding get() = checkNotNull(_binding) { "View binding used outside onCreateView..onDestroyView" }
 
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View {
         _binding = FragmentAccessibilityAccessSelectBinding.inflate(inflater, container, false)

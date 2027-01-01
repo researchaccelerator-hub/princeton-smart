@@ -70,6 +70,15 @@ class RoomScreenshotRepositoryTest {
     }
 
     @Test
+    fun `marking OCR complete on a screenshot that was never saved changes nothing`() = runBlocking {
+        repo.insertScreenshot(waitingForOcr(0).apply { appSegmentId = "seg" })
+
+        repo.setScreenToOcrComplete(waitingForOcr(1).apply { id = null })
+
+        assertEquals(1, repo.getScreenshotsToOcr(10).size)
+    }
+
+    @Test
     fun `OCR batches stop at the given max id`() = runBlocking {
         repeat(4) { repo.insertScreenshot(waitingForOcr(it)) }
 

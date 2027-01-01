@@ -17,7 +17,7 @@ import dagger.hilt.android.AndroidEntryPoint
 class ParticipantInfoFragment : Fragment() {
 
     private var _binding: FragmentParticipantInfoBinding? = null
-    private val binding get() = _binding!!
+    private val binding get() = checkNotNull(_binding) { "View binding used outside onCreateView..onDestroyView" }
 
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View {
         _binding = FragmentParticipantInfoBinding.inflate(inflater, container, false)

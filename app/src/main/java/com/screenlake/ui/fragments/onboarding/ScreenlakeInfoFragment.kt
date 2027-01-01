@@ -19,7 +19,7 @@ import dagger.hilt.android.AndroidEntryPoint
 class ScreenlakeInfoFragment : Fragment() {
 
     private var _binding: FragmentScreenlakeInfoBinding? = null
-    private val binding get() = _binding!!
+    private val binding get() = checkNotNull(_binding) { "View binding used outside onCreateView..onDestroyView" }
 
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View? {
         _binding = FragmentScreenlakeInfoBinding.inflate(inflater, container, false)

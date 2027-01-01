@@ -36,7 +36,7 @@ class ScreenshotStatsFragment : Fragment() {
     private var _binding: FragmentScreenshotStatsBinding? = null
 
     // Valid between onCreateView and onDestroyView.
-    private val binding get() = _binding!!
+    private val binding get() = checkNotNull(_binding) { "View binding used outside onCreateView..onDestroyView" }
     private val adapter = AppStatsAdapter()
     private var shownByApp: List<AppStat>? = null
 

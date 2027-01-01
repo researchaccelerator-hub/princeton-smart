@@ -95,7 +95,8 @@ class RegisterConfirmAndLoadingViewModelsTest {
         accountRepository,
         credentialStore,
         cloudAuthentication,
-        appScope
+        appScope,
+        RegistrationSetup()
     ).apply { deviceUser = { email, code -> UserEntity(email = email, emailHash = code) } }
 
     // Confirm email

@@ -21,7 +21,6 @@ import java.util.UUID
 import javax.inject.Inject
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -46,7 +45,8 @@ class RegisterLoadingViewModel @Inject constructor(
     private val accountRepository: AccountRepository,
     private val credentialStore: CredentialStore,
     private val cloudAuthentication: CloudAuthentication,
-    @ApplicationScope private val appScope: CoroutineScope
+    @ApplicationScope private val appScope: CoroutineScope,
+    private val registrationSetup: RegistrationSetup
 ) : ViewModel() {
 
     private val _effects = Channel<RegisterLoadingEffect>(Channel.BUFFERED)
@@ -79,9 +79,10 @@ class RegisterLoadingViewModel @Inject constructor(
         amplifyRepository.username = UUID.randomUUID().toString()
 
         // Setup runs in the app's scope: it must finish even if the timeout opens the info screen
-        // first and this screen, with its ViewModel, leaves the back stack.
+        // first and this screen, with its ViewModel, leaves the back stack. A later login waits for
+        // it, or stops it, before touching the credentials (RegistrationSetup).
         val user = deviceUser(email, code)
-        val setup = appScope.async {
+        val setup = registrationSetup.launch(appScope) {
             delay(SETUP_PAUSE_MS)
             try {
                 setUp(user, password)

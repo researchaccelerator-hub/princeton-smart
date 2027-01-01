@@ -97,6 +97,16 @@ class TinkCredentialStore internal constructor(
     /** Set when moving the old credentials failed in this process, so it is only retried next start. */
     private var moveFailed = false
 
+    /**
+     * Set when a commit fails. A failed commit still changes SharedPreferences' in-memory map, so
+     * until a later commit succeeds (it writes the whole map, so memory and disk agree again)
+     * what this process reads may not be on disk.
+     */
+    private var unpersisted = false
+
+    /** Set once the old file is retired in this process; it is never moved after that. */
+    private var legacyRetired = false
+
     /** Set once this process has counted a failure to load the keys, so each start counts once. */
     private var loadFailureCounted = false
 
@@ -109,6 +119,8 @@ class TinkCredentialStore internal constructor(
 
     override fun storeCredentials(email: String, password: String) {
         synchronized(lock) {
+            // A login replaces whatever the failed move was holding on to.
+            moveFailed = false
             writeCredentials(EmailPasswordData(email, password))
             // Old credentials are out of date after a login, even if the new ones could not be
             // saved: keeping them would let silent sign-in use an earlier account or password.
@@ -122,7 +134,7 @@ class TinkCredentialStore internal constructor(
             // moved back in on the next start.
             retireLegacy()
             val cleared = try {
-                preferences().edit().remove(CREDENTIALS_KEY).remove(LOAD_FAILURES_KEY).commit()
+                commit { remove(CREDENTIALS_KEY).remove(LOAD_FAILURES_KEY) }
             } catch (error: Exception) {
                 Timber.tag(TAG).w(error, "Stored credentials could not be removed")
                 false
@@ -142,6 +154,7 @@ class TinkCredentialStore internal constructor(
      * Callers must hold [lock].
      */
     private fun retireLegacy() {
+        legacyRetired = true
         try {
             if (!legacy.exists()) return
             markLegacyRetired()
@@ -151,10 +164,27 @@ class TinkCredentialStore internal constructor(
         }
     }
 
+    /**
+     * Applies [edits] and commits them, recording whether memory and disk now agree. Callers must
+     * hold [lock].
+     *
+     * @return whether the commit reached the disk.
+     */
+    private fun commit(edits: SharedPreferences.Editor.() -> Unit): Boolean {
+        val committed = try {
+            preferences().edit().apply(edits).commit()
+        } catch (error: Exception) {
+            Timber.tag(TAG).w(error, "Credential storage could not be written")
+            false
+        }
+        unpersisted = !committed
+        return committed
+    }
+
     /** Callers must hold [lock]. */
     private fun markLegacyRetired() {
         val marked = try {
-            preferences().edit().putBoolean(LEGACY_RETIRED_KEY, true).commit()
+            commit { putBoolean(LEGACY_RETIRED_KEY, true) }
         } catch (error: Exception) {
             Timber.tag(TAG).w(error, "Could not record that the old credentials are retired")
             false
@@ -173,19 +203,28 @@ class TinkCredentialStore internal constructor(
      */
     private fun moveLegacyCredentials(): CredentialLoad? {
         if (!legacy.exists()) return null
-        if (preferences().getBoolean(LEGACY_RETIRED_KEY, false)) {
+        if (legacyRetired) {
+            // Retired in this process (a login, sign-out or move): never read again, whatever
+            // the preferences say after a failed commit.
+            retireLegacy()
+            return null
+        }
+        // Until a write here has been committed, the old file stays the source of truth.
+        if (moveFailed) return legacy.read()?.let { CredentialLoad.Read(it) } ?: CredentialLoad.KeysUnavailable
+        // After a failed commit the in-memory preferences may hold what never reached the disk,
+        // so neither the flag nor credentials here are trusted enough to drop the old file.
+        if (!unpersisted && preferences().getBoolean(LEGACY_RETIRED_KEY, false)) {
             // Already moved or replaced; a file left behind (its delete failed) is never read.
             retireLegacy()
             return null
         }
-        if (preferences().contains(CREDENTIALS_KEY)) {
+        if (!unpersisted && preferences().contains(CREDENTIALS_KEY)) {
             // Credentials here were written later than the old ones (a move or login whose
             // retirement did not happen, the process killed in between, say), so they win, and
             // the old file is never read: it may not even be readable.
             retireLegacy()
             return null
         }
-        if (moveFailed) return legacy.read()?.let { CredentialLoad.Read(it) } ?: CredentialLoad.KeysUnavailable
         val old = legacy.read()
         if (old == null) {
             // Maybe a passing Keystore failure: keep the old file and try again next start. A
@@ -215,7 +254,7 @@ class TinkCredentialStore internal constructor(
      */
     private fun countLegacyReadFailure(): Boolean = try {
         val count = preferences().getInt(LEGACY_READ_FAILURES_KEY, 0) + 1
-        preferences().edit().putInt(LEGACY_READ_FAILURES_KEY, count).commit()
+        commit { putInt(LEGACY_READ_FAILURES_KEY, count) }
         count >= MAX_LOAD_FAILURES
     } catch (error: Exception) {
         Timber.tag(TAG).w(error, "Could not count the failure to read the old credentials")
@@ -260,9 +299,7 @@ class TinkCredentialStore internal constructor(
                 val aead = aead()
                 if (aead != null) {
                     val ciphertext = aead.encrypt(plaintext.encodeToByteArray(), ASSOCIATED_DATA)
-                    val saved = preferences().edit()
-                        .putString(CREDENTIALS_KEY, Base64.encodeToString(ciphertext, Base64.NO_WRAP))
-                        .commit()
+                    val saved = commit { putString(CREDENTIALS_KEY, Base64.encodeToString(ciphertext, Base64.NO_WRAP)) }
                     if (saved) return true
                 }
             } catch (error: Exception) {
@@ -303,7 +340,7 @@ class TinkCredentialStore internal constructor(
         loadFailureCounted = true
         val failures = try {
             val count = preferences().getInt(LOAD_FAILURES_KEY, 0) + 1
-            preferences().edit().putInt(LOAD_FAILURES_KEY, count).commit()
+            commit { putInt(LOAD_FAILURES_KEY, count) }
             count
         } catch (error: Exception) {
             Timber.tag(TAG).w(error, "Could not count the failure to load the credential keys")
@@ -318,7 +355,7 @@ class TinkCredentialStore internal constructor(
     /** Callers must hold [lock]. */
     private fun clearLoadFailures() {
         try {
-            if (preferences().contains(LOAD_FAILURES_KEY)) preferences().edit().remove(LOAD_FAILURES_KEY).commit()
+            if (preferences().contains(LOAD_FAILURES_KEY)) commit { remove(LOAD_FAILURES_KEY) }
         } catch (error: Exception) {
             Timber.tag(TAG).w(error, "Could not clear the credential key failure count")
         }
@@ -346,7 +383,7 @@ class TinkCredentialStore internal constructor(
     private fun resetStorage() {
         cachedAead = null
         val removed = try {
-            preferences().edit().remove(CREDENTIALS_KEY).remove(LOAD_FAILURES_KEY).commit()
+            commit { remove(CREDENTIALS_KEY).remove(LOAD_FAILURES_KEY) }
         } catch (error: Exception) {
             Timber.tag(TAG).e(error, "Could not remove the stored credentials")
             false

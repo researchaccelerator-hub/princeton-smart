@@ -68,8 +68,8 @@ class TinkCredentialStoreTest {
 
     private val flakyPrefs: SharedPreferences by lazy { FlakyPreferences(prefs) { commitsFail } }
 
-    private fun store() = TinkCredentialStore(
-        preferences = { flakyPrefs },
+    private fun store(preferences: SharedPreferences? = null) = TinkCredentialStore(
+        preferences = { preferences ?: flakyPrefs },
         legacy = legacy,
         loadKeys = {
             aeadsCreated.incrementAndGet()
@@ -371,6 +371,51 @@ class TinkCredentialStoreTest {
     }
 
     @Test
+    fun `failed commits that still change memory never cost the old credentials`() {
+        // Like Android: a failed commit updates the in-memory map but not the file.
+        val disk = mutableMapOf<String, Any?>()
+        legacy.stored = EmailPasswordData("participant@example.com", "hunter2")
+        var failing = true
+        val first = store(MemoryDiskPreferences(disk) { failing })
+
+        // Both move attempts fail; the old credentials are still returned, and kept.
+        assertEquals("participant@example.com" to "hunter2", first.getStoredCredentials().pair())
+        // Memory now holds a ciphertext and maybe the retired flag that never reached the disk:
+        // later reads in this process must not take them for a finished move.
+        assertEquals("participant@example.com" to "hunter2", first.getStoredCredentials().pair())
+        assertTrue(legacy.exists())
+        assertFalse(disk.containsKey("credentials"))
+
+        // Next start, with a working disk: the move happens for real.
+        failing = false
+        assertEquals(
+            "participant@example.com" to "hunter2",
+            store(
+                MemoryDiskPreferences(disk) {
+                    failing
+                }
+            ).getStoredCredentials().pair()
+        )
+        assertTrue(disk.containsKey("credentials"))
+        assertFalse(legacy.exists())
+    }
+
+    @Test
+    fun `a login after a failed move stops using the old credentials`() {
+        val disk = mutableMapOf<String, Any?>()
+        legacy.stored = EmailPasswordData("old@example.com", "old")
+        legacy.deletable = false
+        var failing = true
+        val store = store(MemoryDiskPreferences(disk) { failing })
+        assertEquals("old@example.com" to "old", store.getStoredCredentials().pair())
+
+        failing = false
+        store.storeCredentials("new@example.com", "new")
+
+        assertEquals("new@example.com" to "new", store.getStoredCredentials().pair())
+    }
+
+    @Test
     fun `an old file unreadable in three starts is retired`() {
         legacy.stored = EmailPasswordData("participant@example.com", "hunter2")
         legacy.unreadable = true
@@ -557,6 +602,54 @@ class TinkCredentialStoreTest {
             override fun putInt(key: String?, value: Int) = apply { editor.putInt(key, value) }
 
             override fun commit(): Boolean = if (failing()) false else editor.commit()
+        }
+    }
+
+    /**
+     * SharedPreferences as Android keeps them: edits always change the in-memory map, and a commit
+     * writes the whole map to [disk] unless [failing]. A new instance is a new process.
+     */
+    private class MemoryDiskPreferences(
+        private val disk: MutableMap<String, Any?>,
+        private val failing: () -> Boolean
+    ) : SharedPreferences {
+        private val memory = disk.toMutableMap()
+
+        override fun getAll(): MutableMap<String, *> = memory.toMutableMap()
+        override fun getString(key: String?, defValue: String?) = memory[key] as String? ?: defValue
+        override fun getStringSet(key: String?, defValues: MutableSet<String>?) = defValues
+        override fun getInt(key: String?, defValue: Int) = memory[key] as Int? ?: defValue
+        override fun getLong(key: String?, defValue: Long) = memory[key] as Long? ?: defValue
+        override fun getFloat(key: String?, defValue: Float) = memory[key] as Float? ?: defValue
+        override fun getBoolean(key: String?, defValue: Boolean) = memory[key] as Boolean? ?: defValue
+        override fun contains(key: String?) = memory.containsKey(key)
+        override fun registerOnSharedPreferenceChangeListener(l: SharedPreferences.OnSharedPreferenceChangeListener?) =
+            Unit
+        override fun unregisterOnSharedPreferenceChangeListener(
+            l: SharedPreferences.OnSharedPreferenceChangeListener?
+        ) = Unit
+
+        override fun edit(): SharedPreferences.Editor = object : SharedPreferences.Editor {
+            private val changes = mutableListOf<(MutableMap<String, Any?>) -> Unit>()
+            private fun change(block: (MutableMap<String, Any?>) -> Unit) = apply { changes += block }
+            override fun putString(key: String, value: String?) = change { it[key] = value }
+            override fun putStringSet(key: String, values: MutableSet<String>?) = change { it[key] = values }
+            override fun putInt(key: String, value: Int) = change { it[key] = value }
+            override fun putLong(key: String, value: Long) = change { it[key] = value }
+            override fun putFloat(key: String, value: Float) = change { it[key] = value }
+            override fun putBoolean(key: String, value: Boolean) = change { it[key] = value }
+            override fun remove(key: String) = change { it.remove(key) }
+            override fun clear() = change { it.clear() }
+            override fun commit(): Boolean {
+                changes.forEach { it(memory) }
+                if (failing()) return false
+                disk.clear()
+                disk.putAll(memory)
+                return true
+            }
+            override fun apply() {
+                commit()
+            }
         }
     }
 

@@ -15,8 +15,10 @@ import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 
@@ -309,6 +311,22 @@ class EncryptedCredentialsStoreTest {
         assertNull(store.read())
 
         verify(exactly = 0) { context.deleteSharedPreferences(any()) }
+    }
+
+    @Test
+    fun `an old file left only as its backup still counts as present`() {
+        val dataDir = java.nio.file.Files.createTempDirectory("prefs").toFile()
+        val prefsDir = java.io.File(dataDir, "shared_prefs").apply { mkdirs() }
+        val context = fakeContext()
+        every { context.applicationInfo } returns
+            android.content.pm.ApplicationInfo().apply { this.dataDir = dataDir.path }
+        val store = EncryptedCredentialsStore(context)
+        assertFalse(store.exists())
+
+        java.io.File(prefsDir, "encrypted_prefs.xml.bak").writeText("<map />")
+
+        assertTrue(store.exists())
+        dataDir.deleteRecursively()
     }
 
     private fun corruptKeysetError() = java.io.IOException("Protocol message contained an invalid tag (zero).")

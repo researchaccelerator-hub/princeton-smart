@@ -90,7 +90,15 @@ class EncryptedCredentialsStore @Inject constructor(@ApplicationContext private 
         }
     }
 
-    override fun exists(): Boolean = File(appContext.applicationInfo.dataDir, "shared_prefs/$FILE_NAME.xml").exists()
+    /**
+     * True when the file or its backup is on the phone: an interrupted write can leave only
+     * `<name>.xml.bak`, which Android restores when the preferences are next opened. Both are
+     * removed by [delete] (deleteSharedPreferences deletes the file and its backup).
+     */
+    override fun exists(): Boolean {
+        val prefsDir = File(appContext.applicationInfo.dataDir, "shared_prefs")
+        return File(prefsDir, "$FILE_NAME.xml").exists() || File(prefsDir, "$FILE_NAME.xml.bak").exists()
+    }
 
     override fun read(): EmailPasswordData? = synchronized(lock) {
         try {

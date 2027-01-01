@@ -9,13 +9,17 @@ import com.screenlake.data.database.entity.UserEntity
 import com.screenlake.recorder.authentication.CloudAuthentication
 import com.screenlake.recorder.constants.ConstantSettings
 import com.screenlake.recorder.services.ScreenshotService
+import io.mockk.coEvery
 import io.mockk.coVerify
+import io.mockk.coVerifyOrder
 import io.mockk.mockk
 import io.mockk.verify
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -268,5 +272,30 @@ class AccountRepositoryReauthTest {
 
         assertEquals(false, repo.pendingReauthUserDiffersFrom(" Participant@Example.com "))
         assertEquals(true, repo.pendingReauthUserDiffersFrom("someone@example.com"))
+    }
+
+    @Test
+    fun `a failed clearPhone step leaves the user row and sign-in intact`() = runBlocking {
+        val repo = buildRepository()
+        coEvery { screenshotZipRepository.deleteAll() } throws IllegalStateException("db")
+
+        val failed = runCatching { repo.clearPhone() }.isFailure
+
+        assertTrue(failed)
+        coVerify(exactly = 0) { userDao.deleteUser() }
+        verify(exactly = 0) { cloudAuthentication.clearUserAuth() }
+    }
+
+    @Test
+    fun `clearPhone deletes the user row after the data`() = runBlocking {
+        val repo = buildRepository()
+
+        repo.clearPhone()
+
+        coVerifyOrder {
+            screenshotRepository.deleteAll()
+            packageEventRepository.deleteAll()
+            userDao.deleteUser()
+        }
     }
 }

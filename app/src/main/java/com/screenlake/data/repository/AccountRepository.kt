@@ -64,11 +64,6 @@ class AccountRepository @Inject constructor(
         context.getSharedPreferences(getString(R.string.limit_power_usage), 0)?.edit()?.clear()
             ?.apply()
 
-        // If a user registers and immediately logsout, this could still be in volatile memory.
-        cloudAuthentication.clearUserAuth()
-
-        deleteUser()
-
         screenshotRepository.deleteAll()
 
         screenshotZipRepository.deleteAll()
@@ -86,6 +81,13 @@ class AccountRepository @Inject constructor(
         captureState.resetSettings(ConstantSettings.SCREENSHOT_MAPPING[framesPerSecondConst])
         captureState.postInitialRunState()
         captureState.resetCapturedThisRun()
+
+        // The account goes last: if any step above fails, the participant is still fully signed
+        // in, with the user row the home screen needs, and sign-out can be retried.
+        // If a user registers and immediately logsout, this could still be in volatile memory.
+        cloudAuthentication.clearUserAuth()
+
+        deleteUser()
 
         logRepository.saveLog(ConstantSettings.LOGGED_OUT)
     }

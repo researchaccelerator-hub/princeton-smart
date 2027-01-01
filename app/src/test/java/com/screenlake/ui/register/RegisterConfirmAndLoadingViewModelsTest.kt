@@ -2,6 +2,7 @@ package com.screenlake.ui.register
 
 import android.app.Application
 import android.content.Context
+import android.util.Log
 import androidx.lifecycle.ViewModelStore
 import androidx.preference.PreferenceManager
 import androidx.test.core.app.ApplicationProvider
@@ -46,6 +47,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import timber.log.Timber
 
 /** The last two registration screens' logic: the emailed code, then account setup. */
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -259,6 +261,34 @@ class RegisterConfirmAndLoadingViewModelsTest {
         runCurrent()
         advanceUntilIdle()
         assertTrue(login.isCompleted)
+    }
+
+    @Test
+    fun `a failed sign-in after registration logs the error types only`() = runTest {
+        val logged = mutableListOf<String>()
+        val tree = object : Timber.Tree() {
+            override fun log(priority: Int, tag: String?, message: String, t: Throwable?) {
+                if (priority >= Log.WARN) logged += message
+            }
+        }
+        Timber.plant(tree)
+        try {
+            val error = IllegalStateException("new@b.com rejected", ArithmeticException("new@b.com"))
+            coEvery { authRepository.signIn(any(), any()) } returns SignInResult.Failure(error)
+            val vm = loadingViewModel()
+
+            vm.start()
+            advanceTimeBy(2_000)
+            runCurrent()
+
+            assertEquals(
+                listOf("Sign-in after registration failed: IllegalStateException (cause ArithmeticException)"),
+                logged
+            )
+            assertFalse(logged.any { "new@b.com" in it })
+        } finally {
+            Timber.uproot(tree)
+        }
     }
 
     @Test

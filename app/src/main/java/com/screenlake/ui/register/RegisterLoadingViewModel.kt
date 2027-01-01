@@ -14,6 +14,7 @@ import com.screenlake.data.repository.UserRepository
 import com.screenlake.di.ApplicationScope
 import com.screenlake.recorder.authentication.AuthRepository
 import com.screenlake.recorder.authentication.CredentialStore
+import com.screenlake.recorder.authentication.SignInResult
 import com.screenlake.recorder.utilities.BaseUtility
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -120,6 +121,20 @@ class RegisterLoadingViewModel @Inject constructor(
         // that a later login waits for (RegistrationSetup) includes the sign-in.
         val result = authRepository.signIn(email, password)
         Timber.tag(TAG).d("Sign-in after registration: %s", result.javaClass.simpleName)
+        val error = when (result) {
+            is SignInResult.Failure -> result.error
+            is SignInResult.UserNotConfirmed -> result.error
+            else -> null
+        }
+        // The error's type and its cause's type (Cognito's service error) only: the messages can
+        // quote the email address.
+        if (error != null) {
+            Timber.tag(TAG).w(
+                "Sign-in after registration failed: %s (cause %s)",
+                error.javaClass.simpleName,
+                error.cause?.javaClass?.simpleName ?: "none"
+            )
+        }
     }
 
     private suspend fun openInfo() {

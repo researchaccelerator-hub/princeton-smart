@@ -70,6 +70,10 @@ import com.screenlake.recorder.utilities.HardwareChecks
 import com.screenlake.recorder.utilities.InviteCode
 import com.screenlake.recorder.utilities.TimeUtility
 import com.screenlake.recorder.viewmodels.MainViewModel
+import com.screenlake.ui.record.ConfirmationCode
+import com.screenlake.ui.record.RecordStatus
+import com.screenlake.ui.record.RecordUiState
+import com.screenlake.ui.record.RecordViewModel
 import dagger.hilt.android.AndroidEntryPoint
 import java.lang.ref.WeakReference
 import java.util.Locale
@@ -106,6 +110,7 @@ class ScreenRecordFragment : Fragment(R.layout.fragment_screen_record) {
     lateinit var restrictedAppRepository: RestrictedAppRepository
 
     private val mainViewModel: MainViewModel by activityViewModels()
+    private val viewModel: RecordViewModel by viewModels()
 
     private lateinit var binding: FragmentScreenRecordBinding
     private var isRecording = false
@@ -408,30 +413,9 @@ class ScreenRecordFragment : Fragment(R.layout.fragment_screen_record) {
     override fun onResume() {
         super.onResume()
         cloudAuthentication.fetchCurrentAuthSession()
-        showConfirmationCode()
+        viewModel.refreshConfirmationCode()
         lifecycleScope.launch {
             HardwareChecks.isConnectedAsync(WeakReference(requireContext()))
-        }
-    }
-
-    /**
-     * Shows the participant's saved panel confirmation code (stored as emailHash) so they can
-     * check it against the code the research team gave them. Display only: the code is set at
-     * sign-up, or in the Missing ID dialog when none is saved, and changes only when the
-     * participant signs in again and enters a different one.
-     */
-    private fun showConfirmationCode() {
-        viewLifecycleOwner.lifecycleScope.launch {
-            val code = withContext(Dispatchers.IO) {
-                runCatching {
-                    if (userDao.userExists()) userDao.getUser().emailHash else null
-                }.getOrNull()
-            }
-            binding.confirmationCodeText.text = if (code.isNullOrBlank()) {
-                getString(R.string.confirmation_code_not_set)
-            } else {
-                getString(R.string.confirmation_code_display, code)
-            }
         }
     }
 
@@ -499,37 +483,20 @@ class ScreenRecordFragment : Fragment(R.layout.fragment_screen_record) {
         this.isRecording = isRecording
     }
 
-    private fun subscribeToObservers() {
-        val backgroundColorTransition = binding.loginFragmentRecordBack.background as TransitionDrawable
+    /** The values this view has applied, so a return to the screen does not apply them again. */
+    private var appliedRunning: Boolean? = null
+    private var appliedPaused: Boolean? = null
+    private var shownStatus: String? = null
 
-        collectRunState({ it.isRunning }) {
-            updateRecording(it)
-            binding.apply {
-                if (it) {
-                    innerImage.setBackgroundResource(R.drawable.stop_button)
-                    if (innerImage.tag == "record_main") {
-                        backgroundColorTransition.startTransition(CHANGE_BACKGROUND_ANIMATION_TIME)
-                    }
-                    innerImage.tag = "stop_main"
-                    buttonExplainerText.text = ""
-                } else {
-                    innerImage.setBackgroundResource(R.drawable.record_main)
-                    if (innerImage.tag == "stop_main") {
-                        backgroundColorTransition.reverseTransition(CHANGE_BACKGROUND_ANIMATION_TIME)
-                    }
-                    innerImage.tag = "record_main"
-                }
+    private fun subscribeToObservers() {
+        appliedRunning = null
+        appliedPaused = null
+        shownStatus = null
+        viewLifecycleOwner.lifecycleScope.launch {
+            viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                viewModel.state.collect(::render)
             }
         }
-
-        collectUploadProgress()
-
-        collectRunState({ it.isPaused }) {
-            binding.buttonExplainerText.text = ""
-            if (it) changePauseToCancel() else changeCancelToPause()
-        }
-
-        collectExplainerText()
 
         MainActivity.isWifiConnected.observe(
             viewLifecycleOwner,
@@ -550,6 +517,74 @@ class ScreenRecordFragment : Fragment(R.layout.fragment_screen_record) {
                 }
             }
         )
+    }
+
+    /**
+     * Shows [state]. The record and pause buttons change only for a value this view has not
+     * applied yet (their changes clear the button hint), and nothing changes for a value not set
+     * yet (null), as with the LiveData observers this replaces.
+     */
+    private fun render(state: RecordUiState) {
+        state.isRunning?.takeIf { it != appliedRunning }?.let {
+            appliedRunning = it
+            applyRunning(it)
+        }
+        state.isPaused?.takeIf { it != appliedPaused }?.let {
+            appliedPaused = it
+            binding.buttonExplainerText.text = ""
+            if (it) changePauseToCancel() else changeCancelToPause()
+        }
+        val status = when (state.status) {
+            null -> null
+            RecordStatus.NOT_RECORDING -> getString(R.string.not_recording)
+            RecordStatus.RECORDING -> getString(R.string.recording)
+            RecordStatus.PAUSED -> state.pausedTimer
+        }
+        if (status != null && status != shownStatus) {
+            shownStatus = status
+            binding.explainerText.text = status
+        }
+        renderUploadProgress(state.upload)
+        when (val code = state.confirmationCode) {
+            ConfirmationCode.Loading -> Unit
+
+            ConfirmationCode.NotSet -> binding.confirmationCodeText.text = getString(R.string.confirmation_code_not_set)
+
+            is ConfirmationCode.Shown ->
+                binding.confirmationCodeText.text = getString(R.string.confirmation_code_display, code.code)
+        }
+    }
+
+    /** A counter not reported yet (null) leaves its view as it is. */
+    private fun renderUploadProgress(progress: UploadProgress) {
+        progress.uploadFractionComplete?.let { binding.determinateBar.progress = it.toInt() }
+        progress.uploadedTotal?.let { binding.textBoxOne.text = count(it) }
+        progress.lastBatchUploaded?.let { binding.textBoxThree.text = count(it) }
+        progress.notUploaded?.let { binding.textBoxTwo.text = count(it) }
+        progress.capturedThisRun?.let { binding.tvUpdates.text = count(it) }
+    }
+
+    private fun count(value: Int) = String.format(Locale.getDefault(), "%d", value)
+
+    private fun applyRunning(running: Boolean) {
+        val backgroundColorTransition = binding.loginFragmentRecordBack.background as TransitionDrawable
+        updateRecording(running)
+        binding.apply {
+            if (running) {
+                innerImage.setBackgroundResource(R.drawable.stop_button)
+                if (innerImage.tag == "record_main") {
+                    backgroundColorTransition.startTransition(CHANGE_BACKGROUND_ANIMATION_TIME)
+                }
+                innerImage.tag = "stop_main"
+                buttonExplainerText.text = ""
+            } else {
+                innerImage.setBackgroundResource(R.drawable.record_main)
+                if (innerImage.tag == "stop_main") {
+                    backgroundColorTransition.reverseTransition(CHANGE_BACKGROUND_ANIMATION_TIME)
+                }
+                innerImage.tag = "record_main"
+            }
+        }
     }
 
     @SuppressLint("ClickableViewAccessibility")
@@ -788,71 +823,6 @@ class ScreenRecordFragment : Fragment(R.layout.fragment_screen_record) {
         lifecycleScope.launch { saveLog(RECORD_TRIGGERED, "false") }
     }
 
-    /**
-     * Shows the status line under the record button, worked out from the whole run state: "not
-     * recording", the pause countdown, or "recording". Three LiveData observers used to write it,
-     * so it showed whichever was written last: a stale countdown could stay after a resume.
-     * Until the service sets the state, the layout's text stays.
-     */
-    private fun collectExplainerText() {
-        viewLifecycleOwner.lifecycleScope.launch {
-            viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
-                captureState.runState.map { explainerTextFor(it) }.filterNotNull().distinctUntilChanged()
-                    .collect { binding.explainerText.text = it }
-            }
-        }
-    }
-
-    private fun explainerTextFor(state: RunState): String? = when (state.isRunning) {
-        null -> null
-        false -> getString(R.string.not_recording)
-        true -> if (state.isPaused == true) state.pausedTimer.orEmpty() else getString(R.string.recording)
-    }
-
-    /**
-     * Applies one field of [CaptureStateRepository.runState] while the view is started, the way
-     * the LiveData observers it replaces did: nothing until the field is set (null), and on a
-     * return to the screen only a value this view has not applied yet, so the button hint these
-     * collectors clear is not cleared again.
-     */
-    private fun <T : Any> collectRunState(field: (RunState) -> T?, apply: (T) -> Unit) {
-        var applied: T? = null
-        viewLifecycleOwner.lifecycleScope.launch {
-            viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
-                captureState.runState.map(field).filterNotNull().collect {
-                    if (it != applied) {
-                        applied = it
-                        apply(it)
-                    }
-                }
-            }
-        }
-    }
-
-    /**
-     * Shows the counters from [CaptureStateRepository.uploadProgress] while the view is started.
-     * A counter that has not been reported yet (null) leaves its view as it is.
-     */
-    private fun collectUploadProgress() {
-        val progress = captureState.uploadProgress
-        viewLifecycleOwner.lifecycleScope.launch {
-            viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
-                launch {
-                    progress.map { it.uploadFractionComplete }.filterNotNull().distinctUntilChanged()
-                        .collect { binding.determinateBar.progress = it.toInt() }
-                }
-                launch { progress.showCount({ it.uploadedTotal }) { binding.textBoxOne.text = it } }
-                launch { progress.showCount({ it.lastBatchUploaded }) { binding.textBoxThree.text = it } }
-                launch { progress.showCount({ it.notUploaded }) { binding.textBoxTwo.text = it } }
-                launch { progress.showCount({ it.capturedThisRun }) { binding.tvUpdates.text = it } }
-            }
-        }
-    }
-
-    private suspend fun StateFlow<UploadProgress>.showCount(field: (UploadProgress) -> Int?, show: (String) -> Unit) =
-        map(field).filterNotNull().distinctUntilChanged()
-            .collect { show(String.format(Locale.getDefault(), "%d", it)) }
-
     private fun uploadCommand() {
         captureState.postOcrRequested(true)
     }
@@ -894,7 +864,7 @@ class ScreenRecordFragment : Fragment(R.layout.fragment_screen_record) {
 
                             userDao.insertUserObj(user)
                             captureState.setUser(user)
-                            if (view != null) showConfirmationCode()
+                            viewModel.refreshConfirmationCode()
                         }
 
                         Toast.makeText(

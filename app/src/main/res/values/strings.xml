@@ -530,4 +530,5 @@
     <string name="retry">Retry</string>
     <string name="sign_out_failed">Signing out could not finish, so you are still signed in. Recording has stopped: start it again from the home screen, or try signing out again.</string>
     <string name="restricted_app_save_failed">That change could not be saved. Please try again.</string>
+    <string name="upload_queue_failed">The upload could not be started. Please try again.</string>
 </resources>
